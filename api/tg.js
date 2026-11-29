@@ -1,0 +1,145 @@
+// ─── DAWID · Telegram-бот (вебхук) ───────────────────────────────────────────
+// Telegram присылает сюда каждое сообщение клиента. Dawid отвечает (тот же «мозг», что в тестовом чате и WhatsApp),
+// просит номер телефона кнопкой, собирает данные для просчёта. Когда закончил — создаёт лида в CRM
+// (переписка + фото, действие «Просчёт») и дальше разговор не ведёт: менеджер звонит клиенту.
+// Переменные Vercel: TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY, SUPABASE_SERVICE_KEY. DAWID_TEST=0 — выключить пометку «🧪 ТЕСТ».
+// Вебхук включается кнопкой в CRM («Тест WhatsApp» → Telegram → Подключить), max_connections=1 — сообщения идут по очереди.
+
+const { dawidTurn, buildLeadNotes } = require("../lib/dawid-chat.js");
+const tg = require("../lib/tg.js");
+const sb = require("../lib/sb.js");
+
+const TEST = process.env.DAWID_TEST !== "0";
+const TG_EXTRA = `КАНАЛ: Telegram-бот Garno. Менеджеры в этот чат не пишут — после finish/handoff клиенту позвонит менеджер.
+Номер телефона клиента в Telegram НЕ виден. Обязательно попроси номер для звонка менеджера: под полем ввода у клиента
+есть кнопка «📱 Udostępnij numer telefonu» — предложи нажать её или просто написать номер. Без номера не вызывай finish,
+кроме случая, когда клиент отказывается его дать. Номер, который клиент написал текстом, сохрани в save_info.other.`;
+const ACK = {
+  pl: "Dziękuję! Wszystko przekazałem menedżerowi — odezwie się do Ciebie.",
+  uk: "Дякую! Я все передав менеджеру — він з вами зв'яжеться.",
+  en: "Thank you! I've passed everything to our manager — they will contact you.",
+};
+const SORRY = {
+  pl: "Przepraszam, mam chwilowy problem techniczny. Napisz proszę jeszcze raz za minutę.",
+  uk: "Вибачте, маю тимчасову технічну проблему. Напишіть, будь ласка, ще раз за хвилину.",
+  en: "Sorry, I have a temporary technical problem. Please write again in a minute.",
+};
+const CRM_LANG = { pl: "pl", uk: "ua", ru: "ua", en: "en" };
+const L3 = x => ({ pl: "pl", uk: "uk", ru: "uk", en: "en" }[x] || "pl");
+
+module.exports = async function handler(req, res) {
+  if (req.method !== "POST") return res.status(200).send("Dawid · Telegram webhook");
+  const ok = () => res.status(200).json({ ok: true });
+  try { if (req.headers["x-telegram-bot-api-secret-token"] !== tg.secret()) return res.status(401).json({ error: "secret" }); }
+  catch (e) { return res.status(200).json({ ok: false, error: e.code || "CONFIG" }); }
+
+  let upd = req.body; if (typeof upd === "string") { try { upd = JSON.parse(upd); } catch { upd = {}; } }
+  const msg = upd && upd.message;
+  if (!msg || !msg.chat || msg.chat.type !== "private") return ok();
+  const chatId = String(msg.chat.id); const path = `_dawid/tg/${chatId}.json`;
+
+  try {
+    let st = (await sb.loadJSON(path)) || { v: 1, chatId, created: Date.now(), history: [], brain: null, files: [], seen: 0, phone: "", lastUpd: 0 };
+    if (upd.update_id && upd.update_id <= (st.lastUpd || 0)) return ok(); // повтор от Telegram
+    st.lastUpd = upd.update_id || st.lastUpd;
+    const from = msg.from || {};
+    st.tgName = [from.first_name, from.last_name].filter(Boolean).join(" ") || st.tgName || "";
+    st.tgUser = from.username || st.tgUser || "";
+    const lang0 = L3((st.brain && st.brain.info && st.brain.info.lang) || String(from.language_code || "").slice(0, 2));
+
+    // ── текст и служебные пометки ──
+    let text = String(msg.text || msg.caption || "").trim();
+    const add = t => { text = text ? `${text}\n${t}` : t; };
+    if (/^\/start\b/.test(text)) { const p = text.split(/\s+/)[1]; if (p) st.startParam = p.slice(0, 64); text = "(клиент открыл бота и нажал Start)"; }
+    if (msg.contact) {
+      if (!msg.contact.user_id || msg.contact.user_id === from.id) { st.phone = "+" + String(msg.contact.phone_number || "").replace(/\D/g, ""); text = `(клиент поделился своим номером телефона: ${st.phone})`; }
+      else add(`(клиент прислал чужой контакт: ${msg.contact.phone_number || ""})`);
+    }
+    if (msg.voice || msg.audio || msg.video_note) add("(клиент прислал голосовое — ты его не слышишь)");
+    if (msg.sticker) add("(клиент прислал стикер)");
+    if (msg.video) add("(клиент прислал видео — видео ты не смотришь, попроси фото)");
+
+    // ── файлы → хранилище CRM (для карточки лида) ──
+    const fresh = new Map(); let ref = null;
+    if (msg.photo && msg.photo.length) {
+      const ps = msg.photo.slice().sort((a, b) => a.width * a.height - b.width * b.height);
+      const best = ps.filter(p => Math.max(p.width, p.height) <= 1600).pop() || ps[0];
+      ref = { id: best.file_id, name: `foto_${Date.now()}.jpg`, type: "image/jpeg" };
+    } else if (msg.document) {
+      const t = msg.document.mime_type || "";
+      if (/^image\/(jpeg|png|webp|gif)$/.test(t) || t === "application/pdf") ref = { id: msg.document.file_id, name: msg.document.file_name || "plik", type: t };
+      else add(`(клиент прислал файл «${msg.document.file_name || ""}» — формат ${t || "?"} не открывается, попроси фото или PDF)`);
+    }
+    if (ref) {
+      try {
+        const { buf } = await tg.download(ref.id, ref.type === "application/pdf" ? 2.5e6 : 8e6);
+        const meta = await sb.uploadLeadFile(`tg_${chatId}`, ref.name, buf, ref.type);
+        st.files.push(meta); fresh.set(meta.path, buf);
+      } catch (e) { add(e.code === "BIG" ? "(клиент прислал слишком большой файл — попроси фото или PDF до 2,5 МБ)" : "(клиент прислал файл, но он не загрузился)"); }
+    }
+
+    // ── альбом: 2-е и следующие фото сохраняем молча — Dawid увидит их со следующим сообщением ──
+    if (msg.media_group_id && st.lastGroup === msg.media_group_id && !String(msg.caption || "").trim()) {
+      st.history.push({ role: "client", text: "", files: fresh.size || undefined });
+      await sb.saveJSON(path, st); return ok();
+    }
+    st.lastGroup = msg.media_group_id || null;
+
+    // ── Dawid уже закончил: разговор не ведём, новое дописываем лиду ──
+    if (st.brain && (st.brain.done || st.brain.handoff)) {
+      st.history.push({ role: "client", text, files: fresh.size || undefined });
+      if (!st.ackAt || Date.now() - st.ackAt > 12 * 3600e3) {
+        st.ackAt = Date.now();
+        await tg.api("sendMessage", { chat_id: msg.chat.id, text: ACK[lang0] || ACK.pl, reply_markup: tg.noKb }).catch(() => {});
+      }
+      if (st.leadId) {
+        const newMeta = st.files.filter(f => fresh.has(f.path));
+        await sb.appendLead(st.leadId, `— Telegram, клиент дописал —\n${text}${newMeta.length ? ` [plików: ${newMeta.length}]` : ""}`, newMeta, "🤖 Клиент дописал в Telegram").catch(e => { st.leadError = String(e.message || e).slice(0, 300); });
+      }
+      await sb.saveJSON(path, st); return ok();
+    }
+
+    // ── ход Dawid ──
+    tg.api("sendChatAction", { chat_id: msg.chat.id, action: "typing" }).catch(() => {});
+    const unseen = st.files.slice(st.seen || 0).slice(-4); const images = [];
+    for (const m of unseen) {
+      const buf = fresh.get(m.path) || await sb.getFile(m.path).catch(() => null);
+      if (buf) images.push({ type: m.type, data: buf.toString("base64"), name: m.name });
+    }
+    st.seen = st.files.length;
+    const extra = TG_EXTRA + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "");
+    let r;
+    try {
+      r = await dawidTurn({ key: process.env.ANTHROPIC_API_KEY, history: st.history.slice(-40), message: { text, images }, state: st.brain, extra, timeoutMs: 45000 });
+    } catch (e) {
+      st.history.push({ role: "client", text, files: unseen.length || undefined }); st.lastError = String(e.message || e).slice(0, 300); st.seen = st.files.length - unseen.length;
+      await sb.saveJSON(path, st);
+      await tg.api("sendMessage", { chat_id: msg.chat.id, text: SORRY[lang0] || SORRY.pl }).catch(() => {});
+      return ok();
+    }
+    st.brain = r.state; st.lastError = "";
+    st.history.push({ role: "client", text, files: unseen.length || undefined });
+    const lang = L3((st.brain.info && st.brain.info.lang) || lang0);
+    if (r.reply) {
+      const ended = r.done || r.handoff;
+      await tg.api("sendMessage", { chat_id: msg.chat.id, text: r.reply.replace(/\*(.+?)\*/g, "$1"), reply_markup: !ended && !st.phone ? tg.askContactKb(lang) : tg.noKb });
+      st.history.push({ role: "dawid", text: r.reply });
+    }
+    if ((r.done || r.handoff) && !st.leadId) {
+      try {
+        const name = (st.brain.info && st.brain.info.name) || st.tgName || "Telegram";
+        const res2 = await sb.upsertLead({
+          name: (TEST ? "🧪 ТЕСТ · " : "") + name, phone: st.phone || "", lang: CRM_LANG[lang] || "pl", source: "Telegram · Dawid",
+          notes: buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: TEST,
+          histAction: r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта собраны",
+        });
+        st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = "";
+      } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
+    }
+    await sb.saveJSON(path, st);
+    return ok();
+  } catch (e) {
+    console.error("tg webhook", e);
+    return res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) });
+  }
+};

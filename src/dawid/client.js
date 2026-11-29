@@ -20,9 +20,9 @@ export function pickLeadFiles(lead) {
     .slice(0, MAX_FILES);
 }
 
-const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); });
+export const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); });
 
-async function shrinkImage(blob) {
+export async function shrinkImage(blob) {
   try {
     const bmp = await createImageBitmap(blob);
     const k = Math.min(1, MAX_IMG / Math.max(bmp.width, bmp.height));
