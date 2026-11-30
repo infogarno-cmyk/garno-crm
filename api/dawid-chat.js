@@ -26,7 +26,7 @@ module.exports = async function handler(req, res) {
   const history = Array.isArray(body.history) ? body.history.slice(-40) : [];
   const message = body.message || {};
   try {
-    const extra = body.lead ? formBlock(body.lead) : "";
+    const extra = "КАНАЛ: WhatsApp (тест в CRM). В WhatsApp не видно, что это бот, — в первом сообщении коротко скажи, что ты ІІ-асистент Garno." + (body.lead ? `\n\n${formBlock(body.lead)}` : "");
     const r = await dawidTurn({ key, history, message, state: body.state || null, extra, timeoutMs: 50000 });
     return res.status(200).json(r);
   } catch (e) {
