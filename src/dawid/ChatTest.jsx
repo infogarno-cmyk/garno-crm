@@ -11,10 +11,12 @@ const LBL = {
   ceiling_cm: ["Потолок, см", "Sufit, cm"], island_cm: ["Остров, см", "Wyspa, cm"], windows: ["Окна", "Okna"],
   fridge: ["Холодильник", "Lodówka"], oven: ["Духовка", "Piekarnik"], dishwasher_cm: ["Посудомойка", "Zmywarka"],
   uppers: ["Верх", "Górne szafki"], countertop: ["Столешница", "Blat"], style: ["Стиль", "Styl"],
-  timeline: ["Срок", "Termin"], location: ["Где", "Gdzie"], call_time: ["Звонить", "Dzwonić"],
+  timeline: ["Срок", "Termin"], location: ["Где", "Gdzie"], property: ["Помещение", "Lokal"], dismantling: ["Демонтаж", "Demontaż"],
+  form_confirmed: ["Заявка верна", "Zgłoszenie OK"], call_time: ["Звонить", "Dzwonić"],
   files_notes: ["С фото/плана", "Ze zdjęć/planu"], other: ["Другое", "Inne"],
 };
 const VAL = {
+  new_apartment: "новая квартира", renovation: "замена старой кухни", house: "дом", true: "да", false: "нет",
   built_in: "встроенный", freestanding: "отдельностоящий", none: "нет", unknown: "?", under_hob: "под плитой",
   column: "в колонне", column_microwave: "колонна + СВЧ",
 };
@@ -32,7 +34,7 @@ function buildNotes(st, msgs) {
   return lines.join("\n");
 }
 
-export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose }) {
+export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose, leads = [] }) {
   const pl = lang === "pl"; const L = (ru, p) => (pl ? p : ru);
   const [msgs, setMsgs] = useState([]);           // {role:"client"|"dawid", text, imgs:[{url,name,blob,type}]}
   const [st, setSt] = useState(null);
@@ -42,6 +44,13 @@ export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose 
   const [err, setErr] = useState("");
   const [calc, setCalc] = useState(null);         // {lead, calc}
   const [note, setNote] = useState("");
+  const [leadId, setLeadId] = useState("");       // заявка с сайта, с которой «пришёл» клиент (для теста)
+  const [q, setQ] = useState("");
+  const recent = React.useMemo(() => (leads || []).filter(l => l && String(l.notes || "").trim())
+    .sort((a, b) => (+b.id || 0) - (+a.id || 0)).slice(0, 300), [leads]);
+  const shown = recent.filter(l => !q || `${l.name || ""} ${l.phone || ""} ${l.leadId || ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 40);
+  const lead = recent.find(l => String(l.id) === String(leadId)) || null;
+  const leadCtx = lead ? { notes: lead.notes, name: lead.name, leadId: lead.leadId, createdAt: lead.createdAt, files: (lead.files || []).length } : null;
   const [tgs, setTgs] = useState(null);           // статус Telegram-бота
   const [tgBusy, setTgBusy] = useState(false);
   const tgCall = async action => {
@@ -64,12 +73,12 @@ export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose 
     setPend(p => [...p, ...add].slice(0, 4));
   };
 
-  const send = async () => {
+  const send = async (startText) => {
     if (busy || ended) return;
-    const text = txt.trim(); if (!text && !pend.length) return;
-    const files = pend; setTxt(""); setPend([]); setErr("");
+    const text = startText || txt.trim(); if (!text && !pend.length) return;
+    const files = startText ? [] : pend; if (!startText) { setTxt(""); setPend([]); } setErr("");
     const hist = msgs.map(m => ({ role: m.role, text: m.text, files: (m.imgs || []).length || undefined }));
-    setMsgs(m => [...m, { role: "client", text, imgs: files }]); setBusy("dawid");
+    setMsgs(m => [...m, { role: "client", text, imgs: files, sys: !!startText }]); setBusy("dawid");
     try {
       const images = [];
       for (const f of files) {
@@ -78,7 +87,7 @@ export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose 
       }
       const r = await fetch("/api/dawid-chat", {
         method: "POST", headers: { "Content-Type": "application/json", Authorization: auth() || "" },
-        body: JSON.stringify({ history: hist, message: { text, images }, state: st }),
+        body: JSON.stringify({ history: hist, message: { text, images }, state: st, lead: leadCtx }),
       });
       const j = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(j.message || (r.status === 404 ? L("Сервер чата Dawid ещё не загружен (api/dawid-chat.js)", "Serwer czatu Dawida nie jest jeszcze wgrany") : `HTTP ${r.status}`));
@@ -92,21 +101,21 @@ export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose 
     if (busy) return; setBusy("calc"); setErr(""); setNote("");
     const files = []; const urls = {}; let n = 0;
     msgs.forEach(m => (m.imgs || []).forEach(f => { const p = `chat/${++n}`; urls[p] = f.url; files.push({ path: p, name: f.name, type: f.type, at: n }); }));
-    const lead = { name: (st && st.info && st.info.name) || L("Тест Dawid", "Test Dawid"), notes: buildNotes(st, msgs), source: "WhatsApp Dawid (тест)", clientLang: (st && st.info && st.info.lang) || "pl", files };
+    const lead2 = { name: (st && st.info && st.info.name) || (lead && lead.name) || L("Тест Dawid", "Test Dawid"), notes: (lead ? String(lead.notes || "") + "\n\n" : "") + buildNotes(st, msgs), source: "WhatsApp Dawid (тест)", clientLang: (st && st.info && st.info.lang) || "pl", files };
     let params, meta;
     try {
-      const r = await askDawid({ lead, leadFileUrl: async p => urls[p], auth: auth(), term: (st && st.info && st.info.timeline) || "" });
+      const r = await askDawid({ lead: lead2, leadFileUrl: async p => urls[p], auth: auth(), term: (st && st.info && st.info.timeline) || "" });
       params = r.params; meta = { model: r.model, files: r.files, source: "api" };
     } catch (e) {
-      params = paramsFromNotes(lead.notes); meta = { source: "notes" };
+      params = paramsFromNotes(lead2.notes); meta = { source: "notes" };
       setNote(L("ИИ недоступен — посчитано только по тексту: ", "AI niedostępne — tylko z tekstu: ") + (e.message || ""));
     }
-    try { setCalc({ lead, calc: buildDawidCalc(params, ctx, meta) }); }
+    try { setCalc({ lead: lead2, calc: buildDawidCalc(params, ctx, meta) }); }
     catch (e) { setErr(L("Ошибка расчёта: ", "Błąd wyceny: ") + (e.message || e)); }
     setBusy("");
   };
 
-  const reset = () => { setMsgs([]); setSt(null); setTxt(""); setPend([]); setErr(""); setNote(""); setCalc(null); };
+  const reset = () => { setLeadId(""); setMsgs([]); setSt(null); setTxt(""); setPend([]); setErr(""); setNote(""); setCalc(null); };
 
   const info = (st && st.info) || {};
   const green = "#25d366";
@@ -134,12 +143,23 @@ export default function DawidChatTest({ T, lang, auth, ctx, renderCalc, onClose 
           </div>
           <div ref={box} style={{ flex: 1, minHeight: 0, overflowY: "auto", padding: 14, display: "flex", flexDirection: "column", gap: 8 }}
             onDragOver={e => e.preventDefault()} onDrop={e => { e.preventDefault(); attach(e.dataTransfer.files); }}>
-            {!msgs.length && <div style={{ margin: "auto", textAlign: "center", color: T.muted, fontSize: 13, maxWidth: 380, lineHeight: 1.6 }}>
-              {L("Напишите первое сообщение как клиент, например:", "Napisz pierwszą wiadomość jako klient, np.:")}<br />
-              <i style={{ color: T.text }}>«Dzień dobry, chcę kuchnię narożną, mam plan od dewelopera»</i><br />
+            {!msgs.length && <div style={{ margin: "auto 0 12px", display: "flex", flexDirection: "column", gap: 8, background: T.card, border: `1px solid ${T.border}`, borderRadius: 12, padding: 12 }}>
+              <div style={{ fontSize: 12.5, color: T.text, fontWeight: 700 }}>{L("Клиент пришёл после заявки на сайте?", "Klient przyszedł po zgłoszeniu ze strony?")}</div>
+              <div style={{ fontSize: 11.5, color: T.muted }}>{L("Выберите лида — Dawid начнёт с его заявки, как в Telegram после «Старт».", "Wybierz leada — Dawid zacznie od jego zgłoszenia, jak w Telegramie po «Start».")}</div>
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder={L("Поиск: имя, телефон, номер лида", "Szukaj: imię, telefon, nr leada")} style={{ background: T.bg, color: T.text, border: `1px solid ${T.border}`, borderRadius: 8, padding: "7px 9px", fontSize: 13 }} />
+              <select value={leadId} onChange={e => setLeadId(e.target.value)} style={{ background: T.bg, color: T.text, border: `1px solid ${T.border}`, borderRadius: 8, padding: "7px 9px", fontSize: 13 }}>
+                <option value="">{L("— без заявки (клиент пишет сам) —", "— bez zgłoszenia (klient pisze sam) —")}</option>
+                {shown.map(l => <option key={l.id} value={l.id}>{`${l.name || "—"} · ${l.leadId || ""} · ${l.createdAt || ""} · ${String(l.notes || "").split("\n")[0].slice(0, 40)}`}</option>)}
+              </select>
+              {lead && <div style={{ fontSize: 11.5, color: T.muted, whiteSpace: "pre-wrap", maxHeight: 90, overflow: "auto" }}>{String(lead.notes || "").slice(0, 400)}</div>}
+              <button onClick={() => send(L("(клиент открыл чат и нажал «Старт»)", "(klient otworzył czat i nacisnął «Start»)"))} disabled={!!busy} style={{ ...btn(green, "#04210f"), alignSelf: "flex-start" }}>▶ {L("Dawid начинает первым", "Dawid zaczyna pierwszy")}</button>
+            </div>}
+            {!msgs.length && <div style={{ margin: "0 auto auto", textAlign: "center", color: T.muted, fontSize: 13, maxWidth: 380, lineHeight: 1.6 }}>
+              {L("…или просто напишите первое сообщение как клиент, например:", "…albo po prostu napisz pierwszą wiadomość jako klient, np.:")}<br />
+              <i style={{ color: T.text }}>«Добрий день, хочу кутову кухню, маю план від забудовника»</i><br />
               {L("Фото и планы можно перетащить сюда или прикрепить скрепкой.", "Zdjęcia i plany możesz przeciągnąć tutaj lub dodać spinaczem.")}
             </div>}
-            {msgs.map((m, i) => <div key={i} style={bubble(m.role)}>
+            {msgs.map((m, i) => m.sys ? <div key={i} style={{ alignSelf: "center", fontSize: 11.5, color: T.muted, border: `1px dashed ${T.border}`, borderRadius: 10, padding: "4px 10px" }}>▶ {L("Клиент открыл чат", "Klient otworzył czat")}{lead ? ` · ${L("заявка", "zgłoszenie")} ${lead.leadId || ""}` : ""}</div> : <div key={i} style={bubble(m.role)}>
               {(m.imgs || []).length ? <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: m.text ? 6 : 0 }}>
                 {m.imgs.map((f, k) => /pdf/.test(f.type) ? <span key={k} style={{ fontSize: 12, color: T.muted }}>📄 {f.name}</span>
                   : <img key={k} src={f.url} alt="" style={{ width: 120, height: 90, objectFit: "cover", borderRadius: 8 }} />)}

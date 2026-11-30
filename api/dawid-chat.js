@@ -1,9 +1,9 @@
 // ─── DAWID · тестовый чат в CRM: разговор с Dawid так, как он будет вести его в WhatsApp ───
-// POST /api/dawid-chat  { history:[{role:"client"|"dawid", text, files?}], message:{text, images:[{type,data,name}]}, state }
+// POST /api/dawid-chat  { history:[{role:"client"|"dawid", text, files?}], message:{text, images:[{type,data,name}]}, state, lead?:{notes,name,leadId,createdAt,files} }
 // Заголовок Authorization: Bearer <токен входа в CRM>. Ключ Claude — ANTHROPIC_API_KEY в Vercel.
 // Ничего не сохраняет: историю и состояние держит окно чата в браузере.
 
-const { dawidTurn } = require("../lib/dawid-chat.js");
+const { dawidTurn, formBlock } = require("../lib/dawid-chat.js");
 
 const SB_URL = process.env.SUPABASE_URL || "https://bnyjwjuejrfalbubdbcv.supabase.co";
 const SB_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_frwr6x08dbBL1tfFlkb9iw_-egAa2Cm";
@@ -26,7 +26,8 @@ module.exports = async function handler(req, res) {
   const history = Array.isArray(body.history) ? body.history.slice(-40) : [];
   const message = body.message || {};
   try {
-    const r = await dawidTurn({ key, history, message, state: body.state || null, timeoutMs: 50000 });
+    const extra = body.lead ? formBlock(body.lead) : "";
+    const r = await dawidTurn({ key, history, message, state: body.state || null, extra, timeoutMs: 50000 });
     return res.status(200).json(r);
   } catch (e) {
     const code = e.code || "ERR";

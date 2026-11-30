@@ -5,27 +5,30 @@
 // Переменные Vercel: TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY, SUPABASE_SERVICE_KEY. DAWID_TEST=0 — выключить пометку «🧪 ТЕСТ».
 // Вебхук включается кнопкой в CRM («Тест WhatsApp» → Telegram → Подключить), max_connections=1 — сообщения идут по очереди.
 
-const { dawidTurn, buildLeadNotes } = require("../lib/dawid-chat.js");
+const { dawidTurn, buildLeadNotes, formBlock } = require("../lib/dawid-chat.js");
 const tg = require("../lib/tg.js");
 const sb = require("../lib/sb.js");
 
 const TEST = process.env.DAWID_TEST !== "0";
-const TG_EXTRA = `КАНАЛ: Telegram-бот Garno. Менеджеры в этот чат не пишут — после finish/handoff клиенту позвонит менеджер.
-Номер телефона клиента в Telegram НЕ виден. Обязательно попроси номер для звонка менеджера: под полем ввода у клиента
-есть кнопка «📱 Udostępnij numer telefonu» — предложи нажать её или просто написать номер. Без номера не вызывай finish,
-кроме случая, когда клиент отказывается его дать. Номер, который клиент написал текстом, сохрани в save_info.other.`;
+const TG_EXTRA = `КАНАЛ: Telegram-бот Garno. Менеджеры в этот чат не пишут — после finish/handoff с клиентом свяжется Garno.
+Номер телефона клиента в Telegram НЕ виден. Пока его нет — попроси поделиться номером: под полем ввода у клиента есть
+кнопка «📱 Поділитися номером» (можно и просто написать номер). Объясни зачем: щоб знайти заявку з сайту і щоб з Вами
+могли зв'язатися. Без номера не вызывай finish, кроме случая, когда клиент отказывается его дать.
+Номер, который клиент написал текстом, сохрани в save_info.other.`;
 const ACK = {
-  pl: "Dziękuję! Wszystko przekazałem menedżerowi — odezwie się do Ciebie.",
-  uk: "Дякую! Я все передав менеджеру — він з вами зв'яжеться.",
-  en: "Thank you! I've passed everything to our manager — they will contact you.",
+  uk: "Дякую! Я все передав — щойно прорахунок буде готовий, ми з Вами зв'яжемося.",
+  pl: "Dziękuję! Wszystko przekazałem — jak tylko wycena będzie gotowa, skontaktujemy się z Państwem.",
+  ru: "Спасибо! Я всё передал — как только просчёт будет готов, мы с Вами свяжемся.",
+  en: "Thank you! I've passed everything on — we will contact you as soon as the quote is ready.",
 };
 const SORRY = {
-  pl: "Przepraszam, mam chwilowy problem techniczny. Napisz proszę jeszcze raz za minutę.",
   uk: "Вибачте, маю тимчасову технічну проблему. Напишіть, будь ласка, ще раз за хвилину.",
+  pl: "Przepraszam, mam chwilowy problem techniczny. Proszę napisać jeszcze raz za minutę.",
+  ru: "Извините, у меня временная техническая проблема. Напишите, пожалуйста, ещё раз через минуту.",
   en: "Sorry, I have a temporary technical problem. Please write again in a minute.",
 };
 const CRM_LANG = { pl: "pl", uk: "ua", ru: "ua", en: "en" };
-const L3 = x => ({ pl: "pl", uk: "uk", ru: "uk", en: "en" }[x] || "pl");
+const L3 = x => ({ pl: "pl", uk: "uk", ru: "ru", en: "en" }[x] || "uk");
 
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return res.status(200).send("Dawid · Telegram webhook");
@@ -45,7 +48,7 @@ module.exports = async function handler(req, res) {
     const from = msg.from || {};
     st.tgName = [from.first_name, from.last_name].filter(Boolean).join(" ") || st.tgName || "";
     st.tgUser = from.username || st.tgUser || "";
-    const lang0 = L3((st.brain && st.brain.info && st.brain.info.lang) || String(from.language_code || "").slice(0, 2));
+    const lang0 = L3(st.brain && st.brain.info && st.brain.info.lang); // по умолчанию украинский
 
     // ── текст и служебные пометки ──
     let text = String(msg.text || msg.caption || "").trim();
@@ -54,6 +57,12 @@ module.exports = async function handler(req, res) {
     if (msg.contact) {
       if (!msg.contact.user_id || msg.contact.user_id === from.id) { st.phone = "+" + String(msg.contact.phone_number || "").replace(/\D/g, ""); text = `(клиент поделился своим номером телефона: ${st.phone})`; }
       else add(`(клиент прислал чужой контакт: ${msg.contact.phone_number || ""})`);
+    }
+    // заявка с сайта: по номеру лида из ссылки t.me/…?start=L<номер> или по телефону клиента
+    if (!st.crm && (st.startParam || st.phone) && !st.crmChecked) {
+      try { st.crm = await sb.findLead({ ref: st.startParam, phone: st.phone }); } catch (e) { st.crmError = String(e.message || e).slice(0, 200); }
+      if (st.crm && !st.phone && st.crm.phone) st.phone = "+" + String(st.crm.phone).replace(/\D/g, "");
+      st.crmChecked = !!st.phone || !!st.crm;
     }
     if (msg.voice || msg.audio || msg.video_note) add("(клиент прислал голосовое — ты его не слышишь)");
     if (msg.sticker) add("(клиент прислал стикер)");
@@ -107,7 +116,8 @@ module.exports = async function handler(req, res) {
       if (buf) images.push({ type: m.type, data: buf.toString("base64"), name: m.name });
     }
     st.seen = st.files.length;
-    const extra = TG_EXTRA + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "");
+    const extra = TG_EXTRA + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
+      (st.crm ? `\n\n${formBlock(st.crm)}` : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
     let r;
     try {
       r = await dawidTurn({ key: process.env.ANTHROPIC_API_KEY, history: st.history.slice(-40), message: { text, images }, state: st.brain, extra, timeoutMs: 45000 });
@@ -125,12 +135,19 @@ module.exports = async function handler(req, res) {
       await tg.api("sendMessage", { chat_id: msg.chat.id, text: r.reply.replace(/\*(.+?)\*/g, "$1"), reply_markup: !ended && !st.phone ? tg.askContactKb(lang) : tg.noKb });
       st.history.push({ role: "dawid", text: r.reply });
     }
+    if ((r.done || r.handoff) && !st.leadId && st.crm && st.crm.id) {
+      try { // клиент из заявки с сайта — дописываем в его лида
+        await sb.appendLead(st.crm.id, buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), st.files,
+          r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта уточнены");
+        st.leadId = st.crm.id; st.leadNo = st.crm.leadId; st.leadError = "";
+      } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
+    }
     if ((r.done || r.handoff) && !st.leadId) {
       try {
         const name = (st.brain.info && st.brain.info.name) || st.tgName || "Telegram";
         const res2 = await sb.upsertLead({
           name: (TEST ? "🧪 ТЕСТ · " : "") + name, phone: st.phone || "", lang: CRM_LANG[lang] || "pl", source: "Telegram · Dawid",
-          notes: buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: TEST,
+          notes: buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: true,
           histAction: r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта собраны",
         });
         st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = "";

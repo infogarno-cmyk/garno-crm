@@ -11670,7 +11670,7 @@ function GarnoCRM(){
       {showToday && currentUser && currentUser!=="all" && <GarnoTodayPopup leads={leads} sales={sales} tasks={db.tasks||[]} currentUser={currentUser} lang={lang} setPage={setPage} onOpenLead={setSelLead} onClose={closeToday}/>}
       {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
       {selLead  && <LeadDetail abTests={db.abTests||[]} funnels={db.funnels||[]} lead={selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
-      {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
+      {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} leads={leads} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
         renderCalc={p=><CalcModal lead={{...p.lead,id:"dawid-test"}} calc={p.calc} fresh={true} lang={lang} currentUser={currentUser} onSave={()=>p.onClose()} onClose={p.onClose} onKP={null}/>}/>}
       {showAdd  && <AddLeadModal onClose={()=>setShowAdd(false)} onAdd={addLead} srcList={srcList} t={t} lang={lang} nextNum={nextNum} currentUser={currentUser}/>}
     </div>
