@@ -5,6 +5,8 @@ import React from "react";
 const SHAPE = { I: "прямая", L: "угловая (L)", U: "П-образная (U)", II: "параллельная" };
 const FRIDGE = { built_in: "встроенный, в пенале", freestanding: "отдельностоящий (ниша)", none: "нет" };
 const OVEN = { under_hob: "под плитой", column: "в пенале", column_microwave: "в пенале + микроволновка" };
+const SRC = { client_text: "клиент написал", manager_notes: "заметки менеджера", designer_project: "проект дизайнера", client_sketch: "набросок клиента", developer_plan: "план застройщика", application: "строка заявки", guess: "угадано" };
+const KIND = { designer_project: "проект дизайнера", client_sketch: "набросок клиента", developer_plan: "план застройщика", room_photo: "фото помещения", old_kitchen: "старая кухня", inspiration: "вдохновение", manager_sheet: "бланк менеджера — пропущен", not_kitchen: "не кухня — пропущен", unclear: "не разобрать" };
 const TOP = { standard: "стандартная (плита)", stone: "камень — по акции отдельно", wood: "дерево", unknown: "не указана" };
 
 export default function DawidTab({ c, tot, T, fmtM, pl }) {
@@ -28,12 +30,13 @@ export default function DawidTab({ c, tot, T, fmtM, pl }) {
             <div style={{ fontSize: 11, color: T.muted, marginLeft: "auto" }}>{when}{d.model ? ` · ${d.model}` : ""}{d.source === "notes" ? ` · ${L("без фото (только заявка)", "bez zdjęć (tylko zgłoszenie)")}` : ""}</div>
           </div>
           {d.summary ? <div style={{ fontSize: 13, lineHeight: 1.5 }}>{d.summary}</div> : null}
+          {d.dimsOk === false ? <div style={{ fontSize: 12.5, fontWeight: 700, color: "#fca5a5", background: "rgba(248,113,113,.12)", border: "1px solid rgba(248,113,113,.45)", borderRadius: 10, padding: "8px 10px" }}>{L("Размеры не подтверждены — цену клиенту не называть, сначала уточнить размеры.", "Wymiary niepotwierdzone — nie podawać ceny klientowi, najpierw ustalić wymiary.")}</div> : null}
           <div style={{ fontSize: 11, color: T.muted }}>{L("Тестовый режим: просчёт не сохранён, пока менеджер не нажмёт «Сохранить в лид». КП не формируется.", "Tryb testowy: wycena nie jest zapisana, dopóki menedżer nie kliknie „Zapisz w leadzie”. Oferta nie powstaje.")}</div>
         </div>
         <div style={box}>
           <div style={lbl}>{L("что понял dawid", "co zrozumiał dawid")}</div>
           {row(L("Форма", "Kształt"), SHAPE[p.shape] || p.shape)}
-          {(p.walls || []).map((w, i) => row(`${L("Стена", "Ściana")} ${i + 1}`, `${Math.round(w.len)} см${(w.windows || []).length ? ` · ${L("окно", "okno")} ${w.windows.map(o => `${Math.round(o.from)}–${Math.round(o.to)}`).join(", ")}` : ""}${w.uppers === false ? ` · ${L("без верха", "bez górnych")}` : ""}`))}
+          {(p.walls || []).map((w, i) => row(`${L("Стена", "Ściana")} ${i + 1}`, `${Math.round(w.len)} см${(w.windows || []).length ? ` · ${L("окно", "okno")} ${w.windows.map(o => `${Math.round(o.from)}–${Math.round(o.to)}`).join(", ")}` : ""}${w.uppers === false ? ` · ${L("без верха", "bez górnych")}` : ""}${w.source ? ` · ${SRC[w.source] || w.source}` : ""}`))}
           {p.island ? row(L("Остров", "Wyspa"), `${Math.round(p.island.len)} см${p.island.hob ? " · плита" : ""}${p.island.sink ? " · мойка" : ""}${p.island.bar ? " · барная стойка" : ""}`) : null}
           {row(L("Мойка", "Zlew"), pos(p.sink))}
           {row(L("Плита", "Płyta"), pos(p.hob))}
@@ -46,6 +49,7 @@ export default function DawidTab({ c, tot, T, fmtM, pl }) {
         </div>
         <div style={box}><div style={lbl}>{L("допущения", "założenia")}</div>{list(d.assumptions)}</div>
         <div style={box}><div style={lbl}>{L("уточнить у клиента", "do ustalenia z klientem")}</div>{list(d.questions, "#7dd3fc")}</div>
+        {(d.filesRead || []).length ? <div style={box}><div style={lbl}>{L("как dawid понял файлы", "jak dawid zrozumiał pliki")}</div>{list(d.filesRead.map(f => `${L("файл", "plik")} ${f.file}: ${KIND[f.kind] || f.kind}${f.used ? ` · ${L("размеры отсюда", "wymiary stąd")}` : ""}${f.note ? ` — ${f.note}` : ""}`), T.muted)}</div> : null}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, minWidth: 0 }}>
         <div style={{ ...box, borderColor: "rgba(246,196,83,.5)" }}><div style={lbl}>{L("проверить менеджеру", "do sprawdzenia")}</div>{list(d.flags, "#f6c453")}</div>
