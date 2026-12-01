@@ -187,6 +187,13 @@ module.exports = async function handler(req, res) {
         st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = ""; st.synced = st.files.map(f => f.path);
       } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
+    // оценка лида — как «Оценка Эрики» в CRM: контакт есть → срок из заявки → есть ли фото/план/шкіц
+    const scoreTarget = st.leadId || (st.crm && st.crmTrust && st.crm.id);
+    const talked = st.history.some(h => h.role === "client" && (h.files || (h.text && !/^\(клиент открыл бота/.test(h.text))));
+    if (scoreTarget && talked) {
+      try { const v = await sb.setDawidScore(scoreTarget, st.brain && st.brain.info, true); if (v != null) st.score = v; }
+      catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
+    }
     await sb.saveJSON(path, st);
     return ok();
   } catch (e) {
