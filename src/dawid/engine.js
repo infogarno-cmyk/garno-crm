@@ -6,21 +6,22 @@
 // Исключение — мойки: в каталоге CRM 1940/2010, в бланке менеджеров 1540/1610;
 // в просчёте Dawid ставится цена бланка (только здесь, каталог менеджеров не меняется).
 
-export const DAWID_VERSION = 2;
+export const DAWID_VERSION = 3;
 
 export const RULES = {
   cat: 0,                                   // ламинат — самый дешёвый материал
-  sinkPrice: { "См-60AiS": 1540, "См-80AiS": 1610 },
-  antresola: "Antresola 359/537",
+  sinkPrice: {},                          // владелец 30.11: мойка по каталогу CRM (дороже)
+  antresola: "Antresola 538/716",          // как у менеджеров: 59 из 86 антресолей высокие
   cornerMinWall: 190,                       // угловой шкаф, если обе стены ≥ 190 см (иначе глухой угол)
   sinkCornerCm: 100,                        // мойка ближе 100 см к углу → угловой шкаф под мойку
   montazPerCabinet: 200, montazMin: 3000, montazMax: 4500,
   zmywarka: 200,
   islandPanels: 900,                        // остров / барная стойка: боки + задняя стенка
-  bokTall: 500, bokLow: 250,
+  bokTall: 600, bokLow: 200,              // владелец 30.11: бок пенала 600, конец ряда 200
   fridgeSidePanels: 2000,                   // отдельностоящий холодильник в нише
   blatPerM: 450,                            // оценка, проверить
-  led: 500,
+  led: 700,                                 // владелец 30.11: LED всегда, 1 полоса
+  amortPct: 10,                             // владелец 01.12: «Amortyzacja» +10% к цене — пока Dawid учится считать как менеджеры
 };
 
 const CORNER_SQ = { floor: 58, top: 33 };
@@ -100,8 +101,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
   if (P.fridge === "built_in") tall.push(["PKx-60/1", "холодильник"]);
   if (P.oven === "column") tall.push(["Pk-60D", "духовка"]);
   if (P.oven === "column_microwave") tall.push(["Pk-60ADiS", "духовка + СВЧ"]);
-  if (P.oven !== "under_hob" && P.pantry !== false) tall.push(["Pk2-60/1", "продукты"]);
-  else if (P.pantry === true) tall.push(["Pk2-60/1", "продукты"]);
+  if (P.pantry === true) tall.push(["Pk2-60/1", "продукты"]);   // владелец: кладовой пенал только если видно на плане / клиент говорит
   const fsW = P.fridge === "freestanding" ? (P.fridgeWidth || 60) : 0;
   const tallW = tall.length * 60 + fsW;
   let tallWall = null, tallX = 0;
@@ -115,7 +115,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     [tallWall] = pick;
     tallX = pick[1] === "start" ? fs[tallWall] : fe[tallWall] - tallW;
     let x = tallX;
-    if (fsW) { reserve(tallWall, x, x + fsW, "fridge"); addCustom("Boki lodówki (wolnostojąca)", RULES.fridgeSidePanels); log.push(`Холодильник отдельностоящий → ниша ${fsW} см + боковины ${RULES.fridgeSidePanels} zł`); x += fsW; }
+    if (fsW) { reserve(tallWall, x, x + fsW, "fridge"); addCustom("Bok słupka (nisza lodówki)", RULES.bokTall); log.push(`Холодильник отдельностоящий → ниша ${fsW} см + боковины ${RULES.fridgeSidePanels} zł`); x += fsW; }
     for (const [code, what] of tall) { add(code, tallWall, x, null); add(RULES.antresola, tallWall, x, null); x += 60; }
     if (tall.length) log.push(`Пеналы: ${tall.map(t => t[1]).join(", ")} + антресоли ${RULES.antresola.replace("Antresola ", "")}`);
     addCustom("Bok słupka", RULES.bokTall);
@@ -180,8 +180,8 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     if (hx != null) {
       add(hobCode, hobWall, hx, P.oven === "under_hob" ? "Духовка под плитой → С-60DiS" : "Духовка в пенале → плита над ящиками С-60KIS");
       const sf = sideFree(hobWall, hx, hx + 60); let nk = 0;
-      const lw = sf.left >= 45 ? kisFor(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; }
-      const rw = sf.right >= 45 ? kisFor(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; }
+      if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFor(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
+      else { const lw = sf.left >= 45 ? kisFor(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; } }
       if (nk) log.push(`Возле плиты шкафы с ящиками (самой большой ширины): ${nk} шт.`);
     } else flags.push("Плиту не удалось поставить — проверьте план");
   }
@@ -202,12 +202,17 @@ export function buildDawidCalc(params, ctx, meta = {}) {
   // ── 6. Заполнение низа ─────────────────────────────────────────────────────
   let fillers = 0;
   const kisNow = () => items.filter(x => /KIS$/.test(x.code)).length;
+  // как у менеджеров: примерно 1 шкаф с ящиками на 1,6 м низа (от 1 до 5)
+  const lowFree = W.reduce((a, w, i) => a + freeIntervals(floor[i], fs[i], fe[i]).reduce((s2, [p, q]) => s2 + (q - p), 0), 0);
+  const lowAll = lowFree + items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0);
+  const kisTarget = Math.max(1, Math.min(5, Math.round(lowAll / 160)));
   W.forEach((w, i) => {
     for (const [a, b] of freeIntervals(floor[i], fs[i], fe[i])) {
       let x = a, g = b - a;
       while (g >= 60) {
         // как менеджеры: меньше шкафов, но шире — промежуток 75–119 см закрываем одним шкафом с ящиками
-        if (g >= 75 && g < 120 && kisNow() < 3) { const kw = kisFor(g); add(kisCode(kw), i, x, null); x += kw; g -= kw; continue; }
+        if (kisNow() < kisTarget && g >= 60) { const kw = kisFor(Math.min(g, g >= 120 ? 60 : 90)); add(kisCode(kw), i, x, null); x += kw; g -= kw; continue; }
+        if (g >= 75 && g < 120) { const c2 = g >= 90 ? "С2-90" : "С2-80"; const cw = g >= 90 ? 90 : 80; add(c2, i, x, null); x += cw; g -= cw; continue; }
         if (kisNow() === 0 && g >= 60) { const kw = kisFor(Math.min(g, 90)); add(kisCode(kw), i, x, null); x += kw; g -= kw; continue; }
         add("С-60", i, x, null); x += 60; g -= 60;
       }
@@ -216,6 +221,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
       if (g >= 1) fillers++;
     }
   });
+  log.push(`Шкафов с ящиками ${kisNow()} (1 на 1,6 м низа, как у менеджеров)`);
   log.push("Остальное место — С-60; промежуток 75–119 см — один шкаф с ящиками KIS; хотя бы один KIS в кухне; остаток С-45 / С-30, меньше 30 см — бленда");
 
   // ── 7. Верх ────────────────────────────────────────────────────────────────
@@ -237,8 +243,8 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     if (tallWall === i && tallW) blocked.push({ a: tallX, b: tallX + tallW });
     for (const [a, b] of freeIntervals(blocked, ts[i], te[i])) {
       let x = a, g = b - a;
-      while (g >= 60) { add("HN-60", i, x, null); x += 60; g -= 60; ups++; }
-      const hw = [45, 40, 30].find(v => v <= g); if (hw) { add(`HN-${hw}`, i, x, null); x += hw; g -= hw; ups++; }
+      while (g >= 60 && ups < 6) { add("HN-60", i, x, null); x += 60; g -= 60; ups++; }
+      const hw = ups < 6 ? [45, 40, 30].find(v => v <= g) : null; if (hw) { add(`HN-${hw}`, i, x, null); x += hw; g -= hw; ups++; }
     }
   });
   if (ups) log.push(`Верх: ${ups} шкафов HN (60, остаток 45/40/30) на стенах без окон${P.walls.some(w => w.uppers === false) ? " (где клиент не хочет верх — без верха)" : ""}`);
@@ -246,16 +252,8 @@ export function buildDawidCalc(params, ctx, meta = {}) {
   // ── 8. Доп. позиции ────────────────────────────────────────────────────────
   const N = items.length;                                     // шкафы (посудомойка и боковины не считаются)
   const tallN = items.filter(x => x.zone === "tall" && x.g !== "ant").length;
-  const montaz = Math.min(RULES.montazMax, Math.max(RULES.montazMin, RULES.montazPerCabinet * N));
-  const produkcja = tallN >= 5 ? 1200 : (P.shape === "U" || N >= 17) ? 1100 : 1000;
-  const lowRun = items.filter(x => x.zone !== "top" && x.g !== "ant").reduce((a, x) => a + x.w, 0) + (dw && sinkDone ? dw : 0);
-  const cokol = lowRun < 370 ? 600 : lowRun < 500 ? 700 : 800;
-  const blendy = N >= 20 ? 1000 : 900;
   const blatRun = items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0) + (dw && sinkDone ? dw : 0);
   const blat = P.countertop === "stone" ? 0 : r100(blatRun / 100 * RULES.blatPerM);
-  log.push(`Монтаж ${montaz} = ${RULES.montazPerCabinet} × ${N} шкафов, мин. ${RULES.montazMin}, макс. ${RULES.montazMax}`);
-  log.push(`Производство ${produkcja}: ${tallN >= 5 ? "5+ пеналов" : (P.shape === "U" || N >= 17) ? "П-образная или 17+ шкафов" : "обычная кухня"}`);
-  log.push(`Цоколь ${cokol} (низ ~${(lowRun / 100).toFixed(1)} м), бленды ${blendy}`);
   if (P.countertop === "stone") log.push("Камень по акции — обычная столешница 0, камень менеджер добавляет отдельно");
   else { log.push(`Столешница ≈ ${RULES.blatPerM} zł/м × ${(blatRun / 100).toFixed(1)} м = ${blat}`); flags.push(`Столешница ${blat} zł — оценка (${RULES.blatPerM} zł/м), проверить`); }
   if (P.countertop === "wood") flags.push("Клиент хочет деревянную столешницу — цену поставить вручную");
@@ -266,11 +264,24 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     if (!w.c0 && !(tallWall === i && tallX <= fs[i] + 1) && Math.min(...lows.map(x => x.x)) <= 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
     if (!w.c1 && !(tallWall === i && tallX + tallW >= fe[i] - 1) && Math.max(...lows.map(x => x.x + x.w)) >= w.len - 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
   });
+  // производство до 25к 1000 / выше 1300; бленды 900 + цоколь 700 (как у менеджеров);
+  // монтаж по дням: до 24к — 2 дня 3000, 24–30к — 2,5 дня 3750, от 30к — 3 дня 4500; LED всегда
+  const secSum = items.reduce((a, x) => a + (x.price || 0) * (x.qty || 1), 0) + custom.reduce((a, c) => a + (+c.sum || 0), 0);
+  const base = secSum + blat + RULES.led;
+  const produkcja = base > 25000 ? 1300 : 1000;
+  const kitchen = base + produkcja + 1600;
+  const montaz = kitchen < 24000 ? 3000 : kitchen < 30000 ? 3750 : 4500;
+  log.push(`Производство ${produkcja} (кухня ${base > 25000 ? "дороже" : "до"} 25 000); бленды 900 + цоколь 700`);
+  log.push(`Монтаж ${montaz}: ${montaz === 3000 ? "2 дня" : montaz === 3750 ? "2,5 дня" : "3 дня"} (кухня ≈ ${Math.round(kitchen)} zł)`);
+  log.push(`LED ${RULES.led} — всегда 1 полоса`);
   const extras = {
     produkcja: { price: String(produkcja) }, montaz: { price: String(montaz) },
-    blat: { price: String(blat) }, blendy: { price: String(blendy) }, cokol: { price: String(cokol) },
+    blat: { price: String(blat) }, blendy: { price: "900" }, cokol: { price: "700" }, led: { price: String(RULES.led) },
   };
-  if (P.led) { extras.led = { price: String(RULES.led) }; log.push(`LED ${RULES.led} — клиент просил подсветку`); }
+  // «Amortyzacja» — +10% ко всему просчёту (временно, пока Dawid учится считать как менеджеры)
+  const amort = r100((kitchen + montaz) * RULES.amortPct / 100);
+  addCustom(`Amortyzacja ${RULES.amortPct}%`, amort);
+  log.push(`Amortyzacja ${RULES.amortPct}% = ${amort} zł (временная поправка до единой системы просчёта)`);
 
   const bad = ctx.planBad ? [...ctx.planBad(items, W)] : [];
   if (bad.length) flags.push(`Наложение секций на плане: ${bad.length} — поправьте вручную`);
@@ -376,7 +387,7 @@ export function paramsFromNotes(notes) {
   return {
     shape, walls, island: island ? { len_cm: (() => { const w = head.match(/(?:wysp\w*|остр\w*)\s*(\d{2,3})/i); return w && +w[1] >= 60 ? +w[1] : 120; })(), hob: false, sink: false } : null,
     sink: { wall: need > 1 ? 1 : 0 }, hob: { wall: 0 },
-    fridge: "built_in", oven: "under_hob", dishwasher_cm: 60, led: false,
+    fridge: "built_in", oven: "column", dishwasher_cm: 60, led: false,
     countertop: /(kwarc|kamie|кварц|камін|камен|spiek)/i.test(head) ? "stone" : /(drewn|дерев)/i.test(head) ? "wood" : "unknown",
     summary: `Разбор строки заявки без анализа фото: ${head.slice(0, 160)}`,
     assumptions: ["Фото и планы не анализировались (ИИ недоступен) — расстановка по умолчанию", builtIn ? "Техника встроенная" : "Тип техники не указан — встроенная по умолчанию"],
