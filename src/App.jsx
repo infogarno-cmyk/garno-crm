@@ -1,10 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-// 🤖 Dawid — автопросчёт кухни (src/dawid)
-import { buildDawidCalc, paramsFromNotes } from "./dawid/engine.js";
-import { askDawid } from "./dawid/client.js";
-import DawidTab from "./dawid/DawidTab.jsx";
-import DawidChatTest from "./dawid/ChatTest.jsx";
 // Фото для КП. Импорт «целиком»: если в kpPhotos.js какого-то фото нет — сборка не падает, просто без этого фото.
 import * as KP_PHOTOS from "./kpPhotos.js";
 const IMG_KRONOSPAN=KP_PHOTOS.IMG_KRONOSPAN||"",IMG_FRONTY=KP_PHOTOS.IMG_FRONTY||"",IMG_HETTICH=KP_PHOTOS.IMG_HETTICH||"",IMG_HANDSHAKE=KP_PHOTOS.IMG_HANDSHAKE||"",IMG_SHOWROOM1=KP_PHOTOS.IMG_SHOWROOM1||"",IMG_TEAM=KP_PHOTOS.IMG_TEAM||"",IMG_RODA=KP_PHOTOS.IMG_RODA||"",IMG_MAP=KP_PHOTOS.IMG_MAP||"",IMG_OLEH=KP_PHOTOS.IMG_OLEH||"",IMG_DMYTRO=KP_PHOTOS.IMG_DMYTRO||"",IMG_PATRYK=KP_PHOTOS.IMG_PATRYK||"";
@@ -2584,7 +2579,7 @@ function NavIcon({k}){
   return <svg className={`ni ni-${k}`} width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" style={{flexShrink:0,overflow:"visible"}}>{NAV_SVG[k]}</svg>;
 }
 const NAV_H=42,NAV_GAP=2;
-function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0,aiUnread=0,freshLeads=0,t}){
+function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0,aiUnread=0,freshLeads=0,t,footer=null}){
   const [intro,setIntro]=useState(true);
   useEffect(()=>{const id=setTimeout(()=>setIntro(false),2600);return()=>clearTimeout(id);},[]);
   const idx=NAV.findIndex(n=>n.key===page);
@@ -2599,9 +2594,46 @@ function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0
         {NAV.map((item,i)=>{const active=page===item.key;return(<button key={item.key} className={active?"on":""} onClick={()=>setPage(item.key)} title={collapsed?(lang==="ru"?item.ru:item.pl):undefined} style={{"--d":intro?`${i*0.09}s`:"0s",position:"relative",zIndex:1,display:"flex",alignItems:"center",gap:12,height:NAV_H,minHeight:NAV_H,padding:"0 12px",borderRadius:13,border:"none",background:"transparent",color:active?C.accent:C.muted,cursor:"pointer",textAlign:"left",fontSize:13,transition:"color .3s"}}><NavIcon k={item.key}/>{!collapsed&&<span style={{whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5,color:active?C.text:undefined}}>{lang==="ru"?item.ru:item.pl}{item.key==="tasks"&&unreadTasks>0?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>{unreadTasks}</span>:null}{item.key==="leads"&&freshLeads>0?<span style={{background:"#facc15",color:"#00132f",borderRadius:10,fontSize:9,fontWeight:900,padding:"0 6px",lineHeight:"14px",animation:"pulse 0.9s infinite"}}>🚨 {freshLeads}</span>:null}{item.key==="leads"&&pushDue>0?<span title={t.pushToday} style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {pushDue}</span>:null}{item.key==="alerts"&&aiUnread>0?<span title={t.aiUnread} style={{display:"inline-flex",alignItems:"center",gap:2,background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {aiUnread}</span>:null}</span>}</button>);})}
         {!collapsed&&(page==="leads"||page==="orders")&&(<div style={{marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:10}}>{["all",...leadAssignees()].map(m=>(<button key={m} onClick={()=>setMgr(m)} style={{display:"flex",alignItems:"center",gap:7,padding:"7px 10px",borderRadius:10,border:"none",background:mgr===m?`${MGR_COLOR[m]||C.accent}22`:"transparent",color:mgr===m?(MGR_COLOR[m]||C.accent):C.muted,cursor:"pointer",fontSize:12,fontWeight:mgr===m?600:400,width:"100%",textAlign:"left"}}>{m!=="all"&&<Avatar name={m} color={MGR_COLOR[m]} size={18}/>}{m==="all"?`◉ ${lang==="ru"?"Все":"Wszyscy"}`:m}</button>))}</div>)}
       </nav>
+      {footer}
     </div>
   );
 }
+
+// ─── ТЕЛЕФОН (iPhone) ─────────────────────────────────────────────────────────
+// Узкий экран: меню — выезжающая шторка, внизу панель основных разделов, таблицы лидов и продаж — карточками.
+const MOBILE_Q="(max-width:760px)";
+// телефон определяем по устройству, а не только по ширине: без viewport в index.html iPhone отдаёт ширину 980px
+const IS_PHONE=(()=>{try{const ua=navigator.userAgent||"";if(/iPhone|iPod|Android.+Mobile|Windows Phone|Mobile Safari/i.test(ua)&&!/iPad/i.test(ua))return true;const sm=Math.min(screen.width||9999,screen.height||9999);return !!(window.matchMedia&&window.matchMedia("(pointer:coarse)").matches)&&sm<=600;}catch{return false;}})();
+const isMobileNow=()=>typeof window!=="undefined"&&(IS_PHONE||(!!window.matchMedia&&window.matchMedia(MOBILE_Q).matches));
+const applyMobClass=()=>{try{document.documentElement.classList.toggle("is-mob",isMobileNow());}catch{}};
+function useIsMobile(){const [m,setM]=useState(isMobileNow);
+  useEffect(()=>{const h=()=>{applyMobClass();setM(isMobileNow());};window.addEventListener("resize",h);window.addEventListener("orientationchange",h);return()=>{window.removeEventListener("resize",h);window.removeEventListener("orientationchange",h);};},[]);
+  useEffect(()=>{if(!window.matchMedia)return;const q=window.matchMedia(MOBILE_Q);const h=e=>setM(e.matches);if(q.addEventListener)q.addEventListener("change",h);else q.addListener(h);return()=>{if(q.removeEventListener)q.removeEventListener("change",h);else q.removeListener(h);};},[]);return m;}
+// viewport: без этой строки iPhone рисует сайт как на компьютере и всё мелкое; viewport-fit=cover — чтобы учитывать «чёлку» и полоску внизу
+function fixViewport(){try{let m=document.querySelector('meta[name="viewport"]');if(!m){m=document.createElement("meta");m.setAttribute("name","viewport");document.head.appendChild(m);}
+  const want="width=device-width,initial-scale=1,viewport-fit=cover";if(m.getAttribute("content")!==want)m.setAttribute("content",want);}catch{}}
+// «приложение» на экране «Домой»: иконка, полный экран без панелей Safari
+function garnoPwa(){try{const H=document.head;const meta=(n,c)=>{if(document.querySelector(`meta[name="${n}"]`))return;const m=document.createElement("meta");m.setAttribute("name",n);m.setAttribute("content",c);H.appendChild(m);};
+  meta("apple-mobile-web-app-capable","yes");meta("mobile-web-app-capable","yes");meta("apple-mobile-web-app-status-bar-style","black-translucent");meta("apple-mobile-web-app-title","GARNO");meta("theme-color","#00132f");
+  const icon=sz=>{const c=document.createElement("canvas");c.width=c.height=sz;const x=c.getContext("2d");const g=x.createLinearGradient(0,0,sz,sz);g.addColorStop(0,"#0b2a5c");g.addColorStop(1,"#00132f");x.fillStyle=g;x.fillRect(0,0,sz,sz);
+    const r=sz*0.30;x.beginPath();x.arc(sz/2,sz/2,r*1.45,0,Math.PI*2);x.fillStyle="#bfa47e";x.fill();x.beginPath();x.arc(sz/2,sz/2,r*1.30,0,Math.PI*2);x.fillStyle="#0a1f45";x.fill();
+    x.fillStyle="#e7c98f";x.font=`900 ${Math.round(sz*0.46)}px "Russo One",Arial Black,Arial,sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillText("G",sz/2,sz/2+sz*0.02);return c.toDataURL("image/png");};
+  if(!document.querySelector('link[rel="apple-touch-icon"]')){const l=document.createElement("link");l.rel="apple-touch-icon";l.href=icon(180);H.appendChild(l);}
+  if(!document.querySelector('link[rel="manifest"]')){const o=location.origin;const man={name:"GARNO CRM",short_name:"GARNO",start_url:o+"/",scope:o+"/",display:"standalone",background_color:"#00132f",theme_color:"#00132f",icons:[{src:icon(192),sizes:"192x192",type:"image/png"},{src:icon(512),sizes:"512x512",type:"image/png",purpose:"any maskable"}]};
+    const l=document.createElement("link");l.rel="manifest";l.href=URL.createObjectURL(new Blob([JSON.stringify(man)],{type:"application/manifest+json"}));H.appendChild(l);}
+}catch{}}
+try{if(typeof document!=="undefined"){fixViewport();applyMobClass();garnoPwa();}}catch{}
+const MOBILE_TABS=["leads","calendar","salescenter","orders"];
+function MobileTabs({page,setPage,onMenu,lang,freshLeads=0,pushDue=0,unreadTasks=0}){
+  const it=(key,label,icon,on,click,badge)=><button key={key} onClick={click} className={on?"on":""} style={{flex:1,minWidth:0,background:"transparent",border:"none",padding:"7px 2px 5px",display:"flex",flexDirection:"column",alignItems:"center",gap:3,color:on?C.accent:C.muted,cursor:"pointer",position:"relative",WebkitTapHighlightColor:"transparent"}}>
+    <span style={{height:24,display:"flex",alignItems:"center",justifyContent:"center",fontSize:20,lineHeight:1}}>{icon}</span>
+    <span style={{fontSize:10.5,fontWeight:on?800:600,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis",maxWidth:"100%"}}>{label}</span>
+    {badge?<span style={{position:"absolute",top:3,left:"50%",marginLeft:8,background:"#ef4444",color:"#fff",borderRadius:9,fontSize:9.5,fontWeight:800,padding:"0 5px",lineHeight:"15px",minWidth:15,textAlign:"center"}}>{badge}</span>:null}
+  </button>;
+  return <div className="m-tabs" style={{position:"fixed",left:0,right:0,bottom:0,zIndex:950,display:"flex",alignItems:"stretch",background:"rgba(4,14,40,.96)",borderTop:`1px solid ${C.border}`,backdropFilter:"blur(16px)",WebkitBackdropFilter:"blur(16px)",paddingBottom:"env(safe-area-inset-bottom)"}}>
+    {NAV.filter(n=>MOBILE_TABS.includes(n.key)).sort((a,b)=>MOBILE_TABS.indexOf(a.key)-MOBILE_TABS.indexOf(b.key)).map(n=>it(n.key,lang==="ru"?n.ru:n.pl,<NavIcon k={n.key}/>,page===n.key,()=>setPage(n.key),n.key==="leads"?(freshLeads||pushDue||0):0))}
+    {it("_menu",lang==="ru"?"Меню":"Menu","☰",!MOBILE_TABS.includes(page),onMenu,unreadTasks)}
+  </div>;}
 
 // Поиск с задержкой: печатаешь — CRM не пересчитывает все лиды на каждую букву, а один раз после паузы 0,2 с
 function SearchBox({value,onChange,placeholder,style}){
@@ -2682,6 +2714,7 @@ function UpdButton({currentUser,page,updateDb,lang}){const pl=lang==="pl";const 
   // кнопка видна поверх любого окна: если её перекрыло модальное окно/меню — показываем плавающую копию на том же месте
   const btnRef=useRef(null);const[fl,setFl]=useState(null);
   useEffect(()=>{const chk=()=>{const b=btnRef.current;if(!b||mode){setFl(f=>f?null:f);return;}const q=b.getBoundingClientRect();
+      if(isMobileNow()){setFl(f=>f?null:f);return;}
       if(q.width<2||q.bottom<0||q.top>window.innerHeight){setFl(f=>f&&f.far?f:{far:1});return;}
       const top=(document.elementsFromPoint(q.left+q.width/2,q.top+q.height/2)||[]).find(x=>!(x.closest&&x.closest("[data-upd-fl]")));
       if(top&&b.contains(top)){setFl(f=>f?null:f);return;}
@@ -2689,7 +2722,7 @@ function UpdButton({currentUser,page,updateDb,lang}){const pl=lang==="pl";const 
     chk();const iv=setInterval(chk,400);return()=>clearInterval(iv);},[mode]);
   return <>
     {fl&&!mode&&createPortal(<button data-upd-ui="1" data-upd-fl="1" onClick={e=>{e.stopPropagation();setMode("sel");setR(null);}} title={L("Выделить область и написать правку для CRM","Zaznacz obszar i napisz uwagę do CRM")} style={{position:"fixed",...(fl.far?{right:12,bottom:12}:{left:fl.l,top:fl.t}),zIndex:200005,fontFamily:"'DM Sans','Segoe UI',sans-serif",display:"flex",alignItems:"center",gap:6,background:"linear-gradient(135deg,#f6e0aa,#e3b860)",border:"1px solid #c8923a",borderRadius:7,padding:"4px 12px",cursor:"pointer",fontSize:11,fontWeight:800,color:"#08153a",whiteSpace:"nowrap",boxShadow:"0 4px 16px rgba(0,0,0,.45)"}}><span style={{fontSize:14}}>✍</span>{L("Правка","Uwaga")}</button>,document.body)}
-    <button ref={btnRef} onClick={()=>{setMode("sel");setR(null);}} title={L("Выделить область и написать правку для CRM","Zaznacz obszar i napisz uwagę do CRM")} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:`1px solid ${C.border}`,borderRadius:7,padding:"4px 12px",cursor:"pointer",fontSize:11,fontWeight:600,color:C.muted,whiteSpace:"nowrap"}}><span style={{fontSize:14}}>✍</span>{L("Правка","Uwaga")}</button>
+    <button ref={btnRef} className="m-hide" onClick={()=>{setMode("sel");setR(null);}} title={L("Выделить область и написать правку для CRM","Zaznacz obszar i napisz uwagę do CRM")} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:`1px solid ${C.border}`,borderRadius:7,padding:"4px 12px",cursor:"pointer",fontSize:11,fontWeight:600,color:C.muted,whiteSpace:"nowrap"}}><span style={{fontSize:14}}>✍</span>{L("Правка","Uwaga")}</button>
     {createPortal(<div data-upd-ui="1" style={{fontFamily:"'DM Sans','Segoe UI',sans-serif"}}>
     {mode==="sel"&&<div data-upd-ui="1" onPointerDown={down} onPointerMove={move} onPointerUp={up} style={{...ov,cursor:"crosshair",background:r&&r.w?"transparent":"rgba(0,8,24,.35)",touchAction:"none"}}>
       {!r||!r.w?<div style={{position:"absolute",top:70,left:"50%",transform:"translateX(-50%)",background:"rgba(10,26,58,.95)",border:"1px solid rgba(227,184,96,.6)",borderRadius:12,padding:"10px 16px",color:"#fff",fontSize:13,fontWeight:700,whiteSpace:"nowrap"}}>✍ {L("Выдели мышкой или пальцем область, которую надо поправить · Esc — отмена","Zaznacz obszar do poprawy · Esc — anuluj")}</div>:null}
@@ -2758,24 +2791,24 @@ function TopBar({lang,setLang,search,setSearch,collapsed,setCollapsed,t,onAddLea
   return(
     <div className="g-top" style={{height:56,background:C.surface,borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10,padding:"0 14px",flexShrink:0}}>
       <button onClick={()=>setCollapsed(p=>!p)} style={{background:"transparent",border:"none",color:C.muted,cursor:"pointer",fontSize:18,padding:4}}>☰</button>
-      <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,display:"flex",alignItems:"center",gap:8,padding:"7px 12px",maxWidth:300}}>
+      <div className="g-srch" style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,display:"flex",alignItems:"center",gap:8,padding:"7px 12px",maxWidth:300}}>
         <span style={{color:C.dim,fontSize:12}}>🔍</span>
         <SearchBox value={search} onChange={setSearch} placeholder={t.search} style={{background:"transparent",border:"none",outline:"none",color:"#fff",fontSize:12,width:170}}/>
       </div>
-      <div style={{flex:1}}/>
+      <div className="m-hide" style={{flex:1}}/>
       {updBtn}
       {/* Refresh button — saves requests vs auto-polling */}
-      <button onClick={onRefresh} title={t.refreshHint}
+      <button onClick={onRefresh} title={t.refreshHint} className="g-ref"
         style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:`1px solid ${C.border}`,borderRadius:7,padding:"4px 12px",cursor:"pointer",fontSize:11,fontWeight:600,color:syncLabel==="⟳"?C.yellow:syncLabel==="✓"?C.green:syncLabel==="!"?C.red:syncLabel==="offline"?C.yellow:C.muted,transition:"color 0.3s"}}>
         <span style={{fontSize:14,display:"inline-block",animation:syncLabel==="⟳"?"spin 1s linear infinite":"none"}}>
           {syncLabel==="⟳"?"⟳":syncLabel==="offline"?"📴":"🔄"}
         </span>
-        {syncLabel==="⟳"?t.refreshing:syncLabel==="✓"?t.refreshed:syncLabel==="!"?t.refreshErr:syncLabel==="offline"?t.offline:t.refresh}
+        <span className="m-hide">{syncLabel==="⟳"?t.refreshing:syncLabel==="✓"?t.refreshed:syncLabel==="!"?t.refreshErr:syncLabel==="offline"?t.offline:t.refresh}</span>
       </button>
-      <button onClick={onAddLead} style={{background:`linear-gradient(135deg,${C.accent},#d4b896)`,color:"#00132f",border:"none",borderRadius:10,padding:"10px 20px",fontSize:13,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center",gap:8,boxShadow:`0 2px 14px rgba(191,164,126,0.4)`}}><span style={{fontSize:16,fontWeight:900}}>+</span> {t.addLead}</button>
-      <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"4px 10px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:11,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
+      <button onClick={onAddLead} className="g-add" style={{background:`linear-gradient(135deg,${C.accent},#d4b896)`,color:"#00132f",border:"none",borderRadius:10,padding:"10px 20px",fontSize:13,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center",gap:8,boxShadow:`0 2px 14px rgba(191,164,126,0.4)`}}><span style={{fontSize:16,fontWeight:900}}>+</span><span className="m-hide"> {t.addLead}</span></button>
+      <div className="m-hide" style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"4px 10px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:11,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
       {/* Theme toggle */}
-      <button onClick={toggleTheme} title={isDark?t.lightTheme:t.darkTheme}
+      <button onClick={toggleTheme} title={isDark?t.lightTheme:t.darkTheme} className="m-hide"
         style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"5px 10px",cursor:"pointer",fontSize:15,lineHeight:1,color:C.muted}}>
         {isDark?"☀️":"🌙"}
       </button>
@@ -2783,9 +2816,9 @@ function TopBar({lang,setLang,search,setSearch,collapsed,setCollapsed,t,onAddLea
       <div style={{position:"relative"}}>
         <button onClick={()=>setShowUsers(p=>!p)} style={{display:"flex",alignItems:"center",gap:8,background:C.card,border:`1px solid ${MGR_COLOR[currentUser]||C.accentBorder}`,borderRadius:10,padding:"6px 12px",cursor:"pointer",color:C.text}}>
           <div style={{width:24,height:24,borderRadius:"50%",background:`${MGR_COLOR[currentUser]||C.accent}25`,border:`2px solid ${MGR_COLOR[currentUser]||C.accent}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:11,fontWeight:800,color:MGR_COLOR[currentUser]||C.accent}}>{(currentUser||"?")[0].toUpperCase()}</div>
-          <span style={{fontSize:12,fontWeight:600,color:MGR_COLOR[currentUser]||C.accent}}>{currentUser||t.selectUser}</span>
+          <span className="m-hide" style={{fontSize:12,fontWeight:600,color:MGR_COLOR[currentUser]||C.accent}}>{currentUser||t.selectUser}</span>
           {currentUser==="Danya"&&isSilent()&&<span title="Беззвучный режим" style={{fontSize:12}}>🔕</span>}
-          <span style={{fontSize:10,color:C.muted}}>▾</span>
+          <span className="m-hide" style={{fontSize:10,color:C.muted}}>▾</span>
         </button>
         {showUsers&&<div onClick={()=>setShowUsers(false)} style={{position:"fixed",inset:0,zIndex:1999}}/>}
         {showUsers&&(
@@ -4143,7 +4176,7 @@ function SalesCenterTabs(props){
 // ─── TAB BAR (общий для подразделов) ──────────────────────────────────────────
 function TabBar({tabs,active,onChange}){
   return(
-    <div style={{display:"flex",gap:4,padding:"12px 18px 0",borderBottom:`1px solid ${C.border}`}}>
+    <div className="g-tabs" style={{display:"flex",gap:4,padding:"12px 18px 0",borderBottom:`1px solid ${C.border}`}}>
       {tabs.map(tb=>{
         const on=active===tb.key;
         return(
@@ -4800,7 +4833,7 @@ function dzPeople(){return [...new Set([...DZ_EXTRA,...MANAGERS])];}
 // кому можно назначить лида: менеджеры + дожимщики (Robert)
 function leadAssignees(){return [...new Set([...MANAGERS,...DZ_EXTRA])];}
 // последнее действие основного менеджера (всё в истории, кроме строк дожима 🦅)
-function dzLastMain(l){const hs=(l.history||[]).filter(h=>h&&!/^🦅/.test(String(h.action||""))&&!isDawidHist(h));
+function dzLastMain(l){const hs=(l.history||[]).filter(h=>h&&!/^🦅/.test(String(h.action||"")));
   for(let i=hs.length-1;i>=0;i--){const ms=parseHistMs(hs[i].date);if(ms!=null)return {ms,h:hs[i]};}return null;}
 function dzIdleDays(l,now){const x=dzLastMain(l);const last=x?x.ms:(leadArrivalMs(l)||null);return last==null?null:Math.floor((now-last)/DUTY_DAY);}
 function dzAgeDays(l,now){const a=leadArrivalMs(l)||leadCreatedMsSafe(l);return a?Math.floor((now-a)/DUTY_DAY):null;}
@@ -5026,7 +5059,7 @@ function DozhimMode({leads,updateDb,currentUser,onOpen,lang="ru"}){const pl=lang
                     <button className="duty-b" onClick={addNote} disabled={!note.trim()} style={{alignSelf:"stretch",padding:"0 12px",borderRadius:10,border:"none",background:note.trim()?"linear-gradient(135deg,#f6e0aa,#e3b860)":"rgba(255,255,255,.06)",color:note.trim()?"#08153a":C.dim,cursor:note.trim()?"pointer":"default",fontSize:12}}>＋ {L("Добавить","Dodaj")}</button></div></div>
                 <div style={{borderRadius:16,padding:"12px 14px",border:`1px solid ${C.border}`,background:dk?"rgba(2,10,30,.35)":C.bg}}>
                   <div style={{...lbl,marginBottom:6}}>{L("история","historia")}</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{visHist(l.history).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div></div>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{(l.history||[]).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div></div>
               </div></div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               {handled?<><button className="duty-b" onClick={()=>go(()=>setCur(queue[0]?queue[0].l.id:null))} style={btn(true)}>→ {L("Следующий лид","Następny lead")}</button><button className="duty-b" onClick={A.open} style={btn(false)}>↗ {L("Открыть карточку","Otwórz kartę")}</button></>
@@ -5631,7 +5664,7 @@ function DutyMode({leads,updateDb,t,mgr,currentUser,lang="ru",ldp={},onOpen,abTe
                 </div>
                 <div style={{borderRadius:16,padding:"12px 14px",border:`1px solid ${C.border}`,background:dk?"rgba(2,10,30,.35)":C.bg}}>
                   <div style={{...lbl,marginBottom:6}}>{pl?"historia":"история"}</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{visHist(l.history).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{(l.history||[]).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div>
                 </div>
               </div>
             </div>
@@ -5687,12 +5720,6 @@ const CALC_IMG={
 // – ширина (30/45/60/80/90) – особенности (A — 1 ящик, E — 2 ящика, K — 3 ящика, i — Atira, w — внутренний ящик, S — доводчик).
 // Просчёт сохраняется в лиде: lead.calcs = [{id,name,items,extras,custom,nonstd,discount,notes,total,totalDisc,by,at,updatedAt}]
 const CALC_ON=true;
-// 🤖 Dawid (тест) виден только этим аккаунтам. Остальным — ни кнопки, ни сохранённых просчётов Dawid, ни записей о них в истории.
-const DAWID_USERS=["Danya","Ilya","Illia"];
-const dawidOK=u=>DAWID_USERS.includes(u&&u!=="—"?u:whoNow());
-const isDawidHist=h=>/«Dawid · /.test(String(h&&h.action||""));
-const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).filter(c=>!(c&&c.dawid));
-const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).filter(h=>!isDawidHist(h));
 const CALC_ZONES=[
   {k:"low", e:"▭",ru:"Низ",      pl:"Dół"},
   {k:"tall",e:"▯",ru:"Пеналы",   pl:"Słupki"},
@@ -6027,7 +6054,7 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
     </svg>);
 }
 
-function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=false}){
+function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
   const pl=lang==="pl";const dk=C===DARK;const champ=dk?"#f6e0aa":C.accent;
   const blank={id:Date.now(),name:`${pl?"Wariant":"Вариант"} ${((lead.calcs||[]).length)+1}`,items:[],extras:{},custom:[],nonstd:[],discount:"",notes:"",plan:null};
   const [c,setC]=useState(()=>calc?JSON.parse(JSON.stringify(calc)):blank);
@@ -6040,7 +6067,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
   // выделение: клик — одна секция; Shift+ПКМ (или Shift+клик) — добавить/убрать из группы
   const pick=u=>{setSel(u);setMsel([]);};
   const toggleM=u=>{const base=msel.length?msel:(sel?[sel]:[]);const n=base.includes(u)?base.filter(x=>x!==u):[...base,u];if(n.length===1){setSel(n[0]);setMsel([]);}else{setSel(null);setMsel(n);}};
-  const selList=msel.length?msel:(sel?[sel]:[]);const init0=useRef(null);if(init0.current==null)init0.current=fresh?"":JSON.stringify(c);
+  const selList=msel.length?msel:(sel?[sel]:[]);const init0=useRef(null);if(init0.current==null)init0.current=JSON.stringify(c);
   const dirty=()=>JSON.stringify(c)!==init0.current;const closeArm=useRef(0);
   const tryClose=()=>{if(!dirty()||Date.now()-closeArm.current<3000){onClose();return;}closeArm.current=Date.now();setNote({m:pl?"Są niezapisane zmiany — Ctrl+S zapisze, ✕ jeszcze raz zamknie bez zapisu":"Есть несохранённые изменения — Ctrl+S сохранит, ✕ ещё раз закроет без сохранения",id:Date.now()});};
   const skApi=useRef(null);const [skOn,setSkOn]=useState(false);const [skDirty,setSkDirty]=useState(false);const [skSrc,setSkSrc]=useState(()=>calc&&calc.sketchData?calc.sketchData:null);const [busy,setBusy]=useState(false);const [copied,setCopied]=useState(false);
@@ -6157,14 +6184,14 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const k=e.key;
     if(k==="1"){setZone("low");setQ("");return;}if(k==="2"){setZone("tall");setQ("");return;}if(k==="3"){setZone("top");setQ("");return;}
-    if(k==="4"){go("extra");return;}if(k==="5"){go("sketch");return;}if(k==="6"){go("plan");return;}if(k==="7"){go("list");return;}if(k==="8"&&c.dawid){go("dawid");return;}
+    if(k==="4"){go("extra");return;}if(k==="5"){go("sketch");return;}if(k==="6"){go("plan");return;}if(k==="7"){go("list");return;}
     if(main==="sketch")return;
     if(selList.length&&(k==="Delete"||k==="Backspace")){e.preventDefault();delMany(selList);return;}
     if(sel&&(k==="ArrowLeft"||k==="ArrowRight")){e.preventDefault();const it=(c.items||[]).find(x=>x.uid===sel);const W=it&&walls[it.wall];const s=(e.shiftKey?10:1)*((k==="ArrowRight")?1:-1);nudge(sel,s);return;}
     if(sel&&(e.code==="KeyD")){dup(sel);return;}
   };
   useEffect(()=>{const h=e=>keyRef.current&&keyRef.current(e);window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h);},[]);
-  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"],...(c.dawid?[["dawid","🤖","Dawid","8"]]:[])];
+  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"]];
   const shapeIcon=(k,on)=>{const s=on?"#e3b860":"rgba(214,232,255,.7)";const W=6;return <svg width="64" height="48" viewBox="0 0 64 48">{k==="I"&&<rect x="6" y="8" width="52" height={W} fill={s}/>}{k==="L"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="U"&&<><rect x="6" y="8" width={W} height="34" fill={s}/><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="II"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="6" y="36" width="52" height={W} fill={s}/></>}</svg>;};
   const wizView=(
     <div style={{...glass,padding:22,display:"flex",flexDirection:"column",gap:18,maxWidth:760,margin:"10px auto",width:"100%",boxSizing:"border-box"}}>
@@ -6186,7 +6213,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
         <div style={{display:"flex",alignItems:"center",gap:14,padding:"12px 18px",borderBottom:`1px solid ${C.border}`,flexWrap:"wrap"}}>
           <div style={{fontSize:20}}>📐</div>
           <div style={{minWidth:0}}>
-            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span>{c.dawid&&<span onClick={()=>go("dawid")} title="Dawid" style={{marginLeft:8,fontSize:11,padding:"2px 8px",borderRadius:8,border:"1px solid rgba(227,184,96,.55)",color:"#f6e0aa",cursor:"pointer"}}>🤖 Dawid · {pl?"test":"тест"}</span>}</div>
+            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span></div>
             <input value={c.name||""} onChange={e=>upd({name:e.target.value})} style={{...inp,marginTop:5,width:220,padding:"4px 8px"}} placeholder={pl?"Nazwa wariantu":"Название варианта"}/>
           </div>
           <div style={{display:"flex",gap:10,marginLeft:12}}>
@@ -6202,7 +6229,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
             {tot.disc>0&&<div style={{fontSize:11,color:C.muted,textDecoration:"line-through"}}>{fmtM(tot.total)}</div>}
           </div>
           <div style={{display:"flex",gap:8}}>
-            {onKP&&!c.dawid&&<button className="calc-b" onClick={()=>onKP({...c,...calcTotals(c)})} disabled={!tot.total} style={{...btn(false),opacity:tot.total?1:.4}}>📄 {pl?"Oferta":"КП"}</button>}
+            {onKP&&<button className="calc-b" onClick={()=>onKP({...c,...calcTotals(c)})} disabled={!tot.total} style={{...btn(false),opacity:tot.total?1:.4}}>📄 {pl?"Oferta":"КП"}</button>}
             <button className="calc-b" onClick={save} disabled={busy} title="Ctrl+S" style={{...btn(true),opacity:busy?.6:1}}>{busy?"…":"✓"} {busy?(pl?"Zapisuję":"Сохраняю"):(pl?"Zapisz w leadzie":"Сохранить в лид")}</button>
             <button className="calc-b" onClick={tryClose} style={{...btn(false),width:38,padding:0,justifyContent:"center"}}>✕</button>
           </div>
@@ -6392,8 +6419,6 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
                 <textarea value={c.notes||""} onChange={e=>upd({notes:e.target.value})} placeholder={pl?"Np. wyspa, złote uchwyty, blat kamienny, bez górnych szafek…":"Напр. остров, золотые ручки, каменная столешница, без верхних шкафов…"} style={{...inp,width:"100%",boxSizing:"border-box",minHeight:80,resize:"vertical",fontSize:12.5,lineHeight:1.45}}/>
               </div>
             </div>}
-            {/* DAWID */}
-            {main==="dawid"&&c.dawid&&<DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/>}
             {/* РИСУНОК */}
             {skOn&&<div style={{flex:1,minHeight:0,display:main==="sketch"?"block":"none"}}><SketchPad apiRef={skApi} initialSrc={skSrc} lang={lang} onDirty={setSkDirty}/></div>}
             <div style={{fontSize:10,color:C.dim,display:"flex",gap:12,flexWrap:"wrap"}}><span>1–3 {pl?"sekcje":"секции"}</span><span>4 {pl?"dodatki":"доп."}</span><span>5 {pl?"rysunek":"рисунок"}</span><span>6 {pl?"plan":"план"}</span><span>7 {pl?"specyfikacja":"спецификация"}</span><span>Del · D · ← → · Shift+{pl?"PPM":"ПКМ"} · Ctrl+A · Ctrl+Z / Ctrl+Shift+Z · Ctrl+C / Ctrl+V · Ctrl+S · Esc</span></div>
@@ -6532,12 +6557,12 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
   if(!list.length)return null;
   return(<div style={{display:"flex",flexDirection:"column",gap:6}}>
     {list.slice().reverse().map(c=>(<div key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:10,border:`1px solid ${C.border}`,background:"rgba(227,184,96,.05)"}}>
-      {(c.sketchData||c.sketchFile)?<CalcSketchThumb c={c}/>:<span style={{fontSize:16}}>{c.dawid?"🤖":c.kind==="szafa"?"🚪":"📐"}</span>}
+      {(c.sketchData||c.sketchFile)?<CalcSketchThumb c={c}/>:<span style={{fontSize:16}}>{c.kind==="szafa"?"🚪":"📐"}</span>}
       <div style={{minWidth:0,flex:1,cursor:"pointer"}} onClick={()=>onOpen(c)}>
         <div style={{fontSize:12.5,color:C.text}}>{c.name||"—"} · <b style={{color:C.accent}}>{fmtM(c.disc?c.totalDisc:c.total)}</b>{c.disc?<span style={{fontSize:10.5,color:C.muted}}> (−{c.disc}%)</span>:null}</div>
         <div style={{fontSize:10.5,color:C.muted,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.kind==="szafa"?`${(c.units||[]).length} ${pl?"szaf":"шкаф."}`:`${(c.items||[]).reduce((a,x)=>a+x.qty,0)} ${pl?"sekcji":"секций"}`} · {c.by||"—"} · {new Date(c.updatedAt||c.at||Date.now()).toLocaleDateString(pl?"pl-PL":"ru-RU")}{c.notes?` · ${c.notes}`:""}</div>
       </div>
-      {!c.dawid&&<button onClick={()=>onKP(c)} title={pl?"Oferta":"КП"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>📄</button>}
+      <button onClick={()=>onKP(c)} title={pl?"Oferta":"КП"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>📄</button>
       <button onClick={()=>onDup(c)} title={pl?"Kopia":"Копия"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>⧉</button>
       <button onClick={()=>{if(arm===c.id){setArm(null);onDel(c);}else{setArm(c.id);setTimeout(()=>setArm(a=>a===c.id?null:a),3000);}}} title={pl?"Usuń (kliknij 2 razy)":"Удалить (нажми 2 раза)"} style={{background:arm===c.id?"rgba(239,68,68,.18)":"transparent",border:`1px solid ${arm===c.id?"#ef4444":C.border}`,color:arm===c.id?"#ef4444":C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>{arm===c.id?(pl?"Usunąć?":"Удалить?"):"✕"}</button>
     </div>))}
@@ -6931,6 +6956,8 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
   useEffect(()=>{const el=moreRef.current;if(!el||rowLim>=fl.length)return;const io=new IntersectionObserver(es=>{if(es.some(e=>e.isIntersecting))setRowLim(n=>n+ROWS_STEP);},{rootMargin:"600px"});io.observe(el);return()=>io.disconnect();},[rowLim,fl.length]);
   const allChecked=fl.length>0&&selected.size===fl.length;
   const someChecked=selected.size>0&&selected.size<fl.length;
+  const mob=useIsMobile();const [fOpen,setFOpen]=useState(false);
+  const fCnt=(fSc.length?1:0)+(fA!=="all"?1:0)+(fS.length?1:0)+(fFun!=="all"?1:0)+(fWhy!=="all"?1:0)+(fLang!=="all"?1:0)+(fBuy!=="all"?1:0)+((dateFrom||dateTo)?1:0);
   return(
     <div className="g-leads" style={{padding:18,display:"flex",flexDirection:"column",gap:12}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
@@ -6943,9 +6970,10 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
             <button onClick={()=>setSelected(new Set())} style={{background:"transparent",border:"none",color:C.muted,cursor:"pointer",fontSize:14}}>✕</button>
           </div>)}
         </div>
-        <DashboardDatePicker dateFrom={dateFrom} dateTo={dateTo} setDateFrom={setDateFrom} setDateTo={setDateTo} t={t}/>
+        {mob&&<button className="m-fbtn" onClick={()=>setFOpen(o=>!o)} style={{marginLeft:"auto",background:fCnt?C.accentDim:"transparent",border:`1px solid ${fCnt?C.accent:C.borderMd}`,color:fCnt?C.accent:C.text,borderRadius:12,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>⚙ {lang==="pl"?"Filtry":"Фильтры"}{fCnt?` · ${fCnt}`:""} {fOpen?"▴":"▾"}</button>}
+        {(!mob||fOpen)&&<DashboardDatePicker dateFrom={dateFrom} dateTo={dateTo} setDateFrom={setDateFrom} setDateTo={setDateTo} t={t}/>}
       </div>
-      <div className="g-lf" style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+      <div className="g-lf" style={{display:mob&&!fOpen?"none":"flex",gap:6,flexWrap:"wrap"}}>
         <MultiPick label={`◈ ${t.score}`} selected={fSc} onChange={setFSc} width={230} options={SCORES.map(x=>({value:String(x),label:`${x} · ${scoreLbl(x,lang)}`,color:QUAL_COLOR[scoreToQual(x)]}))}/>
         <select value={fA} onChange={e=>setFA(e.target.value)} style={ss}><option value="all">{t.action}</option>{ACTIONS.map(a=><option key={a} value={a}>{t[a]}</option>)}</select>
         <MultiPick label={t.source} selected={fS} onChange={setFS} width={260} options={[SRC_GOOGLE_OPT,...normDoms(srcList&&srcList.length?srcList:SOURCES).map(d=>({value:d.name,label:d.name,color:d.color}))]}/>
@@ -6956,7 +6984,45 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
         {(fSc.length>0||fA!=="all"||fS.length>0||fFun!=="all"||fWhy!=="all"||fLang!=="all"||fBuy!=="all")&&<button onClick={()=>{setFSc([]);setFA("all");setFS([]);setFFun("all");setFWhy("all");setFLang("all");setFBuy("all");}} style={{...ss,color:C.muted}}>✕ {lang==="pl"?"Wyczyść":"Сбросить"}</button>}
       </div>
       <AbBanner tests={abTests} leads={leads} lang={lang} onOpen={onOpenTests}/>
-      <div className="g-lt" style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden"}}>
+      {mob&&<div className="m-leads" style={{display:"flex",flexDirection:"column",gap:10}}>
+        {fl.slice(0,rowLim).map(l=>{const qc=QUAL_COLOR[l.qualification]||C.dim;const ph=String(l.phone||"").replace(/\D/g,"");const last=(l.stickers&&l.stickers.length)?l.stickers[l.stickers.length-1]:null;const f=leadFunnel(l,srcList,funnels);const e=erikaEff(l);const nf=leadAttachments(l).length+(l.files||[]).filter(x=>x&&typeof x==="object"&&x.path).length;
+          const ib={display:"inline-grid",placeItems:"center",width:42,height:42,borderRadius:13,textDecoration:"none",fontSize:18,flexShrink:0};
+          return(
+          <div key={l.id} onClick={()=>onOpen(l)} className={"m-lead"+(FRESH.has(l.id)?" garno-fresh":"")} style={{position:"relative",background:rowBg(l,false)==="transparent"?C.card:rowBg(l,false),border:`1px solid ${C.border}`,borderLeft:`4px solid ${qc}`,borderRadius:16,padding:"12px 12px 11px 13px",cursor:"pointer"}}>
+            <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
+              <div style={{flex:1,minWidth:0}}>
+                <div style={{fontSize:16,fontWeight:700,color:C.text,lineHeight:1.25,wordBreak:"break-word"}}>{l.score===6?"⭐ ":""}{jrSad(l,tmNow)?"😢 ":""}{l.name||l.phone||"—"}{nf>0&&<span style={{marginLeft:6,fontSize:12,color:"#38bdf8",fontWeight:800}}>📎{nf}</span>}</div>
+                <div style={{fontSize:13,color:C.muted,fontFamily:"monospace",marginTop:3}}>{l.phone||"—"}</div>
+              </div>
+              {ph&&<a href={`tel:+${ph}`} onClick={e=>e.stopPropagation()} style={{...ib,background:"rgba(56,189,248,0.14)",border:"1px solid rgba(56,189,248,0.45)"}}>📞</a>}
+              {ph&&<a href={`https://wa.me/${ph}`} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} style={{...ib,background:"rgba(34,197,94,0.14)",border:"1px solid rgba(34,197,94,0.5)"}}>💬</a>}
+              <button onClick={e=>toggleFav(l.id,e)} style={{...ib,width:36,background:l.isFavorite?"rgba(251,191,36,0.2)":"transparent",border:`1px solid ${l.isFavorite?"#fbbf24":C.border}`,color:l.isFavorite?"#fbbf24":C.dim,cursor:"pointer",padding:0}}>{l.isFavorite?"★":"☆"}</button>
+            </div>
+            <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",marginTop:9}}>
+              <span style={{fontSize:13,fontWeight:900,color:qc,background:`${qc}1f`,border:`1px solid ${qc}66`,borderRadius:9,padding:"2px 9px",whiteSpace:"nowrap"}}>◈ {parseFloat(l.score)||0}{is4f(l)?"f":""}</span>
+              {e.v!=null&&<span style={{fontSize:11,fontWeight:800,color:"#f472b6",whiteSpace:"nowrap"}}>Э {e.v}</span>}
+              <Badge label={t[l.action]} color={ACT_COLOR[l.action]} action={l.action} small/>
+              <span onClick={e=>e.stopPropagation()}><LeadTimerChip l={l} lang={lang} now={tmNow} onQuoteReady={x=>updateDb(p=>({...p,leads:(p.leads||[]).map(y=>y.id===x.id?quoteReadyPatch(y,currentUser||"—"):y)}),true)}/></span>
+              {l.budgetTimeline&&<Badge label={(t[l.budgetTimeline]||"").slice(0,14)} color={BUD_COLOR[l.budgetTimeline]} small/>}
+              <DzChip l={l} lang={lang}/>
+              {snoozeLeft("lead:"+l.id)&&<span style={{fontSize:10,fontWeight:800,color:"#fb923c",background:"rgba(251,146,60,0.14)",border:"1px solid rgba(251,146,60,0.5)",borderRadius:8,padding:"1px 7px",whiteSpace:"nowrap"}}>⏰ {snoozeLeft("lead:"+l.id)}</span>}
+            </div>
+            {last&&<div onClick={e=>{e.stopPropagation();setStickerLead(l);}} style={{marginTop:9,background:stkCol(last.by).bg,border:`1px solid ${stkCol(last.by).bd}`,borderLeft:`3px solid ${stkCol(last.by).c}`,borderRadius:9,padding:"6px 9px"}}>
+              <div className="hand" style={{fontSize:13,color:C.text,lineHeight:1.35,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden",wordBreak:"break-word"}}>{last.text}</div>
+              <div style={{fontSize:10,fontWeight:700,color:stkCol(last.by).c,marginTop:2}}>— {last.by||"—"}{l.stickers.length>1?`  ·  +${l.stickers.length-1}`:""}</div>
+            </div>}
+            <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",marginTop:9,fontSize:11.5,color:C.dim}}>
+              {l.manager?<span style={{display:"inline-flex",alignItems:"center",gap:5}}><Avatar name={l.manager} color={MGR_COLOR[l.manager]} size={18}/><span style={{color:MGR_COLOR[l.manager],fontWeight:600}}>{l.manager}</span></span>:<span style={{color:"#fbbf24",fontWeight:700}}>{lang==="pl"?"bez managera":"без менеджера"}</span>}
+              <SrcBadge source={l.source}/>
+              {f&&<span style={{fontSize:9.5,fontWeight:800,color:f.color,background:`${f.color}1f`,border:`1px solid ${f.color}66`,borderRadius:10,padding:"1px 7px",whiteSpace:"nowrap"}}>▼ {f.name}</span>}
+              <span style={{marginLeft:"auto",whiteSpace:"nowrap"}}>{l.createdAt}</span>
+              {!last&&<span onClick={e=>{e.stopPropagation();setStickerLead(l);}} style={{color:C.muted,fontSize:12,padding:"2px 6px",border:`1px dashed ${C.borderMd}`,borderRadius:8}}>📝＋</span>}
+            </div>
+          </div>);})}
+        {fl.length===0&&<div style={{padding:40,textAlign:"center",color:C.muted}}>{lang==="pl"?"Brak leadów":"Нет лидов"}</div>}
+        {rowLim<fl.length&&<div ref={moreRef} style={{padding:"10px",textAlign:"center"}}><button onClick={()=>setRowLim(n=>n+ROWS_STEP)} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:12,padding:"11px 16px",cursor:"pointer",fontSize:13,width:"100%"}}>{lang==="pl"?`Pokazano ${rowLim} z ${fl.length} — pokaż więcej`:`Показано ${rowLim} из ${fl.length} — показать ещё`}</button></div>}
+      </div>}
+      {!mob&&<div className="g-lt" style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden"}}>
         <div style={{overflowX:"auto"}}>
           <table style={{width:"100%",borderCollapse:"collapse",fontSize:12}}>
             <thead><tr style={{background:C.surface,borderBottom:`1px solid ${C.border}`}}>
@@ -6994,7 +7060,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
           {fl.length===0&&<div style={{padding:40,textAlign:"center",color:C.muted}}>Нет лидов</div>}
           {rowLim<fl.length&&<div ref={moreRef} style={{padding:"14px 10px",textAlign:"center",fontSize:11.5,color:C.muted}}><button onClick={()=>setRowLim(n=>n+ROWS_STEP*3)} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:9,padding:"6px 14px",cursor:"pointer",fontSize:11.5}}>{lang==="pl"?`Pokazano ${rowLim} z ${fl.length} — pokaż więcej`:`Показано ${rowLim} из ${fl.length} — показать ещё`}</button></div>}
         </div>
-      </div>
+      </div>}
       {stickerLead&&<StickerModal lead={stickerLead} t={t} currentUser={currentUser} onSave={addSticker} onDelete={deleteSticker} onClose={()=>setStickerLead(null)}/>}
     </div>
   );
@@ -7036,17 +7102,6 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     if(sketchNew){const now=Date.now();setForm(fm=>({...fm,files:[...(fm.files||[]),sketchNew]}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,files:[...(l.files||[]),sketchNew],updatedAt:now}:l)}),true);}
     saveCalcs(list=>list.some(x=>x.id===c.id)?list.map(x=>x.id===c.id?c:x):[...list,c],`📐 ${pl?"Wycena":"Просчёт"} «${c.name}»: ${fmtM(c.disc?c.totalDisc:c.total)}${(c.sketchData||c.sketchFile)?(pl?" + szkic":" + набросок"):""}`);setCalcOpen(null);};
   const kpLangOf=()=>{const cl=form.clientLang||"pl";return cl==="ua"?"ua":cl==="en"?"en":"pl";};
-  // 🤖 Dawid: читает карточку (заявка, переписка с Erika, фото/планы клиента) → параметры кухни → просчёт по правилам менеджеров.
-  // Результат открывается в конструкторе и НЕ сохраняется сам — менеджер проверяет и жмёт «Сохранить в лид». КП для Dawid пока не делаем.
-  const [dw,setDw]=useState({busy:false,step:"",err:"",note:""});
-  const runDawid=async()=>{if(dw.busy)return;const pl=lang==="pl";setDw({busy:true,step:"",err:"",note:""});
-    const ctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};let params=null,meta={},note="";
-    try{const r=await askDawid({lead:form,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(form)||""),onStep:st=>setDw(d=>({...d,step:st}))});
-      params=r.params;meta={model:r.model,files:r.files,source:"api"};if(r.skipped&&r.skipped.length)note=(pl?"Pominięte pliki: ":"Не смог прочитать файлы: ")+r.skipped.join(", ");}
-    catch(e){if(!["AUTH","AUTH_NET"].includes(e.code)){params=paramsFromNotes(form.notes);if(e.message&&Array.isArray(params.assumptions)&&params.assumptions.length)params.assumptions=[params.assumptions[0]+" · причина: "+e.message,...params.assumptions.slice(1)];meta={source:"notes"};note=(pl?"AI niedostępne — wycena tylko ze zgłoszenia, bez zdjęć. ":"ИИ недоступен — просчёт только по строке заявки, без фото. ")+(e.message||"");}
-      else{setDw({busy:false,step:"",err:(pl?"Dawid: ":"Dawid: ")+(e.message||String(e)),note:""});return;}}
-    try{const c=buildDawidCalc(params,ctx,meta);setDw({busy:false,step:"",err:"",note});setCalcOpen({calc:c,fresh:true});}
-    catch(e){console.error(e);setDw({busy:false,step:"",err:(pl?"Błąd wyceny Dawida: ":"Ошибка расчёта Dawid: ")+(e.message||e),note:""});}};
   const addStickerLD=(text)=>{
     const st={id:Date.now()+Math.floor(Math.random()*1000),text,by:currentUser||"—",at:Date.now()};
     const nStickers=[...(form.stickers||[]),st];
@@ -7194,19 +7249,15 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
   };
   const inp=(field,label)=>(<div style={{marginBottom:10}}><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{label}</div>{editing?<input value={form[field]||""} onChange={e=>set(field,e.target.value)} style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"6px 10px",fontSize:12,width:"100%",boxSizing:"border-box"}}/>:<div style={{fontSize:13,color:form[field]?C.text:C.dim}}>{form[field]||"—"}</div>}</div>);
   return(<>
-    <div data-lead-detail={inline?undefined:"1"} data-lead-inline={inline?"1":undefined} style={inline?{position:"relative"}:{position:"fixed",inset:0,background:"rgba(0,8,24,0.86)",backdropFilter:"blur(4px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}} onClick={inline?undefined:onClose}>
-      <div onClick={e=>e.stopPropagation()} style={{background:"linear-gradient(165deg,#0a1a3a 0%,#00132f 55%,#000d22 100%)",borderRadius:22,border:"1px solid rgba(191,164,126,0.45)",boxShadow:inline?"0 0 0 1px rgba(191,164,126,0.12) inset":"0 30px 90px rgba(0,0,0,0.65), 0 0 0 1px rgba(191,164,126,0.12) inset",width:"100%",maxWidth:inline?"none":860,maxHeight:inline?"none":"92vh",overflow:inline?"visible":"auto",padding:0}}>
+    <div className={inline?undefined:"ld-ov"} data-lead-detail={inline?undefined:"1"} data-lead-inline={inline?"1":undefined} style={inline?{position:"relative"}:{position:"fixed",inset:0,background:"rgba(0,8,24,0.86)",backdropFilter:"blur(4px)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:1000,padding:16}} onClick={inline?undefined:onClose}>
+      <div className="ld-card" onClick={e=>e.stopPropagation()} style={{background:"linear-gradient(165deg,#0a1a3a 0%,#00132f 55%,#000d22 100%)",borderRadius:22,border:"1px solid rgba(191,164,126,0.45)",boxShadow:inline?"0 0 0 1px rgba(191,164,126,0.12) inset":"0 30px 90px rgba(0,0,0,0.65), 0 0 0 1px rgba(191,164,126,0.12) inset",width:"100%",maxWidth:inline?"none":860,maxHeight:inline?"none":"92vh",overflow:inline?"visible":"auto",padding:0}}>
         <style>{`.ld-sec{background:rgba(255,255,255,0.035);border:1px solid rgba(191,164,126,0.22);border-radius:14px;padding:16px;box-shadow:0 8px 24px rgba(0,0,0,0.25);transition:border-color .15s}.ld-sec:hover{border-color:rgba(191,164,126,0.45)}.ld-sec>div:first-child{font-size:10px;color:#bfa47e;text-transform:uppercase;letter-spacing:1.6px;font-weight:800;margin-bottom:12px;display:flex;align-items:center;gap:6px}.ld-sec>div:first-child::after{content:"";flex:1;height:1px;background:linear-gradient(90deg,rgba(191,164,126,0.4),transparent)}`}</style>
         <div style={{height:4,background:"linear-gradient(90deg,#bfa47e,#e2c996,#bfa47e)"}}/>
         <div style={{padding:22}}>
-        <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:18,paddingBottom:16,borderBottom:"1px solid rgba(191,164,126,0.2)"}}>
-          <div style={{display:"flex",alignItems:"center",gap:14}}><div style={{position:"relative"}}><Avatar name={lead.name||lead.phone} color={QUAL_COLOR[form.qualification]} size={56} noMedal/><div style={{position:"absolute",right:-3,bottom:-3,width:14,height:14,borderRadius:"50%",background:QUAL_COLOR[form.qualification]||C.accent,border:"2px solid #00132f"}}/></div><div><div style={{fontSize:20,fontWeight:900,color:"#fff",letterSpacing:0.2}}>{lead.name||lead.phone}</div><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:11,color:C.muted}}>{lead.phone}</span><button onClick={()=>setShowTask(true)} title={lang==="pl"?"Nowe zadanie":"Новая задача"} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(239,68,68,0.10)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#ef4444",cursor:"pointer"}}>☰ {leadTasks.length>0?leadTasks.length:"+"}</button><button onClick={()=>setShowStickers(true)} title={t.addSticker} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(240,192,64,0.12)",border:"1px solid rgba(240,192,64,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#f0c040",cursor:"pointer"}}>📝 {(form.stickers&&form.stickers.length)||0}</button></div></div><Badge label={t[form.qualification]} color={QUAL_COLOR[form.qualification]}/></div>
-          <div style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{visCalcs(form.calcs,currentUser).length?` (${visCalcs(form.calcs,currentUser).length})`:""}</Btn>}{CALC_ON&&dawidOK(currentUser)&&<Btn onClick={runDawid} variant="ghost" small disabled={dw.busy}>🤖 {dw.busy?(lang==="pl"?"Dawid liczy…":"Dawid считает…"):(lang==="pl"?"Wycena Dawid":"Просчёт Dawid")}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
+        <div className="ld-head" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:18,paddingBottom:16,borderBottom:"1px solid rgba(191,164,126,0.2)"}}>
+          <div style={{display:"flex",alignItems:"center",gap:14}}><div style={{position:"relative"}}><Avatar name={lead.name||lead.phone} color={QUAL_COLOR[form.qualification]} size={56} noMedal/><div style={{position:"absolute",right:-3,bottom:-3,width:14,height:14,borderRadius:"50%",background:QUAL_COLOR[form.qualification]||C.accent,border:"2px solid #00132f"}}/></div><div><div style={{fontSize:20,fontWeight:900,color:"#fff",letterSpacing:0.2}}>{lead.name||lead.phone}</div><div style={{display:"flex",alignItems:"center",gap:8}}><a className="ld-tel" href={`tel:+${String(lead.phone||"").replace(/\D/g,"")}`} onClick={e=>e.stopPropagation()} style={{fontSize:11,color:C.muted,textDecoration:"none"}}>{lead.phone}</a><button onClick={()=>setShowTask(true)} title={lang==="pl"?"Nowe zadanie":"Новая задача"} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(239,68,68,0.10)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#ef4444",cursor:"pointer"}}>☰ {leadTasks.length>0?leadTasks.length:"+"}</button><button onClick={()=>setShowStickers(true)} title={t.addSticker} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(240,192,64,0.12)",border:"1px solid rgba(240,192,64,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#f0c040",cursor:"pointer"}}>📝 {(form.stickers&&form.stickers.length)||0}</button></div></div><Badge label={t[form.qualification]} color={QUAL_COLOR[form.qualification]}/></div>
+          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{(form.calcs||[]).length?` (${(form.calcs||[]).length})`:""}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
         </div>
-        {(dw.busy||dw.err||dw.note)&&<div style={{display:"flex",alignItems:"center",gap:10,margin:"-8px 0 14px",padding:"8px 12px",borderRadius:10,border:`1px solid ${dw.err?"rgba(239,68,68,.45)":"rgba(227,184,96,.4)"}`,background:dw.err?"rgba(239,68,68,.08)":"rgba(227,184,96,.07)",fontSize:12,color:dw.err?"#ff7d8c":C.text}}>
-          <span>🤖</span><span style={{flex:1}}>{dw.busy?`${lang==="pl"?"Dawid liczy":"Dawid считает"}${dw.step?` · ${dw.step}`:""}… ${lang==="pl"?"(do minuty)":"(до минуты)"}`:(dw.err||dw.note)}</span>
-          {!dw.busy&&<button onClick={()=>setDw({busy:false,step:"",err:"",note:""})} style={{background:"none",border:"none",color:C.muted,cursor:"pointer"}}>✕</button>}
-        </div>}
         {(()=>{const pl=lang==="pl";const arr=leadArrivalMs(form);const fc=firstContactMs(form);const d=arr!=null&&fc!=null?fc-arr:null;const waiting=arr!=null&&fc==null?Date.now()-arr:null;
           return <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 16px",marginTop:-6,marginBottom:14,fontSize:12,color:C.muted}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:3}}>{pl?"Język obsługi":"Язык обслуживания"}:{LANG_OPTS.map(([v,fl])=>{const cur=form.clientLang||LANG_OPTS[0][0];const on=cur===v;return <button key={v} title={v.toUpperCase()} onClick={()=>{if(on)return;const now=Date.now();setForm(f=>({...f,clientLang:v,clientLangAuto:false}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,clientLang:v,clientLangAuto:false,updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`${pl?"Język obsługi":"Язык обслуживания"}: ${(l.clientLang||LANG_OPTS[0][0]).toUpperCase()} → ${v.toUpperCase()}`,by:currentUser||"—"}]}:l)}),true);}} style={{fontSize:15,lineHeight:1,padding:"1px 4px",borderRadius:6,border:`1.5px solid ${on?C.accent:"transparent"}`,background:on?C.accentDim:"transparent",cursor:on?"default":"pointer",opacity:on?1:0.55}}>{fl}</button>;})}{form.clientLangAuto&&<span style={{fontSize:9,color:C.dim}}>({pl?"auto":"авто"})</span>}</span>
@@ -7234,13 +7285,13 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
               ?<a key={i} href={f.url} target="_blank" rel="noreferrer" title={f.name}><img src={f.url} alt={f.name} style={{width:96,height:96,objectFit:"cover",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",display:"block"}}/></a>
               :<a key={i} href={f.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 10px",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",color:"#38bdf8",fontSize:12,textDecoration:"none",maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>📄 {f.name}</a>)}</div>}
           </div>);})()}
-        {CALC_ON&&visCalcs(form.calcs,currentUser).length>0&&<div className="ld-sec" style={{marginBottom:14}}>
-          <div>📐 {lang==="pl"?"Wyceny":"Просчёты"} ({visCalcs(form.calcs,currentUser).length})<button onClick={()=>setCalcOpen({})} style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Nowa wycena":"Новый просчёт"}</button><button onClick={()=>setCalcOpen({kind:"szafa"})} style={{marginLeft:6,background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Szafy":"Шкафы"}</button></div>
-          <LeadCalcs lead={{...form,calcs:visCalcs(form.calcs,currentUser)}} lang={lang} onOpen={c=>setCalcOpen({calc:c})} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}
+        {CALC_ON&&(form.calcs||[]).length>0&&<div className="ld-sec" style={{marginBottom:14}}>
+          <div>📐 {lang==="pl"?"Wyceny":"Просчёты"} ({(form.calcs||[]).length})<button onClick={()=>setCalcOpen({})} style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Nowa wycena":"Новый просчёт"}</button><button onClick={()=>setCalcOpen({kind:"szafa"})} style={{marginLeft:6,background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Szafy":"Шкафы"}</button></div>
+          <LeadCalcs lead={form} lang={lang} onOpen={c=>setCalcOpen({calc:c})} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}
             onDup={c=>{const pl=lang==="pl";const n={...JSON.parse(JSON.stringify(c)),id:Date.now(),name:`${c.name} (${pl?"kopia":"копия"})`,at:Date.now(),updatedAt:Date.now(),by:currentUser||"—"};saveCalcs(list=>[...list,n],`📐 ${pl?"Kopia wyceny":"Копия просчёта"} «${n.name}»`);}}
             onDel={c=>{const pl=lang==="pl";saveCalcs(list=>list.filter(x=>x.id!==c.id),`📐 ${pl?"Usunięto wycenę":"Удалён просчёт"} «${c.name}»`);}}/>
         </div>}
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
+        <div className="ld-g2" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:10}}>📞 Контакт</div>
             {inp("name",t.name)}{inp("phone",t.phone)}
@@ -7325,7 +7376,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
             </div>
           </div>
         </div>
-        <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:14}}>
+        <div className="ld-g2" style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14,marginTop:14}}>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>📝 {t.notes}</div>
             <div style={{marginBottom:10}}><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.period}</div>{editing?<select value={form.budgetTimeline||"unconfirmed"} onChange={e=>set("budgetTimeline",e.target.value)} style={{background:C.surface,border:`1px solid ${BUD_COLOR[form.budgetTimeline]||C.borderMd}`,color:BUD_COLOR[form.budgetTimeline]||C.text,borderRadius:6,padding:"6px 10px",fontSize:12,width:"100%"}}>{BUDGETS.map(b=><option key={b} value={b}>{t[b]||b}</option>)}</select>:<Badge label={t[form.budgetTimeline]||"—"} color={BUD_COLOR[form.budgetTimeline]||C.muted} small/>}</div>
@@ -7340,7 +7391,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
-            {visHist(form.history,currentUser).length===0?<div style={{color:C.dim,fontSize:12}}>—</div>:[...visHist(form.history,currentUser)].reverse().map((h,i)=>(<div key={i} style={{display:"flex",gap:8,marginBottom:8}}><div style={{width:2,background:C.accentBorder,borderRadius:1}}/><div><div style={{fontSize:11,color:C.text}}>{h.action}</div><div style={{fontSize:10,color:C.muted}}>{histDateShown(form,(form.history||[]).length-1-i)} · <span style={{color:MGR_COLOR[h.by]||C.accent,fontWeight:600}}>{h.by}</span></div></div></div>))}
+            {(form.history||[]).length===0?<div style={{color:C.dim,fontSize:12}}>—</div>:[...(form.history||[])].reverse().map((h,i)=>(<div key={i} style={{display:"flex",gap:8,marginBottom:8}}><div style={{width:2,background:C.accentBorder,borderRadius:1}}/><div><div style={{fontSize:11,color:C.text}}>{h.action}</div><div style={{fontSize:10,color:C.muted}}>{histDateShown(form,(form.history||[]).length-1-i)} · <span style={{color:MGR_COLOR[h.by]||C.accent,fontWeight:600}}>{h.by}</span></div></div></div>))}
           </div>
         </div>
         </div>
@@ -7350,7 +7401,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
       onConfirm={confirmVisit}
       onCancel={()=>{setShowVisit(false);setForm(p=>({...p,score:4,qualification:"qualified"}));}}/>}
     {calcOpen&&(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<WardrobeCalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)}/>}
-    {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} fresh={!!calcOpen.fresh} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}/>}
+    {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}/>}
     {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}/>}
     {showStickers&&<StickerModal lead={form} t={t} currentUser={currentUser} onSave={addStickerLD} onDelete={deleteStickerLD} onClose={()=>setShowStickers(false)}/>}
     {showTask&&<TaskModal task={{status:"todo",assignee:creatorLD||"—"}} onSave={addTaskForLead} onClose={()=>setShowTask(false)} t={t} taskTypes={taskTypes} leads={[]} onAddType={addTypeLD} presetLead={lead} lang={lang}/>}
@@ -7834,7 +7885,7 @@ function KPWizard({leads,onGenerate,onClose,t,lang}){
         <div style={{marginBottom:14}}>
           <div style={{fontSize:10,color:"rgba(191,164,126,0.7)",marginBottom:6,textTransform:"uppercase",letterSpacing:0.8}}>{t.furnAmount}</div>
           <input type="number" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="23250" style={ins}/>
-          {CALC_ON&&selLead&&visCalcs(selLead.calcs).length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>{visCalcs(selLead.calcs).slice().reverse().map(c=><button key={c.id} type="button" onClick={()=>setAmount(String(c.disc?c.totalDisc:c.total))} style={{background:"rgba(227,184,96,0.12)",border:"1px solid rgba(227,184,96,0.45)",color:"#f6e0aa",borderRadius:8,padding:"4px 9px",fontSize:11,cursor:"pointer"}}>📐 {c.name}: {fmtM(c.disc?c.totalDisc:c.total)}</button>)}</div>}
+          {CALC_ON&&selLead&&(selLead.calcs||[]).length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>{(selLead.calcs||[]).slice().reverse().map(c=><button key={c.id} type="button" onClick={()=>setAmount(String(c.disc?c.totalDisc:c.total))} style={{background:"rgba(227,184,96,0.12)",border:"1px solid rgba(227,184,96,0.45)",color:"#f6e0aa",borderRadius:8,padding:"4px 9px",fontSize:11,cursor:"pointer"}}>📐 {c.name}: {fmtM(c.disc?c.totalDisc:c.total)}</button>)}</div>}
         </div>
 
         {/* Каменная столешница */}
@@ -11342,6 +11393,8 @@ function GarnoCRM(){
   const [kiosk,setKiosk]=useState(()=>typeof location!=="undefined"&&location.hash==="#tabel");
   useEffect(()=>{const h=()=>setKiosk(location.hash==="#tabel");window.addEventListener("hashchange",h);return()=>window.removeEventListener("hashchange",h);},[]);
   const [page,setPage]=useState("dashboard");
+  const isMobile=useIsMobile();useEffect(()=>{fixViewport();},[]);
+  useEffect(()=>{if(isMobile)setCollapsed(true);},[isMobile,page]); // телефон: после выбора раздела шторка закрывается
   const [taskPreset,setTaskPreset]=useState(null);
   const [selLead,setSelLead]=useState(null);
   const [lang,setLang]=useState("ru");
@@ -11349,7 +11402,6 @@ function GarnoCRM(){
   const [search,setSearch]=useState("");
   const [collapsed,setCollapsed]=useState(()=>typeof window!=="undefined"&&window.innerWidth<700); // телефон: меню свёрнуто, больше места под таблицы
   const [showAdd,setShowAdd]=useState(false);
-  const [waTest,setWaTest]=useState(false); // 🤖 тестовый чат Dawid «как в WhatsApp» (только DAWID_USERS)
   const [currentUser,setCurrentUser]=useState(()=>localStorage.getItem("garno_user")||null);
   const [theme,setTheme]=useState(()=>localStorage.getItem("garno_theme")||"dark");
 
@@ -11627,6 +11679,51 @@ function GarnoCRM(){
         @keyframes garnoFresh{0%,100%{background:rgba(250,204,21,0.12)}50%{background:rgba(250,204,21,0.60)}}
         tr.garno-fresh, tr.garno-fresh td{animation:garnoFresh 0.8s ease-in-out infinite !important;}
         tr.garno-fresh td:first-child{box-shadow:inset 4px 0 0 #facc15;}
+        .m-only{display:none!important}
+        html.is-mob .g-leads{padding:10px 10px 18px!important;gap:10px!important}
+        html.is-mob .g-lh>div:first-child{font-size:19px!important}
+        html.is-mob .g-dp{width:100%;align-items:stretch!important}
+        html.is-mob .g-dp>div:first-child input[type=date]{flex:1;min-width:0;height:42px!important}
+        html.is-mob .g-dpp{flex-wrap:nowrap!important;overflow-x:auto;justify-content:flex-start!important;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+        html.is-mob .g-dpp::-webkit-scrollbar{display:none}
+        html.is-mob .g-dpp button{padding:8px 12px!important;font-size:12.5px!important;flex-shrink:0}
+        html.is-mob .g-lf{display:grid!important;grid-template-columns:1fr 1fr;gap:8px!important}
+        html.is-mob .g-lf[style*="display: none"]{display:none!important}
+        html.is-mob .g-lf>*{width:100%!important;min-width:0}
+        html.is-mob .g-lf select,html.is-mob .g-lf .g-fbtn,html.is-mob .g-lf button{height:42px!important;font-size:13.5px!important;width:100%!important}
+        html.is-mob .g-tabs{overflow-x:auto;flex-wrap:nowrap!important;-webkit-overflow-scrolling:touch;scrollbar-width:none}
+        html.is-mob .g-tabs::-webkit-scrollbar{display:none}
+        html.is-mob .g-tabs>*{flex-shrink:0;white-space:nowrap}
+        html.is-mob .m-lead:active{transform:scale(.99)}
+        html.is-mob .ld-ov{padding:0!important;align-items:stretch!important}
+        html.is-mob .ld-card{border-radius:0!important;max-width:none!important;max-height:none!important;height:100dvh;border:0!important;-webkit-overflow-scrolling:touch}
+        html.is-mob .ld-card>div[style*="padding: 22px"]{padding:calc(12px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom))!important}
+        html.is-mob .ld-head>div:first-child{padding-right:50px;flex-wrap:wrap}
+        html.is-mob .ld-acts>button:last-child{position:absolute;top:0;right:0;flex:none!important;width:42px;height:42px;padding:0!important;font-size:16px!important}
+        html.is-mob .ld-tel{font-size:14px!important;padding:6px 10px;border-radius:9px;background:rgba(56,189,248,.14);border:1px solid rgba(56,189,248,.45)}
+        html.is-mob .g-tabs{padding:6px 10px 0!important}
+        html.is-mob .ld-head{flex-direction:column;align-items:stretch!important;gap:12px!important;position:relative}
+        html.is-mob .ld-acts{flex-wrap:wrap}
+        html.is-mob .ld-acts>button{flex:1 1 auto;min-height:40px}
+        html.is-mob .ld-g2{grid-template-columns:minmax(0,1fr)!important}
+        html.is-mob .ld-g2>*{min-width:0}
+        html.is-mob .ld-acts>button:last-child{display:grid!important;place-items:center}
+        html.is-mob,html.is-mob body{overscroll-behavior-y:none;-webkit-text-size-adjust:100%}
+        html.is-mob .garno-root{height:100dvh!important;font-size:14px!important}
+        html.is-mob .m-hide{display:none!important}
+        html.is-mob .m-only{display:flex!important}
+          /* iPhone приближает страницу, если шрифт в поле меньше 16px */
+        html.is-mob .garno-root input,html.is-mob .garno-root select,html.is-mob .garno-root textarea{font-size:16px!important}
+        html.is-mob .g-top{height:auto!important;min-height:52px;padding:calc(6px + env(safe-area-inset-top)) 10px 6px!important;gap:8px!important}
+        html.is-mob .g-top>button:first-child{display:none!important}
+        html.is-mob .g-top .g-srch{flex:1;max-width:none!important;min-width:0;padding:8px 12px!important}
+        html.is-mob .g-top .g-srch input{width:100%!important;min-width:0}
+        html.is-mob .g-top .g-add{padding:9px 14px!important;border-radius:12px!important}
+        html.is-mob .g-top .g-ref{padding:8px 10px!important}
+        html.is-mob .g-main{padding-bottom:calc(66px + env(safe-area-inset-bottom));-webkit-overflow-scrolling:touch;overflow-x:hidden}
+        html.is-mob .m-drawer .g-side{width:258px!important;margin:8px 0 8px 8px!important}
+        html.is-mob .m-tabs button .ni{width:22px;height:22px}
+        html.is-mob .m-fab{bottom:calc(76px + env(safe-area-inset-bottom))!important;right:12px!important}
         @media print{
           .no-print{display:none!important;}
           html,body{margin:0!important;padding:0!important;background:#fff!important;}
@@ -11636,11 +11733,22 @@ function GarnoCRM(){
           * {-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;}
         }
       `}</style>
-      <Sidebar page={page} setPage={setPage} lang={lang} collapsed={collapsed} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t}/>
-      <div style={{flex:1,display:"flex",flexDirection:"column",overflow:"hidden"}}>
-        <TopBar updBtn={<>{jrBtn}{CALC_ON&&dawidOK(currentUser)&&<button onClick={()=>setWaTest(true)} title={lang==="pl"?"Test Dawida jak w WhatsApp":"Тест Dawid как в WhatsApp"} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:"1px solid rgba(37,211,102,.5)",borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#25d366"}}>🤖 {lang==="pl"?"Test WhatsApp":"Тест WhatsApp"}</button>}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
+      {isMobile?<>
+        {!collapsed&&<div onClick={()=>setCollapsed(true)} style={{position:"fixed",inset:0,background:"rgba(0,5,18,.62)",zIndex:2990}}/>}
+        <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
+          <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+            {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 мобильная версия v2 · 02.12</span>
+            <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
+            <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
+          </div>}/>
+        </div>
+        <MobileTabs page={page} setPage={setPage} onMenu={()=>setCollapsed(c=>!c)} lang={lang} freshLeads={freshCount()} pushDue={pushDueTodayCount} unreadTasks={unreadTasksCount}/>
+      </>:<Sidebar page={page} setPage={setPage} lang={lang} collapsed={collapsed} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t}/>}
+      <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",overflow:"hidden"}}>
+        <TopBar updBtn={<>{jrBtn}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
         {syncError&&<div style={{background:"rgba(248,113,113,0.15)",borderBottom:`1px solid rgba(248,113,113,0.4)`,padding:"8px 16px",fontSize:12,color:"#f87171",display:"flex",alignItems:"center",gap:10,flexShrink:0}}><span style={{fontSize:16}}>⚠️</span><span style={{flex:1}}>{syncError}</span><span style={{fontSize:10,color:"rgba(248,113,113,0.7)"}}>Данные в безопасности — сохранены локально</span></div>}
-        <div style={{flex:1,overflowY:"auto"}}>
+        <div className="g-main" style={{flex:1,overflowY:"auto"}}>
           {jrNote&&<div style={{position:"fixed",top:70,left:"50%",transform:"translateX(-50%)",zIndex:5600,background:"#e3b860",color:"#00132f",fontWeight:900,borderRadius:12,padding:"10px 18px",boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>✍ {jrNote}</div>}
           {segBar}
           {page==="dashboard"  && <DashboardPage db={mDb} updateDb={updateDb} currentUser={currentUser} lang={DASH_LANG||lang} t={T[DASH_LANG||lang]||t} srcList={srcList} onOpenLead={setSelLead}/>}
@@ -11668,10 +11776,8 @@ function GarnoCRM(){
       </div>}
       {activeAlert && <AlertPopup alert={activeAlert} onAccept={alertAccept} onSnooze={alertSnooze} onOpen={alertOpen} onDismiss={alertDismiss} onForward={alertForward} currentUser={currentUser} lang={lang}/>}
       {showToday && currentUser && currentUser!=="all" && <GarnoTodayPopup leads={leads} sales={sales} tasks={db.tasks||[]} currentUser={currentUser} lang={lang} setPage={setPage} onOpenLead={setSelLead} onClose={closeToday}/>}
-      {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
+      {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" className="m-fab m-hide" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
       {selLead  && <LeadDetail abTests={db.abTests||[]} funnels={db.funnels||[]} lead={selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
-      {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} leads={leads} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
-        renderCalc={p=><CalcModal lead={{...p.lead,id:"dawid-test"}} calc={p.calc} fresh={true} lang={lang} currentUser={currentUser} onSave={()=>p.onClose()} onClose={p.onClose} onKP={null}/>}/>}
       {showAdd  && <AddLeadModal onClose={()=>setShowAdd(false)} onAdd={addLead} srcList={srcList} t={t} lang={lang} nextNum={nextNum} currentUser={currentUser}/>}
     </div>
   );
