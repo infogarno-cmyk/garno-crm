@@ -30,6 +30,19 @@ const SORRY = {
 const CRM_LANG = { pl: "pl", uk: "ua", ru: "ua", en: "en" };
 const L3 = x => ({ pl: "pl", uk: "uk", ru: "ru", en: "en" }[x] || "uk");
 
+// фото и PDF клиента — сразу в карточку лида (если лид уже известен), не дожидаясь конца разговора
+async function syncFiles(st) {
+  const target = st.leadId || (st.crm && st.crmTrust && st.crm.id);
+  if (!target) return;
+  const done = new Set(st.synced || []);
+  const fresh = (st.files || []).filter(f => f && f.path && !done.has(f.path));
+  if (!fresh.length) return;
+  try {
+    await sb.appendLead(target, "", fresh, `📎 Клиент прислал в Telegram: ${fresh.length > 1 ? fresh.length + " файла(ов)" : /pdf/i.test(fresh[0].type || "") ? "PDF" : "фото"}`);
+    st.synced = [...done, ...fresh.map(f => f.path)];
+  } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return res.status(200).send("Dawid · Telegram webhook");
   const ok = () => res.status(200).json({ ok: true });
@@ -53,9 +66,21 @@ module.exports = async function handler(req, res) {
     // ── текст и служебные пометки ──
     let text = String(msg.text || msg.caption || "").trim();
     const add = t => { text = text ? `${text}\n${t}` : t; };
-    if (/^\/start\b/.test(text)) { const p = text.split(/\s+/)[1]; if (p) st.startParam = p.slice(0, 64); text = "(клиент открыл бота и нажал Start)"; }
+    if (/^\/start\b/.test(text)) {
+      const p = (text.split(/\s+/)[1] || "").slice(0, 64);
+      // новая заявка по ссылке (другой номер лида) или повторный Start после завершённого разговора — начинаем разговор заново
+      if ((p && p !== st.startParam) || (st.brain && (st.brain.done || st.brain.handoff))) {
+        const keep = { lastUpd: st.lastUpd, tgName: st.tgName, tgUser: st.tgUser, prev: [...(st.prev || []), st.leadNo].filter(Boolean).slice(-10) };
+        st = { v: 1, chatId, created: Date.now(), history: [], brain: null, files: [], seen: 0, phone: "", ...keep };
+      }
+      if (p) { st.startParam = p; st.startRef = tg.parseStart(p); } // номер лида — только из подписанной ссылки
+      text = "(клиент открыл бота и нажал Start" + (p ? " после заявки на сайте)" : ")");
+    }
     if (msg.contact) {
-      if (!msg.contact.user_id || msg.contact.user_id === from.id) { st.phone = "+" + String(msg.contact.phone_number || "").replace(/\D/g, ""); text = `(клиент поделился своим номером телефона: ${st.phone})`; }
+      if (msg.contact.user_id && msg.contact.user_id === from.id) { // свой номер кнопкой — Telegram его подтверждает
+        st.phone = "+" + String(msg.contact.phone_number || "").replace(/\D/g, ""); st.phoneTrusted = true; text = `(клиент поделился своим номером телефона: ${st.phone})`;
+        if (!st.crmTrust) { st.crm = null; st.crmChecked = false; } // перепроверим заявку уже по подтверждённому номеру
+      }
       else add(`(клиент прислал чужой контакт: ${msg.contact.phone_number || ""})`);
     }
     // номер, написанный текстом (+48 505 105 777, 505105777 …)
@@ -64,10 +89,14 @@ module.exports = async function handler(req, res) {
       const d = m ? m[1].replace(/\D/g, "") : "";
       if (d.length === 9) st.phone = "+48" + d; else if (d.length >= 11 && d.length <= 15) st.phone = "+" + d;
     }
-    // заявка с сайта: по номеру лида из ссылки t.me/…?start=L<номер> или по телефону клиента
-    if (!st.crm && (st.startParam || st.phone) && !st.crmChecked) {
-      try { st.crm = await sb.findLead({ ref: st.startParam, phone: st.phone }); } catch (e) { st.crmError = String(e.message || e).slice(0, 200); }
-      if (st.crm && !st.phone && st.crm.phone) st.phone = "+" + String(st.crm.phone).replace(/\D/g, "");
+    // заявка с сайта: по подписанной ссылке t.me/…?start=L<лид>_<подпись> или по телефону клиента.
+    // Данные заявки Dawid видит, только если ссылка подписана или номер подтверждён кнопкой «Поділитися номером»;
+    // по номеру, написанному вручную, заявку только находим (чтобы дописать в неё разговор), но не раскрываем.
+    if (!st.crm && (st.startRef || st.phone) && !st.crmChecked) {
+      try { st.crm = await sb.findLead({ ref: st.startRef, phone: st.phone }); } catch (e) { st.crmError = String(e.message || e).slice(0, 200); }
+      const byRef = !!(st.crm && st.startRef && (String(st.crm.id) === st.startRef || String(st.crm.leadId) === st.startRef));
+      st.crmTrust = !!st.crm && (byRef || !!st.phoneTrusted);
+      if (st.crm && byRef && !st.phone && st.crm.phone) { st.phone = "+" + String(st.crm.phone).replace(/\D/g, ""); st.phoneTrusted = true; }
       st.crmChecked = !!st.phone || !!st.crm;
     }
     if (msg.voice || msg.audio || msg.video_note) add("(клиент прислал голосовое — ты его не слышишь)");
@@ -96,9 +125,12 @@ module.exports = async function handler(req, res) {
     // ── альбом: 2-е и следующие фото сохраняем молча — Dawid увидит их со следующим сообщением ──
     if (msg.media_group_id && st.lastGroup === msg.media_group_id && !String(msg.caption || "").trim()) {
       st.history.push({ role: "client", text: "", files: fresh.size || undefined });
+      await syncFiles(st);
       await sb.saveJSON(path, st); return ok();
     }
     st.lastGroup = msg.media_group_id || null;
+
+    await syncFiles(st);
 
     // ── ход Dawid ──
     tg.api("sendChatAction", { chat_id: msg.chat.id, action: "typing" }).catch(() => {});
@@ -109,7 +141,9 @@ module.exports = async function handler(req, res) {
     }
     st.seen = st.files.length;
     const extra = TG_EXTRA + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
-      (st.crm ? `\n\n${formBlock(st.crm)}` : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
+      (st.crm && st.crmTrust ? `\n\n${formBlock(st.crm)}`
+        : st.crm ? "\n\nПо этому номеру есть заявка с сайта, но номер написан вручную — её данные клиенту НЕ называй. Чтобы подтянуть заявку, предложи нажать кнопку «📱 Поділитися номером» под полем ввода; если не хочет — расспроси о кухне с нуля."
+        : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
     const wasEnded = !!(st.brain && (st.brain.done || st.brain.handoff));
     let r;
     try {
@@ -125,20 +159,21 @@ module.exports = async function handler(req, res) {
     const lang = L3((st.brain.info && st.brain.info.lang) || lang0);
     if (r.reply) {
       const ended = r.done || r.handoff;
-      await tg.api("sendMessage", { chat_id: msg.chat.id, text: r.reply.replace(/\*(.+?)\*/g, "$1"), reply_markup: !ended && !st.phone ? tg.askContactKb(lang) : tg.noKb });
+      const askNum = !st.phone || (st.crm && !st.crmTrust);
+      await tg.api("sendMessage", { chat_id: msg.chat.id, text: r.reply.replace(/\*(.+?)\*/g, "$1"), reply_markup: !ended && askNum ? tg.askContactKb(lang) : tg.noKb });
       st.history.push({ role: "dawid", text: r.reply });
     }
     // после завершения: каждое новое сообщение клиента (и ответ Dawid) дописываем в лида
     if (wasEnded && st.leadId) {
-      const newMeta = unseen;
+      const sy = new Set(st.synced || []); const newMeta = unseen.filter(m => !sy.has(m.path));
       await sb.appendLead(st.leadId, `— Telegram, клиент дописал —\nKlient: ${text}${newMeta.length ? ` [plików: ${newMeta.length}]` : ""}${r.reply ? `\nDawid: ${r.reply}` : ""}`, newMeta, "🤖 Клиент дописал в Telegram")
         .catch(e => { st.leadError = String(e.message || e).slice(0, 300); });
     }
     if ((r.done || r.handoff) && !st.leadId && st.crm && st.crm.id) {
       try { // клиент из заявки с сайта — дописываем в его лида
-        await sb.appendLead(st.crm.id, buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), st.files,
+        await sb.appendLead(st.crm.id, buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}${st.crmTrust ? "" : " · номер введён вручную"}`), st.files,
           r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта уточнены");
-        st.leadId = st.crm.id; st.leadNo = st.crm.leadId; st.leadError = "";
+        st.leadId = st.crm.id; st.leadNo = st.crm.leadId; st.leadError = ""; st.synced = st.files.map(f => f.path);
       } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
     if ((r.done || r.handoff) && !st.leadId) {
@@ -149,7 +184,7 @@ module.exports = async function handler(req, res) {
           notes: buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: true,
           histAction: r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта собраны",
         });
-        st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = "";
+        st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = ""; st.synced = st.files.map(f => f.path);
       } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
     await sb.saveJSON(path, st);

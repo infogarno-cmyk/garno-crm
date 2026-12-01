@@ -6,7 +6,7 @@
 // Исключение — мойки: в каталоге CRM 1940/2010, в бланке менеджеров 1540/1610;
 // в просчёте Dawid ставится цена бланка (только здесь, каталог менеджеров не меняется).
 
-export const DAWID_VERSION = 2;
+export const DAWID_VERSION = 1;
 
 export const RULES = {
   cat: 0,                                   // ламинат — самый дешёвый материал
@@ -41,7 +41,6 @@ function freeIntervals(occ, s, e) {
 // ctx — функции и данные CRM: { CALC_BY_CODE, calcPriceOf, planWalls, planBad, calcTotals }
 export function buildDawidCalc(params, ctx, meta = {}) {
   const P = normalizeParams(params);
-  const dimFlags = checkDims(P);
   const log = [];          // какие правила сработали — показываем во вкладке Dawid
   const flags = [];        // что проверить менеджеру
   const items = []; let uid = 1;
@@ -282,29 +281,11 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     dawid: {
       v: DAWID_VERSION, at: Date.now(), model: meta.model || null, source: meta.source || "api",
       summary: P.summary || "", params: P, assumptions: P.assumptions || [], questions: P.questions || [],
-      confidence: P.confidence || null, log, flags: [...dimFlags.flags, ...flags], files: meta.files || [],
-      dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts,
+      confidence: P.confidence || null, log, flags, files: meta.files || [],
     },
   };
   if (ctx.calcTotals) Object.assign(calc, ctx.calcTotals(calc));
   return calc;
-}
-
-// ── проверка размеров (второй проход чертежа + откуда размер) ─────────────────
-// Возвращает флаги для менеджера и ok=false, если цену клиенту называть рано.
-const SRC = { client_text: "клиент написал", manager_notes: "заметки менеджера", designer_project: "проект дизайнера", client_sketch: "набросок клиента", developer_plan: "план застройщика", application: "строка заявки", guess: "угадано" };
-export function checkDims(P) {
-  const flags = []; let ok = P.dimsStatus !== "need_client";
-  if (!ok) flags.push("Размеры не подтверждены — сначала уточнить у клиента длины стен, цену не называть");
-  P.walls.forEach((w, i) => {
-    if (w.source === "guess") { ok = false; flags.push(`Стена ${i + 1}: длина ${Math.round(w.len)} см угадана — уточнить у клиента`); }
-    if (w.segments.length >= 2) {
-      const sum = w.segments.reduce((a, b) => a + b, 0);
-      if (Math.abs(sum - w.len) > 5) flags.push(`Стена ${i + 1}: на чертеже по частям ${Math.round(sum)} см, а длина ${Math.round(w.len)} см — проверить размеры`);
-    }
-  });
-  (P.conflicts || []).forEach(c => flags.push(`Противоречие: ${c}`));
-  return { ok, flags, src: P.walls.map(w => SRC[w.source] || null) };
 }
 
 // ── нормализация параметров от модели ────────────────────────────────────────
@@ -316,8 +297,6 @@ export function normalizeParams(p) {
     len: Math.max(60, Math.min(900, num(w && (w.len_cm ?? w.len)) || 0)),
     windows: (w && Array.isArray(w.windows) ? w.windows : []).map(o => ({ from: num(o.from_cm ?? o.from), to: num(o.to_cm ?? o.to) })).filter(o => o.to > o.from),
     uppers: w && w.uppers === false ? false : true,
-    source: w && w.source ? String(w.source) : null,
-    segments: w && Array.isArray(w.segments_cm) ? w.segments_cm.map(num).filter(v => v > 0) : [],
   })).filter(w => w.len >= 60);
   while (walls.length < need) walls.push({ len: 240, windows: [], uppers: true });
   walls = walls.slice(0, need);
@@ -344,9 +323,6 @@ export function normalizeParams(p) {
     led: !!p.led, countertop: ["standard", "stone", "wood", "unknown"].includes(p.countertop) ? p.countertop : "unknown",
     summary: String(p.summary || ""), assumptions: Array.isArray(p.assumptions) ? p.assumptions.map(String) : [],
     questions: Array.isArray(p.questions) ? p.questions.map(String) : [], confidence: p.confidence || null,
-    dimsStatus: p.dims_status === "need_client" ? "need_client" : "ok",
-    filesRead: Array.isArray(p.files_read) ? p.files_read.map(f => ({ file: num(f.file), kind: String(f.kind || "unclear"), used: !!f.used_for_dims, note: String(f.note || "") })) : [],
-    conflicts: Array.isArray(p.conflicts) ? p.conflicts.map(String) : [],
   };
 }
 
@@ -358,6 +334,7 @@ export function paramsFromNotes(notes) {
   let shape = "I";
   if (/(litery\s*u|u-kszta|п-образ|u-подібн|\bU\b)/i.test(head)) shape = "U";
   else if (/(naro[żz]n|litery\s*l|кутов|углов|\bL\b)/i.test(head)) shape = "L";
+  else if (/(dwurz[ęe]dow|dwie [śs]cian|r[óo]wnoleg|дві стін|две стен|паралел)/i.test(head)) shape = "II";
   const island = /(wysp|остров|ostr[uů]v)/i.test(head);
   if (island && shape === "I") shape = "L";
   // размеры: «300 x 250» (см), «3000 x 2500» (мм), «3 x 2,5» / «3.2 x 2» (м) — всё переводим в см
@@ -367,19 +344,17 @@ export function paramsFromNotes(notes) {
   const m = head.match(new RegExp(`(?<![\\d.,])${N}${U}[x×хX*]${U}${N}(?:${U}[x×хX*]${U}${N})?`));
   const one = head.match(/(?<![\d.,])(\d{3,4})(?![\d.,])/);
   const nums = (m ? [m[1], m[2], m[3]].filter(Boolean).map(toCm) : one ? [toCm(one[1])] : []).filter(Boolean);
-  if (nums.length === 1) shape = "I";          // владелец 30.11: одно число — не угловая, прямая этой длины
-  const need = { I: 1, L: 2, U: 3 }[shape];
+  const need = { I: 1, L: 2, U: 3, II: 2 }[shape];
   const walls = [];
-  for (let i = 0; i < need; i++) walls.push(nums[i] && nums[i] >= 100 ? { len_cm: nums[i], source: "application" } : { len_cm: 240, source: "guess" });
+  for (let i = 0; i < need; i++) walls.push({ len_cm: nums[i] && nums[i] >= 100 ? nums[i] : 240 });
   const builtIn = /(w zabudowie|в забудов|вбудов|встро)/i.test(head);
   return {
-    shape, walls, island: island ? { len_cm: 120, hob: false, sink: false } : null,
+    shape, walls, island: island ? { len_cm: (() => { const w = head.match(/(?:wysp\w*|остр\w*)\s*(\d{2,3})/i); return w && +w[1] >= 60 ? +w[1] : 120; })(), hob: false, sink: false } : null,
     sink: { wall: need > 1 ? 1 : 0 }, hob: { wall: 0 },
     fridge: "built_in", oven: "under_hob", dishwasher_cm: 60, led: false,
     countertop: /(kwarc|kamie|кварц|камін|камен|spiek)/i.test(head) ? "stone" : /(drewn|дерев)/i.test(head) ? "wood" : "unknown",
     summary: `Разбор строки заявки без анализа фото: ${head.slice(0, 160)}`,
     assumptions: ["Фото и планы не анализировались (ИИ недоступен) — расстановка по умолчанию", builtIn ? "Техника встроенная" : "Тип техники не указан — встроенная по умолчанию"],
     questions: ["Подтвердите длины стен и где вывод воды"], confidence: "low",
-    dims_status: walls.some(w => w.source === "guess") ? "need_client" : "ok",
   };
 }

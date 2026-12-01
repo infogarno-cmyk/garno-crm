@@ -17,7 +17,7 @@ export function pickLeadFiles(lead) {
     .filter(f => !/^szkic_/i.test(f.name || ""))
     .filter(f => !(f.at && +f.at >= ready))
     .sort((a, b) => (+a.at || 0) - (+b.at || 0))
-    .slice(0, MAX_FILES);
+    .slice(-MAX_FILES); // если файлов много — берём самые свежие (обычно это уточнённые фото/шкіц из Telegram)
 }
 
 export const toB64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(",")[1] || ""); r.onerror = rej; r.readAsDataURL(blob); });

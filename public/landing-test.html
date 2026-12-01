@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Garno — wycena kuchni (test)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700;800&display=swap">
+<style>
+/* Тестовый лендинг Garno: форма → лид в CRM (/api/lead) → Telegram-бот Dawid с номером заявки.
+   Можно открыть прямо из CRM: https://garno-crm.vercel.app/landing-test.html — или положить этот файл на свой сайт
+   (тогда заявки идут на https://garno-crm.vercel.app/api/lead). */
+:root{--ink:#16181d;--muted:#6b6f78;--line:#e4e1da;--bg:#f6f4ef;--card:#fff;--gold:#b8904f;--gold2:#d9b77c;--dark:#121418;--ok:#1f9d57;--err:#c0392b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Onest,system-ui,sans-serif}
+a{color:inherit}
+.top{display:flex;align-items:center;gap:12px;padding:16px max(5vw,16px);background:var(--dark);color:#fff}
+.logo{font-weight:800;letter-spacing:.32em;font-size:18px}
+.badge{font-size:11px;font-weight:700;letter-spacing:.08em;background:var(--gold);color:#121418;border-radius:99px;padding:3px 9px}
+.lang{margin-left:auto;display:flex;gap:4px}
+.lang button{background:transparent;border:1px solid #3a3d44;color:#cfd2d8;border-radius:8px;padding:6px 10px;font:600 13px Onest,sans-serif;cursor:pointer}
+.lang button.on{background:#fff;color:var(--dark);border-color:#fff}
+.hero{background:radial-gradient(1200px 400px at 80% -10%,#3a3020 0,transparent 60%),var(--dark);color:#fff;padding:clamp(28px,5vw,56px) max(5vw,16px) 120px}
+.hero h1{font-size:clamp(30px,4.4vw,48px);line-height:1.06;margin:0 0 12px;max-width:760px;text-wrap:balance}
+.hero p{color:#c9ccd3;margin:0;max-width:620px;font-size:17px}
+.steps{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px;color:#e8d3ac;font-size:14px}
+.steps span b{color:#fff}
+main{padding:0 max(5vw,16px) 60px;margin-top:-90px}
+.card{max-width:860px;margin:0 auto;background:var(--card);border-radius:20px;box-shadow:0 20px 60px rgba(18,20,24,.14);padding:clamp(18px,3vw,34px)}
+.q{margin:0 0 22px}
+.q>label,.q>.lbl{display:block;font-weight:700;margin-bottom:10px}
+.q small{color:var(--muted);font-weight:500}
+.shapes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px}
+.opt{border:1.5px solid var(--line);border-radius:14px;background:#fff;padding:10px 8px;cursor:pointer;text-align:center;font:600 13.5px Onest,sans-serif;color:var(--ink);min-height:44px}
+.opt svg{display:block;margin:2px auto 6px;width:54px;height:40px}
+.opt.on{border-color:var(--gold);background:#fbf6ec;box-shadow:0 0 0 3px rgba(184,144,79,.15)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips .opt{padding:10px 14px}
+.walls{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px}
+.field{display:flex;flex-direction:column;gap:5px;font-size:13px;color:var(--muted);font-weight:600}
+input[type=text],input[type=tel],input[type=number],textarea{width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px 13px;font:500 16px Onest,sans-serif;color:var(--ink);background:#fff}
+input:focus,textarea:focus,.opt:focus-visible,button:focus-visible{outline:3px solid rgba(184,144,79,.35);outline-offset:1px;border-color:var(--gold)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.consent{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted);margin:6px 0 18px}
+.consent input{width:20px;height:20px;margin-top:1px;accent-color:var(--gold);flex:none}
+.send{width:100%;border:0;border-radius:14px;padding:16px;font:800 17px Onest,sans-serif;background:linear-gradient(135deg,var(--gold),var(--gold2));color:#1b1406;cursor:pointer;min-height:54px}
+.send:disabled{opacity:.6;cursor:wait}
+.err{color:var(--err);font-size:14px;margin-top:10px;min-height:20px}
+.hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
+.done{text-align:center;padding:12px 0}
+.done h2{font-size:clamp(24px,3vw,32px);margin:6px 0 8px}
+.done p{color:var(--muted);margin:0 auto 20px;max-width:520px}
+.tgbtn{display:inline-flex;align-items:center;gap:10px;background:#2aabee;color:#fff;text-decoration:none;font:800 17px Onest,sans-serif;border-radius:14px;padding:15px 24px;min-height:54px}
+.mini{font-size:12.5px;color:var(--muted);margin-top:14px}
+.foot{max-width:860px;margin:18px auto 0;color:var(--muted);font-size:12.5px;text-align:center}
+@media(max-width:640px){.shapes{grid-template-columns:repeat(3,minmax(0,1fr))}.two{grid-template-columns:1fr}.hero{padding-bottom:110px}}
+@media(prefers-reduced-motion:no-preference){.opt{transition:border-color .15s,background .15s}}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="logo">GARNO</span><span class="badge">TEST</span>
+  <div class="lang"><button type="button" data-l="pl" class="on">PL</button><button type="button" data-l="uk">UA</button></div>
+</header>
+<section class="hero">
+  <h1 data-t="h1">Kuchnia na wymiar — wycena pod Twoje wymiary</h1>
+  <p data-t="lead">Wypełnij krótki formularz. Nasz asystent Dawid w Telegramie dopyta o szczegóły, a my przygotujemy dokładną wycenę.</p>
+  <div class="steps"><span>① <b data-t="s1">Formularz</b></span><span>② <b data-t="s2">Telegram z Dawidem</b></span><span>③ <b data-t="s3">Wycena</b></span></div>
+</section>
+<main>
+  <div class="card" id="card">
+    <form id="f" novalidate>
+      <div class="q"><div class="lbl" data-t="q_shape">Kształt kuchni</div><div class="shapes" id="shapes"></div></div>
+      <div class="q"><div class="lbl"><span data-t="q_walls">Długość ścian pod meble</span> <small data-t="q_walls_s">(cm, w przybliżeniu)</small></div><div class="walls" id="walls"></div></div>
+      <div class="q"><div class="lbl" data-t="q_front">Fronty</div><div class="chips" data-name="material"></div></div>
+      <div class="q"><div class="lbl" data-t="q_top">Blat</div><div class="chips" data-name="countertop"></div></div>
+      <div class="q"><div class="lbl" data-t="q_agd">Sprzęt AGD</div><div class="chips" data-name="appliances"></div></div>
+      <div class="q"><div class="lbl" data-t="q_time">Kiedy planujesz kuchnię?</div><div class="chips" data-name="timeline"></div></div>
+      <div class="q two">
+        <label class="field"><span data-t="name">Imię</span><input type="text" id="name" autocomplete="given-name" required></label>
+        <label class="field"><span data-t="phone">Telefon</span><input type="tel" id="phone" autocomplete="tel" placeholder="+48 …" required></label>
+      </div>
+      <input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <label class="consent"><input type="checkbox" id="ok"><span data-t="consent">Wyrażam zgodę na kontakt i przetwarzanie moich danych przez Garno w celu przygotowania wyceny.</span></label>
+      <button class="send" id="send" type="submit" data-t="send">Wyślij i przejdź do Telegrama →</button>
+      <div class="err" id="err" role="alert"></div>
+    </form>
+  </div>
+  <p class="foot" data-t="foot">Strona testowa: zgłoszenia trafiają do CRM Garno z oznaczeniem „TEST”.</p>
+</main>
+<script>
+{
+const API = /garno-crm\.vercel\.app$/.test(location.hostname) ? "/api/lead" : "https://garno-crm.vercel.app/api/lead";
+const T0 = Date.now();
+const TX = {
+  pl: { h1:"Kuchnia na wymiar — wycena pod Twoje wymiary", lead:"Wypełnij krótki formularz. Nasz asystent Dawid w Telegramie dopyta o szczegóły, a my przygotujemy dokładną wycenę.", s1:"Formularz", s2:"Telegram z Dawidem", s3:"Wycena",
+    q_shape:"Kształt kuchni", q_walls:"Długość ścian pod meble", q_walls_s:"(cm, w przybliżeniu)", q_front:"Fronty", q_top:"Blat", q_agd:"Sprzęt AGD", q_time:"Kiedy planujesz kuchnię?", name:"Imię", phone:"Telefon",
+    consent:"Wyrażam zgodę na kontakt i przetwarzanie moich danych przez Garno w celu przygotowania wyceny.", send:"Wyślij i przejdź do Telegrama →", sending:"Wysyłam…", foot:"Strona testowa: zgłoszenia trafiają do CRM Garno z oznaczeniem „TEST”.",
+    wall:"Ściana", island:"Wyspa", e_req:"Podaj imię i numer telefonu.", e_ok:"Zaznacz zgodę na kontakt.", e_net:"Nie udało się wysłać — spróbuj ponownie.",
+    d_h:"Dziękujemy! Dawid czeka w Telegramie", d_p:"Kliknij przycisk i naciśnij „Start” — Dawid ma już Twoje zgłoszenie i dopyta tylko o brakujące szczegóły.", d_btn:"Otwórz Telegram", d_mini:"Nie masz Telegrama? Spokojnie — oddzwonimy na podany numer.",
+    shapes:{I:"Prosta",L:"Narożna",U:"Litera U",II:"Dwie ściany",island:"Z wyspą"},
+    material:["Płyta laminowana","MDF lakierowany","Akryl","Nie wiem"], countertop:["Laminat","Kwarc","Drewno","Nie wiem"], appliances:["Z AGD","Bez AGD"], timeline:["Do 3 miesięcy","3–6 miesięcy","Później"] },
+  uk: { h1:"Кухня на замовлення — прорахунок під Ваші розміри", lead:"Заповніть коротку форму. Наш асистент Dawid у Telegram уточнить деталі, а ми підготуємо точний прорахунок.", s1:"Форма", s2:"Telegram з Dawid", s3:"Прорахунок",
+    q_shape:"Форма кухні", q_walls:"Довжина стін під меблі", q_walls_s:"(см, приблизно)", q_front:"Фасади", q_top:"Стільниця", q_agd:"Техніка", q_time:"Коли плануєте кухню?", name:"Ім'я", phone:"Телефон",
+    consent:"Погоджуюсь на зв'язок і обробку моїх даних компанією Garno для підготовки прорахунку.", send:"Надіслати і перейти в Telegram →", sending:"Надсилаю…", foot:"Тестова сторінка: заявки потрапляють у CRM Garno з позначкою «TEST».",
+    wall:"Стіна", island:"Острів", e_req:"Вкажіть ім'я і номер телефону.", e_ok:"Позначте згоду на зв'язок.", e_net:"Не вдалося надіслати — спробуйте ще раз.",
+    d_h:"Дякуємо! Dawid чекає в Telegram", d_p:"Натисніть кнопку і «Start» — Dawid уже має Вашу заявку й уточнить лише те, чого бракує.", d_btn:"Відкрити Telegram", d_mini:"Немає Telegram? Нічого страшного — ми зателефонуємо на вказаний номер.",
+    shapes:{I:"Пряма",L:"Кутова",U:"П-подібна",II:"Дві стіни",island:"З островом"},
+    material:["ДСП ламінат","МДФ фарбований","Акрил","Не знаю"], countertop:["Ламінат","Кварц","Дерево","Не знаю"], appliances:["З технікою","Без техніки"], timeline:["До 3 місяців","3–6 місяців","Пізніше"] },
+};
+// в CRM всегда пишем польские значения — так их понимает Dawid и менеджеры
+const PL = TX.pl;
+const WALLS = { I:1, L:2, U:3, II:2, island:2 };
+const ICON = {
+  I:'<rect x="6" y="8" width="42" height="9" rx="2"/>',
+  L:'<rect x="6" y="8" width="42" height="9" rx="2"/><rect x="6" y="8" width="9" height="26" rx="2"/>',
+  U:'<rect x="6" y="8" width="42" height="9" rx="2"/><rect x="6" y="8" width="9" height="26" rx="2"/><rect x="39" y="8" width="9" height="26" rx="2"/>',
+  II:'<rect x="6" y="6" width="42" height="9" rx="2"/><rect x="6" y="25" width="42" height="9" rx="2"/>',
+  island:'<rect x="6" y="6" width="42" height="9" rx="2"/><rect x="6" y="6" width="9" height="22" rx="2"/><rect x="22" y="25" width="22" height="9" rx="2"/>' };
+let lang = "pl", st = { shape:"L", walls:[], island:"", material:2, countertop:1, appliances:1, timeline:0 };
+const $ = s => document.querySelector(s);
+
+function render() {
+  const t = TX[lang]; document.documentElement.lang = lang === "uk" ? "uk" : "pl";
+  document.querySelectorAll("[data-t]").forEach(e => { const k = e.dataset.t; if (t[k]) e.textContent = t[k]; });
+  document.querySelectorAll(".lang button").forEach(b => b.classList.toggle("on", b.dataset.l === lang));
+  $("#shapes").innerHTML = Object.keys(WALLS).map(k => `<button type="button" class="opt${st.shape===k?" on":""}" data-shape="${k}" aria-pressed="${st.shape===k}"><svg viewBox="0 0 54 40" fill="${st.shape===k?"#b8904f":"#c9c4b8"}">${ICON[k]}</svg>${t.shapes[k]}</button>`).join("");
+  const n = WALLS[st.shape];
+  $("#walls").innerHTML = Array.from({length:n},(_,i)=>`<label class="field">${t.wall} ${String.fromCharCode(65+i)}<input type="number" inputmode="numeric" min="50" max="2000" data-wall="${i}" value="${st.walls[i]||""}" placeholder="${[300,250,200][i]||250}"></label>`).join("") +
+    (st.shape==="island" ? `<label class="field">${t.island}<input type="number" inputmode="numeric" min="60" max="600" id="isl" value="${st.island}" placeholder="180"></label>` : "");
+  document.querySelectorAll(".chips").forEach(c => { const k = c.dataset.name;
+    c.innerHTML = t[k].map((v,i)=>`<button type="button" class="opt${st[k]===i?" on":""}" data-k="${k}" data-i="${i}" aria-pressed="${st[k]===i}">${v}</button>`).join(""); });
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  if (b.dataset.l) { lang = b.dataset.l; render(); }
+  else if (b.dataset.shape) { st.shape = b.dataset.shape; render(); }
+  else if (b.dataset.k) { st[b.dataset.k] = +b.dataset.i; render(); }
+});
+document.addEventListener("input", e => {
+  if (e.target.dataset.wall != null) st.walls[+e.target.dataset.wall] = e.target.value;
+  if (e.target.id === "isl") st.island = e.target.value;
+});
+$("#f").addEventListener("submit", async e => {
+  e.preventDefault(); const t = TX[lang]; const err = $("#err"); err.textContent = "";
+  const name = $("#name").value.trim(), phone = $("#phone").value.trim();
+  if (!name || phone.replace(/\D/g,"").length < 9) { err.textContent = t.e_req; return; }
+  if (!$("#ok").checked) { err.textContent = t.e_ok; return; }
+  const btn = $("#send"); btn.disabled = true; btn.textContent = t.sending;
+  const n = WALLS[st.shape];
+  const body = { name, phone, shape: st.shape, walls: st.walls.slice(0,n).map(Number).filter(Boolean), island_cm: st.island ? +st.island : 0,
+    material: PL.material[st.material], countertop: PL.countertop[st.countertop], appliances: PL.appliances[st.appliances], timeline: PL.timeline[st.timeline],
+    contact: "Telegram", lang, source: location.hostname || "landing", hp: $("#hp").value, t: T0 };
+  try {
+    const r = await fetch(API, { method:"POST", headers:{ "Content-Type":"application/json" }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.message || t.e_net);
+    $("#card").innerHTML = `<div class="done"><div style="font-size:40px">✅</div><h2>${t.d_h}</h2><p>${t.d_p}</p>` +
+      (j.tg ? `<a class="tgbtn" href="${j.tg}">✈ ${t.d_btn}</a>` : "") + `<div class="mini">${t.d_mini}</div></div>`;
+    if (j.tg) setTimeout(() => { location.href = j.tg; }, 1200);
+  } catch (x) { err.textContent = x.message || t.e_net; btn.disabled = false; btn.textContent = t.send; }
+});
+render();
+}
+</script>
+</body>
+</html>

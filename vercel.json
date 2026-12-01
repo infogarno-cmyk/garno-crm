@@ -1,7 +1,1 @@
-{
-  "functions": {
-    "api/dawid.js": { "maxDuration": 60 },
-    "api/dawid-chat.js": { "maxDuration": 60 },
-    "api/tg.js": { "maxDuration": 60 }
-  }
-}
+{"functions": {"api/dawid.js": {"maxDuration": 60}, "api/dawid-chat.js": {"maxDuration": 60}, "api/tg.js": {"maxDuration": 60}, "api/tg-link.js": {"maxDuration": 30}, "api/lead.js": {"maxDuration": 30}}}
