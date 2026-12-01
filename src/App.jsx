@@ -6984,22 +6984,22 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
         {(fSc.length>0||fA!=="all"||fS.length>0||fFun!=="all"||fWhy!=="all"||fLang!=="all"||fBuy!=="all")&&<button onClick={()=>{setFSc([]);setFA("all");setFS([]);setFFun("all");setFWhy("all");setFLang("all");setFBuy("all");}} style={{...ss,color:C.muted}}>✕ {lang==="pl"?"Wyczyść":"Сбросить"}</button>}
       </div>
       <AbBanner tests={abTests} leads={leads} lang={lang} onOpen={onOpenTests}/>
-      {mob&&<div className="m-leads" style={{display:"flex",flexDirection:"column",gap:10}}>
+      {mob&&<div className="m-leads" style={{display:"flex",flexDirection:"column",gap:7}}>
         {fl.slice(0,rowLim).map(l=>{const qc=QUAL_COLOR[l.qualification]||C.dim;const ph=String(l.phone||"").replace(/\D/g,"");const last=(l.stickers&&l.stickers.length)?l.stickers[l.stickers.length-1]:null;const f=leadFunnel(l,srcList,funnels);const e=erikaEff(l);const nf=leadAttachments(l).length+(l.files||[]).filter(x=>x&&typeof x==="object"&&x.path).length;
-          const ib={display:"inline-grid",placeItems:"center",width:42,height:42,borderRadius:13,textDecoration:"none",fontSize:18,flexShrink:0};
+          const ib={display:"inline-grid",placeItems:"center",width:34,height:34,borderRadius:10,textDecoration:"none",fontSize:15,flexShrink:0};
           return(
-          <div key={l.id} onClick={()=>onOpen(l)} className={"m-lead"+(FRESH.has(l.id)?" garno-fresh":"")} style={{position:"relative",background:rowBg(l,false)==="transparent"?C.card:rowBg(l,false),border:`1px solid ${C.border}`,borderLeft:`4px solid ${qc}`,borderRadius:16,padding:"12px 12px 11px 13px",cursor:"pointer"}}>
-            <div style={{display:"flex",alignItems:"flex-start",gap:10}}>
+          <div key={l.id} onClick={()=>onOpen(l)} className={"m-lead"+(FRESH.has(l.id)?" garno-fresh":"")} style={{position:"relative",background:rowBg(l,false)==="transparent"?C.card:rowBg(l,false),border:`1px solid ${C.border}`,borderLeft:`4px solid ${qc}`,borderRadius:13,padding:"8px 9px 7px 10px",cursor:"pointer"}}>
+            <div style={{display:"flex",alignItems:"center",gap:6}}>
               <div style={{flex:1,minWidth:0}}>
-                <div style={{fontSize:16,fontWeight:700,color:C.text,lineHeight:1.25,wordBreak:"break-word"}}>{l.score===6?"⭐ ":""}{jrSad(l,tmNow)?"😢 ":""}{l.name||l.phone||"—"}{nf>0&&<span style={{marginLeft:6,fontSize:12,color:"#38bdf8",fontWeight:800}}>📎{nf}</span>}</div>
-                <div style={{fontSize:13,color:C.muted,fontFamily:"monospace",marginTop:3}}>{l.phone||"—"}</div>
+                <div style={{fontSize:14.5,fontWeight:700,color:C.text,lineHeight:1.2,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{l.score===6?"⭐ ":""}{jrSad(l,tmNow)?"😢 ":""}{l.name||l.phone||"—"}{nf>0&&<span style={{marginLeft:6,fontSize:12,color:"#38bdf8",fontWeight:800}}>📎{nf}</span>}</div>
+                <div style={{fontSize:11.5,color:C.muted,marginTop:1}}>{l.phone||"—"}</div>
               </div>
               {ph&&<a href={`tel:+${ph}`} onClick={e=>e.stopPropagation()} style={{...ib,background:"rgba(56,189,248,0.14)",border:"1px solid rgba(56,189,248,0.45)"}}>📞</a>}
               {ph&&<a href={`https://wa.me/${ph}`} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} style={{...ib,background:"rgba(34,197,94,0.14)",border:"1px solid rgba(34,197,94,0.5)"}}>💬</a>}
-              <button onClick={e=>toggleFav(l.id,e)} style={{...ib,width:36,background:l.isFavorite?"rgba(251,191,36,0.2)":"transparent",border:`1px solid ${l.isFavorite?"#fbbf24":C.border}`,color:l.isFavorite?"#fbbf24":C.dim,cursor:"pointer",padding:0}}>{l.isFavorite?"★":"☆"}</button>
+              <button onClick={e=>toggleFav(l.id,e)} style={{...ib,width:28,fontSize:13,background:l.isFavorite?"rgba(251,191,36,0.2)":"transparent",border:`1px solid ${l.isFavorite?"#fbbf24":C.border}`,color:l.isFavorite?"#fbbf24":C.dim,cursor:"pointer",padding:0}}>{l.isFavorite?"★":"☆"}</button>
             </div>
-            <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",marginTop:9}}>
-              <span style={{fontSize:13,fontWeight:900,color:qc,background:`${qc}1f`,border:`1px solid ${qc}66`,borderRadius:9,padding:"2px 9px",whiteSpace:"nowrap"}}>◈ {parseFloat(l.score)||0}{is4f(l)?"f":""}</span>
+            <div className="m-chips" style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap",marginTop:5}}>
+              <span style={{fontSize:11.5,fontWeight:900,color:qc,background:`${qc}1f`,border:`1px solid ${qc}66`,borderRadius:7,padding:"0 7px",whiteSpace:"nowrap"}}>◈ {parseFloat(l.score)||0}{is4f(l)?"f":""}</span>
               {e.v!=null&&<span style={{fontSize:11,fontWeight:800,color:"#f472b6",whiteSpace:"nowrap"}}>Э {e.v}</span>}
               <Badge label={t[l.action]} color={ACT_COLOR[l.action]} action={l.action} small/>
               <span onClick={e=>e.stopPropagation()}><LeadTimerChip l={l} lang={lang} now={tmNow} onQuoteReady={x=>updateDb(p=>({...p,leads:(p.leads||[]).map(y=>y.id===x.id?quoteReadyPatch(y,currentUser||"—"):y)}),true)}/></span>
@@ -7007,16 +7007,16 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
               <DzChip l={l} lang={lang}/>
               {snoozeLeft("lead:"+l.id)&&<span style={{fontSize:10,fontWeight:800,color:"#fb923c",background:"rgba(251,146,60,0.14)",border:"1px solid rgba(251,146,60,0.5)",borderRadius:8,padding:"1px 7px",whiteSpace:"nowrap"}}>⏰ {snoozeLeft("lead:"+l.id)}</span>}
             </div>
-            {last&&<div onClick={e=>{e.stopPropagation();setStickerLead(l);}} style={{marginTop:9,background:stkCol(last.by).bg,border:`1px solid ${stkCol(last.by).bd}`,borderLeft:`3px solid ${stkCol(last.by).c}`,borderRadius:9,padding:"6px 9px"}}>
-              <div className="hand" style={{fontSize:13,color:C.text,lineHeight:1.35,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden",wordBreak:"break-word"}}>{last.text}</div>
+            {last&&<div onClick={e=>{e.stopPropagation();setStickerLead(l);}} style={{marginTop:5,background:stkCol(last.by).bg,border:`1px solid ${stkCol(last.by).bd}`,borderLeft:`3px solid ${stkCol(last.by).c}`,borderRadius:8,padding:"3px 8px"}}>
+              <div className="hand" style={{fontSize:12,color:C.text,lineHeight:1.3,display:"-webkit-box",WebkitLineClamp:1,WebkitBoxOrient:"vertical",overflow:"hidden",wordBreak:"break-word"}}>{last.text}</div>
               <div style={{fontSize:10,fontWeight:700,color:stkCol(last.by).c,marginTop:2}}>— {last.by||"—"}{l.stickers.length>1?`  ·  +${l.stickers.length-1}`:""}</div>
             </div>}
-            <div style={{display:"flex",alignItems:"center",gap:7,flexWrap:"wrap",marginTop:9,fontSize:11.5,color:C.dim}}>
-              {l.manager?<span style={{display:"inline-flex",alignItems:"center",gap:5}}><Avatar name={l.manager} color={MGR_COLOR[l.manager]} size={18}/><span style={{color:MGR_COLOR[l.manager],fontWeight:600}}>{l.manager}</span></span>:<span style={{color:"#fbbf24",fontWeight:700}}>{lang==="pl"?"bez managera":"без менеджера"}</span>}
-              <SrcBadge source={l.source}/>
-              {f&&<span style={{fontSize:9.5,fontWeight:800,color:f.color,background:`${f.color}1f`,border:`1px solid ${f.color}66`,borderRadius:10,padding:"1px 7px",whiteSpace:"nowrap"}}>▼ {f.name}</span>}
-              <span style={{marginLeft:"auto",whiteSpace:"nowrap"}}>{l.createdAt}</span>
-              {!last&&<span onClick={e=>{e.stopPropagation();setStickerLead(l);}} style={{color:C.muted,fontSize:12,padding:"2px 6px",border:`1px dashed ${C.borderMd}`,borderRadius:8}}>📝＋</span>}
+            <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"nowrap",marginTop:5,fontSize:10.5,color:C.dim,minWidth:0,overflow:"hidden"}}>
+              {l.manager?<span style={{display:"inline-flex",alignItems:"center",gap:4,flexShrink:0}}><Avatar name={l.manager} color={MGR_COLOR[l.manager]} size={15}/><span style={{color:MGR_COLOR[l.manager],fontWeight:600}}>{l.manager}</span></span>:<span style={{color:"#fbbf24",fontWeight:700}}>{lang==="pl"?"bez managera":"без менеджера"}</span>}
+              <span style={{minWidth:0,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap",flexShrink:1}}><SrcBadge source={l.source}/></span>
+              {f&&<span style={{flexShrink:0,fontSize:9.5,fontWeight:800,color:f.color,background:`${f.color}1f`,border:`1px solid ${f.color}66`,borderRadius:10,padding:"1px 7px",whiteSpace:"nowrap"}}>▼ {f.name}</span>}
+              <span style={{marginLeft:"auto",whiteSpace:"nowrap",flexShrink:0}}>{String(l.createdAt||"").slice(0,5)}</span>
+              {!last&&<span onClick={e=>{e.stopPropagation();setStickerLead(l);}} style={{flexShrink:0,color:C.muted,fontSize:11,padding:"0 5px",border:`1px dashed ${C.borderMd}`,borderRadius:8}}>📝＋</span>}
             </div>
           </div>);})}
         {fl.length===0&&<div style={{padding:40,textAlign:"center",color:C.muted}}>{lang==="pl"?"Brak leadów":"Нет лидов"}</div>}
@@ -11695,6 +11695,8 @@ function GarnoCRM(){
         html.is-mob .g-tabs::-webkit-scrollbar{display:none}
         html.is-mob .g-tabs>*{flex-shrink:0;white-space:nowrap}
         html.is-mob .m-lead:active{transform:scale(.99)}
+        html.is-mob .m-chips>*{zoom:.86}
+        html.is-mob .m-chips>span:first-child{zoom:1}
         html.is-mob .ld-ov{padding:0!important;align-items:stretch!important}
         html.is-mob .ld-card{border-radius:0!important;max-width:none!important;max-height:none!important;height:100dvh;border:0!important;-webkit-overflow-scrolling:touch}
         html.is-mob .ld-card>div[style*="padding: 22px"]{padding:calc(12px + env(safe-area-inset-top)) 14px calc(28px + env(safe-area-inset-bottom))!important}
@@ -11738,7 +11740,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 мобильная версия v2 · 02.12</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 мобильная версия v3 · 02.12</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
