@@ -2584,7 +2584,7 @@ const NAV_H=42,NAV_GAP=2;
 function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0,aiUnread=0,freshLeads=0,t,footer=null}){
   const [intro,setIntro]=useState(true);
   useEffect(()=>{const id=setTimeout(()=>setIntro(false),2600);return()=>clearTimeout(id);},[]);
-  const idx=NAV.findIndex(n=>n.key===page);
+  const NV=NAV.filter(navOn);const idx=NV.findIndex(n=>n.key===page);
   return(
     <div className="g-side" style={{width:collapsed?64:216,background:C.surface,borderRight:`1px solid ${C.border}`,display:"flex",flexDirection:"column",flexShrink:0,transition:"width 0.35s cubic-bezier(.22,.9,.24,1)",overflow:"hidden"}}>
       <div style={{padding:"14px 13px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10}}>
@@ -2593,7 +2593,7 @@ function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0
       </div>
       <nav className={`g-nav${intro?" intro":""}`} style={{flex:1,padding:"10px 8px",display:"flex",flexDirection:"column",gap:NAV_GAP,overflowY:"auto",overflowX:"hidden",position:"relative"}}>
         <div className="g-ind" style={{position:"absolute",left:8,right:8,top:10,height:NAV_H,borderRadius:13,transform:`translateY(${Math.max(0,idx)*(NAV_H+NAV_GAP)}px)`,opacity:idx<0?0:1,pointerEvents:"none",background:C.accentDim,border:`1px solid ${C.accentBorder}`,transition:"transform .55s cubic-bezier(.22,.9,.24,1), opacity .3s"}}/>
-        {NAV.map((item,i)=>{const active=page===item.key;return(<button key={item.key} className={active?"on":""} onClick={()=>setPage(item.key)} title={collapsed?(lang==="ru"?item.ru:item.pl):undefined} style={{"--d":intro?`${i*0.09}s`:"0s",position:"relative",zIndex:1,display:"flex",alignItems:"center",gap:12,height:NAV_H,minHeight:NAV_H,padding:"0 12px",borderRadius:13,border:"none",background:"transparent",color:active?C.accent:C.muted,cursor:"pointer",textAlign:"left",fontSize:13,transition:"color .3s"}}><NavIcon k={item.key}/>{!collapsed&&<span style={{whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5,color:active?C.text:undefined}}>{lang==="ru"?item.ru:item.pl}{item.key==="tasks"&&unreadTasks>0?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>{unreadTasks}</span>:null}{item.key==="leads"&&freshLeads>0?<span style={{background:"#facc15",color:"#00132f",borderRadius:10,fontSize:9,fontWeight:900,padding:"0 6px",lineHeight:"14px",animation:"pulse 0.9s infinite"}}>🚨 {freshLeads}</span>:null}{item.key==="leads"&&pushDue>0?<span title={t.pushToday} style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {pushDue}</span>:null}{item.key==="alerts"&&aiUnread>0?<span title={t.aiUnread} style={{display:"inline-flex",alignItems:"center",gap:2,background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {aiUnread}</span>:null}</span>}</button>);})}
+        {NV.map((item,i)=>{const active=page===item.key;return(<button key={item.key} className={active?"on":""} onClick={()=>setPage(item.key)} title={collapsed?(lang==="ru"?item.ru:item.pl):undefined} style={{"--d":intro?`${i*0.09}s`:"0s",position:"relative",zIndex:1,display:"flex",alignItems:"center",gap:12,height:NAV_H,minHeight:NAV_H,padding:"0 12px",borderRadius:13,border:"none",background:"transparent",color:active?C.accent:C.muted,cursor:"pointer",textAlign:"left",fontSize:13,transition:"color .3s"}}><NavIcon k={item.key}/>{!collapsed&&<span style={{whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5,color:active?C.text:undefined}}>{lang==="ru"?item.ru:item.pl}{item.key==="tasks"&&unreadTasks>0?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>{unreadTasks}</span>:null}{item.key==="leads"&&freshLeads>0?<span style={{background:"#facc15",color:"#00132f",borderRadius:10,fontSize:9,fontWeight:900,padding:"0 6px",lineHeight:"14px",animation:"pulse 0.9s infinite"}}>🚨 {freshLeads}</span>:null}{item.key==="leads"&&pushDue>0?<span title={t.pushToday} style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {pushDue}</span>:null}{item.key==="alerts"&&aiUnread>0?<span title={t.aiUnread} style={{display:"inline-flex",alignItems:"center",gap:2,background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {aiUnread}</span>:null}</span>}</button>);})}
         {!collapsed&&(page==="leads"||page==="orders")&&(<div style={{marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:10}}>{["all",...leadAssignees()].map(m=>(<button key={m} onClick={()=>setMgr(m)} style={{display:"flex",alignItems:"center",gap:7,padding:"7px 10px",borderRadius:10,border:"none",background:mgr===m?`${MGR_COLOR[m]||C.accent}22`:"transparent",color:mgr===m?(MGR_COLOR[m]||C.accent):C.muted,cursor:"pointer",fontSize:12,fontWeight:mgr===m?600:400,width:"100%",textAlign:"left"}}>{m!=="all"&&<Avatar name={m} color={MGR_COLOR[m]} size={18}/>}{m==="all"?`◉ ${lang==="ru"?"Все":"Wszyscy"}`:m}</button>))}</div>)}
       </nav>
       {footer}
@@ -10563,18 +10563,21 @@ function CrewPage({db,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"p
   if(!unl)return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
   const fin=F.fin;const cd=K.data;if(!fin||!cd)return <div className="fin-g" style={{padding:30,color:C.muted}}><FinStyle/>Загружаю бригаду…</div>;
   const emps=fin.emps.filter(e=>e.active!==false&&e.role!=="manager");const shifts=crewAllShifts(cd.ev,now);
-  const tabs=[["live","🟢","Сейчас"],["log","📒","Журнал смен"],["money","💰","Часы и деньги"],["plan","📅","Календарь монтажа"],["emps","👷","Сборщики, ставки, PIN"]];
-  return <div className="fin-g" style={{padding:"14px 16px 60px",maxWidth:1400,margin:"0 auto"}}><FinStyle/>
-    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}><div style={{fontFamily:"'Russo One',sans-serif",fontSize:24,color:C.accent}}>Бригада</div>
-      <span style={{fontSize:11,color:K.st==="err"?C.red:C.dim}}>{K.st==="err"?"⚠ нет связи с базой":K.st==="sync"?"сохраняю…":"● онлайн"}</span><div style={{flex:1}}/>
+  const onShift=emps.filter(e=>crewStatus(shifts[e.id],now)!=="off").length;
+  const TT={live:["🟢","Сейчас",onShift],log:["📒","Журнал смен"],money:["💰","Часы и деньги"],stats:["📊","Аналитика"],plan:["📅","Календарь монтажа"],emps:["👷","Сборщики, ставки, PIN"]};
+  return <div className="fin-g" style={{paddingBottom:60}}><FinStyle/>
+    <TabBar tabs={Object.entries(TT).map(([key,[icon,label,count]])=>({key,icon,label,count}))} active={tab} onChange={setTab}/>
+    <div style={{padding:"16px 18px",maxWidth:1500}}>
+    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:12}}><div><div style={{fontSize:20,fontWeight:800,color:C.text}}>👷 Бригада <span style={{fontSize:13,color:C.muted,fontWeight:600}}>({emps.length})</span></div>
+      <div style={{fontSize:13,color:C.muted,marginTop:2}}>на смене {emps.filter(e=>crewStatus(shifts[e.id],now)==="work").length} · обед {emps.filter(e=>crewStatus(shifts[e.id],now)==="lunch").length} · <span style={{color:K.st==="err"?C.red:C.dim}}>{K.st==="err"?"⚠ нет связи с базой":K.st==="sync"?"сохраняю…":"● онлайн"}</span></div></div><div style={{flex:1}}/>
       <button onClick={()=>{try{navigator.clipboard.writeText(location.origin+"/#smena");window.alert("Ссылка скопирована: "+location.origin+"/#smena\nОтправьте её сборщикам — пусть откроют в Safari и добавят на экран «Домой».");}catch{window.prompt("Ссылка для сборщиков",location.origin+"/#smena");}}} style={fBtn(C.accent,false)}>🔗 Ссылка для сборщиков</button></div>
-    <FinTabs tabs={tabs} tab={tab} setTab={setTab}/>
     {tab==="live"&&<CrewLive emps={emps} shifts={shifts} cd={cd} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="log"&&<CrewLog emps={emps} shifts={shifts} cd={cd} K={K} now={now} me={currentUser} fin={fin} db={db}/>}
     {tab==="money"&&<CrewMoney emps={emps} shifts={shifts} fin={fin} F={F} db={db} me={currentUser} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="plan"&&<MontageCal db={db} F={F} K={K} currentUser={currentUser} embedded/>}
+    {tab==="stats"&&<CrewStats emps={emps} shifts={shifts} cd={cd} fin={fin} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="emps"&&<div><div style={{fontSize:12.5,color:C.muted,margin:"4px 0 10px",lineHeight:1.5}}>PIN — личный пароль сборщика для входа в приложение смен ({location.origin}/#smena). Ставка — PLN/ч, действует с указанной даты. Роль «менеджер салона» в бригаду не попадает.</div><FinEmps fin={fin} F={F}/></div>}
-  </div>;}
+  </div></div>;}
 
 function CrewLive({emps,shifts,cd,now,onOpenOrder}){const [focus,setFocus]=useState(null);const today=fToday();
   const rows=emps.map(e=>{const L=shifts[e.id]||[];const st=crewStatus(L,now);const open=L.find(s=>s.open);const td=L.filter(s=>s.day===today);const work=td.reduce((a,s)=>a+s.work,0);
@@ -10585,7 +10588,7 @@ function CrewLive({emps,shifts,cd,now,onOpenOrder}){const [focus,setFocus]=useSt
   const cnt=k=>rows.filter(r=>r.st===k).length;
   const pts=rows.filter(r=>r.pos&&r.pos.g).map(r=>({g:r.pos.g,color:r.color,ring:CREW_ST[r.st][1],init:crewInit(r.e.name),label:r.e.name,sub:`${CREW_ST[r.st][0].toLowerCase()} · ${cT(r.pos.at)}${cDay(r.pos.at)!==today?" "+fDot(cDay(r.pos.at)).slice(0,5):""}`}));
   return <div>
-    <div className="fin-kpi" style={{marginBottom:12}}>{["work","lunch","off"].map(k=><div key={k} style={fCard({padding:"11px 14px",borderColor:`${CREW_ST[k][1]}66`})}><div style={{fontSize:10.5,color:C.muted,fontWeight:800,textTransform:"uppercase"}}>{CREW_ST[k][0]}</div><div style={{fontSize:24,fontWeight:900,color:CREW_ST[k][1]}}>{cnt(k)}</div></div>)}</div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:8,marginBottom:12}}>{["work","lunch","off"].map(k=><CrmKpi key={k} v={cnt(k)} l={CREW_ST[k][0]} c={CREW_ST[k][1]}/>)}<CrmKpi v={cHM(rows.reduce((a,r)=>a+r.work,0))} l="Часов сегодня"/><CrmKpi v={rows.filter(r=>r.plan.length).length} l="По плану сегодня"/></div>
     <div className="crew-live" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1.15fr)",gap:14,alignItems:"start"}}>
       <style>{`@media(max-width:980px){.crew-live{grid-template-columns:1fr!important}}`}</style>
       <div style={{display:"flex",flexDirection:"column",gap:8}}>
@@ -10618,7 +10621,7 @@ function CrewLog({emps,shifts,cd,K,now,me,fin,db}){const [emp,setEmp]=useState("
   list.sort((a,b)=>b.at-a.at);const byDay={};list.forEach(e=>{const d=cDay(e.at);(byDay[d]=byDay[d]||[]).push(e);});
   const del=e=>{if(window.confirm(`Удалить запись «${CREW_KIND[e.kind][1]}» ${name(e.emp)} ${cT(e.at)}? Часы смены пересчитаются.`))K.op(KX.ev({kind:"del",target:e.id,emp:e.emp,by:me}));};
   return <div>
-    <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
+    <div style={crmBar}>
       <select value={emp} onChange={e=>setEmp(e.target.value)} style={fIn({width:200})}><option value="all">Все сборщики</option>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
       <FinSeg value={days} onChange={setDays} opts={[[1,"Сегодня"],[7,"7 дней"],[31,"Месяц"],[93,"3 мес."]]}/><div style={{flex:1}}/>
       <button onClick={()=>setFix({emp:emp==="all"?(emps[0]||{}).id:emp,date:fToday(),from:"8:00",to:"17:00",order:null,stage:"install",lunch:true})} style={fBtn(C.accent,true)}>✎ Внести / исправить смену</button></div>
@@ -10679,11 +10682,11 @@ function CrewMoney({emps,shifts,fin,F,db,me,now,onOpenOrder}){const [per,setPer]
   const shift=k=>{if(mode==="half")setPer(p=>fHalfShift(p.start,k));else{const [y,m]=per.start.split("-").map(Number);const d=new Date(y,m-1+k,1);setPer(fHalf(fIso(d)));}};
   const stat=(p,to)=>F.op(FX.perStatus(p.id,to,me,to==="paid"?{acc:payAcc}:{}));
   return <div>
-    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
+    <div style={crmBar}>
       <FinSeg value={mode} onChange={setMode} opts={[["half","Полмесяца"],["month","Месяц"]]}/>
       <button onClick={()=>shift(-1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>◀</button><div style={{fontWeight:900,color:C.text,minWidth:150,textAlign:"center"}}>{fDot(rng.from)} – {fDot(rng.to)}</div><button onClick={()=>shift(1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>▶</button>
       <div style={{flex:1}}/><span style={{fontSize:11.5,color:C.dim}}>Счёт выплаты</span><select value={payAcc} onChange={e=>setPayAcc(e.target.value)} style={fIn({width:150})}>{fin.accounts.filter(a=>a.active!==false).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-    <div className="fin-kpi" style={{marginBottom:12}}>{[["Часы",r2(tot.h)],["По ставке",fmtZ(tot.m)],["Доплаты",fmtZ(tot.x)],["Итого",fmtZ(tot.t)]].map(([l,v])=><div key={l} style={fCard({padding:"11px 14px"})}><div style={{fontSize:10.5,color:C.muted,fontWeight:800,textTransform:"uppercase"}}>{l}</div><div style={{fontSize:21,fontWeight:900,color:C.text}}>{v}</div></div>)}</div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8,marginBottom:12}}><CrmKpi v={r2(tot.h)} l="Часы"/><CrmKpi v={fmtZ(tot.m)} l="По ставке"/><CrmKpi v={fmtZ(tot.x)} l="Доплаты"/><CrmKpi v={fmtZ(tot.t)} l="Итого к выплате" c={C.accent}/></div>
     <div style={fCard({padding:0,overflowX:"auto",marginBottom:14})}><table className="fin-tbl" style={{minWidth:860}}><thead><tr style={{color:C.muted}}><th>Сборщик</th><th className="fin-num">Часы</th><th className="fin-num">Цех</th><th className="fin-num">Монтаж</th><th className="fin-num">Ставка</th><th className="fin-num">По ставке</th><th className="fin-num">Доплаты</th><th className="fin-num">Итого</th><th>Выплата</th><th/></tr></thead>
       <tbody>{rows.map(r=>{const S=r.S;const o=open[r.e.id];return <React.Fragment key={r.e.id}><tr className="cl" onClick={()=>setOpen(x=>({...x,[r.e.id]:!x[r.e.id]}))}>
         <td style={{color:C.text,fontWeight:800,whiteSpace:"nowrap"}}>{o?"▾":"▸"} <CrewAva name={r.e.name} color={crewColorOf(r.e.id,emps)} size={20}/> {r.e.name}{S.auto?<b style={{color:C.red}} title="есть авто-закрытые смены"> !{S.auto}</b>:""}</td>
@@ -10719,8 +10722,8 @@ function CrewMoney({emps,shifts,fin,F,db,me,now,onOpenOrder}){const [per,setPer]
 const CAL_WD=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const calMon=d=>{const x=new Date(d+"T12:00");const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return fIso(x);};
 const calAdd=(d,k)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+k);return fIso(x);};
-function MontagePage(p){return <div className="fin-g" style={{padding:"14px 16px 60px",maxWidth:1500,margin:"0 auto"}}><FinStyle/><MontageCal {...p}/></div>;}
-function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);
+function MontagePage(p){return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1600}}><FinStyle/><MontageCal {...p}/></div>;}
+function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
   const can=CREW_ADMIN.includes(currentUser);const cd=K.data;const fin=F.fin;
   const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
   const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);
@@ -10754,8 +10757,11 @@ function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const
     </div>;};
   const free=d=>emps.filter(e=>!isAbs(d,e.id)&&!busy(d,e.id).length);
   return <div>
-    {!embedded&&<div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}><div style={{fontFamily:"'Russo One',sans-serif",fontSize:24,color:C.accent}}>Календарь монтажа</div></div>}
-    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
+    {(()=>{const wk=calMon(today);const n=items.filter(i=>i.date>=wk&&i.date<=calAdd(wk,6)).length;const cf=items.filter(i=>i.date>=today&&conflict(i)).length;const R=can?montAssist({orders:db.orders,plan:items,abs,emps,shifts,today}):null;const hidden=(()=>{try{return JSON.parse(localStorage.getItem("garno_ai_hide")||"[]");}catch{return [];}})();const nAI=R?[...R.sugg,...R.warn.filter(w=>w.lvl!=="info"),...R.ask.filter(q=>q.lvl==="red")].filter(x=>!hidden.includes(x.key)).length:0;
+      return <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:12}}><div><div style={{fontSize:20,fontWeight:800,color:C.text}}>📅 Календарь монтажа <span style={{fontSize:13,color:C.muted,fontWeight:600}}>({n} на этой неделе)</span></div>
+        <div style={{fontSize:13,color:C.muted,marginTop:2}}>{cf?<span style={{color:C.red,fontWeight:700}}>⚠ конфликтов впереди: {cf}</span>:"конфликтов нет"} · сборщиков: {emps.length}</div></div><div style={{flex:1}}/>
+        {can&&<button onClick={()=>setAi(true)} style={{...fBtn(C.accent,true,{padding:"10px 16px",fontSize:14}),display:"inline-flex",alignItems:"center",gap:8,boxShadow:nAI?`0 0 0 3px ${C.accentDim}`:"none"}}>🤖 Помощник планирования{nAI?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,padding:"0 7px",fontSize:11.5}}>{nAI}</span>:null}</button>}</div>;})()}
+    <div style={crmBar}>
       <button onClick={()=>move(-1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>◀</button><div style={{fontWeight:900,color:C.text,minWidth:150,textAlign:"center",textTransform:"capitalize"}}>{title}</div><button onClick={()=>move(1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>▶</button>
       <button onClick={()=>setAnchor(fToday())} style={fBtn(C.accent,false,{padding:"6px 12px"})}>Сегодня</button>
       <FinSeg value={view} onChange={setView} opts={[["month","Месяц"],["week","Неделя"],["crew","По сборщикам"]]}/>
@@ -10784,6 +10790,7 @@ function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const
           return <td key={d} onClick={()=>!a&&newAt(d,e.id)} onDragOver={ev=>ev.preventDefault()} onDrop={()=>onDrop(d)} style={{verticalAlign:"top",background:a?"rgba(239,68,68,0.12)":L.length>1?"rgba(245,158,11,0.08)":"transparent",cursor:can?"copy":"default",padding:4}}>
             {a&&<div onClick={ev=>{ev.stopPropagation();can&&window.confirm(`Убрать отсутствие ${e.name} ${fDot(d)}?`)&&K.op(KX.absDel(a.id));}} style={{fontSize:11,color:C.red,fontWeight:800}}>⛔ {(ABS_TYPES.find(x=>x[0]===a.type)||ABS_TYPES[2])[1]}</div>}
             <div style={{display:"flex",flexDirection:"column",gap:3}}>{L.map(it=><Chip key={it.id} it={it}/>)}</div></td>;})}</tr>)}</tbody></table></div>}
+    {ai&&<MontAI db={db} K={K} emps={emps} shifts={shifts} today={today} can={can} onEdit={x=>setEd(x)} onClose={()=>setAi(false)}/>}
     {ed&&<MontEdit ed={ed} setEd={setEd} K={K} emps={emps} opts={opts} can={can} busy={busy} isAbs={isAbs} name={name} col={col}/>}
     {absEd&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setAbsEd(null)}><div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(420px,100%)",padding:18})}>
       <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>⛔ Отсутствие</div>
@@ -10963,6 +10970,157 @@ function CrewMyMoney({S,shifts,tnow}){if(!S)return null;const emp=S.emp;const pw
       {!Object.keys(cm2.byOrd).length&&<div style={{color:"#64748b"}}>—</div>}</div>
     {pw.filter(x=>x.date>=pm.from).length>0&&<div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ДОПЛАТЫ</div>
       {pw.filter(x=>x.date>=pm.from).sort((a,b)=>a.date<b.date?1:-1).map((x,i)=><div key={i} style={{display:"flex",gap:8,fontSize:14,padding:"3px 0"}}><span style={{color:"#94a3b8",minWidth:46}}>{fDot(x.date).slice(0,5)}</span><span style={{flex:1}}>{x.order?<b style={{color:"#e3b860"}}>№{x.order} </b>:null}{x.note}</span><b>{fmtZ(+x.amount)}</b></div>)}</div>}
+  </div>;}
+
+// ── открытие разделов «Монтаж» и «Бригада» для всех: 03.12.2026 15:00 (Варшава) ──
+const CREW_OPEN_AT=new Date("2026-12-03T15:00:00+01:00").getTime();
+const crewOpen=()=>{if(Date.now()>=CREW_OPEN_AT)return true;try{return localStorage.getItem("garno_crew_early")==="1";}catch{return false;}};
+const navOn=n=>(n.key!=="crew"&&n.key!=="montage")||crewOpen();
+const VZ={ws:"#c08a2e",inst:"#3a8fd6"}; // цвета графиков: проверены на дальтонизм и контраст (тёмная/светлая тема)
+function CrmKpi({v,l,c,sub}){return <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:"12px 14px",minWidth:0}}>
+  <div style={{fontSize:24,fontWeight:900,color:c||C.text,lineHeight:1.1,fontVariantNumeric:"tabular-nums"}}>{v}</div>
+  <div style={{fontSize:10,fontWeight:800,color:C.muted,textTransform:"uppercase",letterSpacing:0.6,marginTop:4}}>{l}</div>{sub&&<div style={{fontSize:11,color:C.dim,marginTop:2}}>{sub}</div>}</div>;}
+const crmBar={background:C.card,border:`1px solid ${C.border}`,borderRadius:16,padding:10,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:12};
+
+// ═══ ПОМОЩНИК ПЛАНИРОВАНИЯ МОНТАЖЕЙ ═══
+// Работает в браузере по правилам и баллам (без внешнего ИИ): приоритет заказов → свободные сборщики →
+// опыт монтажа / знание заказа / загрузка недели / привычные пары. Только ПРЕДЛАГАЕТ: в календарь
+// попадает лишь то, что нажали «Принять». Нет данных — формулирует вопрос менеджеру заказа.
+const AI_FIELD=["install","fix","deliv","measure"];
+const aiWork=d=>new Date(d+"T12:00").getDay()!==0;
+const aiNextWork=(d,k=1)=>{let x=d;let n=0;while(n<k){x=calAdd(x,1);if(aiWork(x))n++;}return x;};
+const aiDiff=(a,b)=>Math.round((new Date(a+"T12:00")-new Date(b+"T12:00"))/86400000);
+function aiOrder(o){const f=o.f||{};return {num:String(o.num),client:o.client||"",mgr:(o.resp||{}).manager||"",amount:+f.amount||+o.amount||0,mp:f.montagePlan||null,mf:f.montageFact||null,ap:f.assemblyPlan||null,af:f.assemblyFact||null,days:+f.montageDays||0,dep:f.deposit||f.depositDate||null,done:!!f.montageFact||o.status==="done"||o.status==="closed"||o.deleted};}
+function montAssist({orders,plan,abs,emps,shifts,today}){
+  const H=calAdd(today,21);const out={sugg:[],warn:[],ask:[]};const nm=id=>(emps.find(e=>e.id===id)||{name:"?"}).name.split(" ")[0];
+  const items=plan||[];const A=abs||[];const absOn=(d,e)=>A.some(a=>a.date===d&&a.emp===e);
+  const occ={};items.forEach(i=>(i.crew||[]).forEach(e=>{(occ[i.date]=occ[i.date]||{})[e]=(occ[i.date][e]||0)+1;}));
+  const isFree=(d,e)=>!absOn(d,e)&&!(occ[d]||{})[e];
+  // профиль сборщика за 90 дней: доля монтажа, заказы, пары
+  const lim=calAdd(today,-90);const prof={};emps.forEach(e=>{const L=(shifts[e.id]||[]).filter(s=>s.day>=lim);let ins=0,all=0;const ord=new Set();L.forEach(s=>{all+=s.work;Object.entries(s.by).forEach(([k,ms])=>{const [o,st]=k.split("|");if(st==="install")ins+=ms;if(o)ord.add(o);});});
+    items.filter(i=>(i.crew||[]).includes(e.id)&&i.order).forEach(i=>ord.add(String(i.order)));prof[e.id]={inst:all?ins/all:(items.some(i=>(i.crew||[]).includes(e.id)&&(i.type==="install"||i.type==="fix"))?0.5:0.3),ord};});
+  const pair={};items.filter(i=>i.date>=calAdd(today,-120)&&(i.crew||[]).length>1).forEach(i=>{const c=i.crew;for(const a of c)for(const b of c)if(a!==b)pair[a+"|"+b]=(pair[a+"|"+b]||0)+1;});
+  const wk=d=>calMon(d);const load=(e,d)=>{const w=wk(d);let n=0;for(let i=0;i<7;i++){const x=calAdd(w,i);if((occ[x]||{})[e])n++;}return n;};
+  const ords=(orders||[]).map(aiOrder).filter(o=>!o.done);const byNum={};ords.forEach(o=>{byNum[o.num]=o;});
+  const ask=(o,text,lvl)=>out.ask.push({key:`a:${o.num}:${text.slice(0,24)}`,num:o.num,mgr:o.mgr||"—",client:o.client,text,lvl:lvl||"info"});
+  // ── 1) вопросы и спрос ──
+  const demand=[];
+  ords.forEach(o=>{const planned=items.filter(i=>String(i.order)===o.num&&(i.type==="install"||i.type==="fix"));const fut=planned.filter(i=>i.date>=today);
+    if(o.mp&&o.ap&&!o.af&&o.mp<o.ap){out.warn.push({key:`w:ap:${o.num}`,lvl:"red",num:o.num,text:`№${o.num}: монтаж ${fDot(o.mp)} раньше сборки на производстве ${fDot(o.ap)}`});ask(o,`Монтаж стоит на ${fDot(o.mp)}, а сборка на производстве — ${fDot(o.ap)}. Какую дату монтажа ставим?`,"red");}
+    if(o.mp&&o.mp<today&&!fut.length){const was=planned.some(i=>i.date<today);ask(o,was?`Монтаж по плану был ${fDot(o.mp)} — он сделан? Отметьте факт монтажа в заказе или дайте новую дату.`:`Плановый монтаж ${fDot(o.mp)} прошёл, в календаре его нет. Монтаж сделан или переносим?`,"red");if(!was)demand.push({o,urgent:true,overdue:aiDiff(today,o.mp)});return;}
+    if(!o.mp){if(o.ap||o.af||o.dep){ask(o,`Нет плановой даты монтажа${o.ap?` (сборка на производстве ${fDot(o.ap)})`:""}. Когда клиенту удобно?`,o.ap&&aiDiff(o.ap,today)<=14?"red":"info");if(o.ap&&!fut.length)demand.push({o,noDate:true});}return;}
+    if(fut.length){const d0=fut.map(i=>i.date).sort()[0];if(d0!==o.mp)out.warn.push({key:`w:mp:${o.num}:${d0}`,lvl:"info",num:o.num,text:`№${o.num}: в календаре монтаж ${fDot(d0)}, в заказе — ${fDot(o.mp)}. Обновить дату в заказе?`});return;}
+    if(o.mp<=H)demand.push({o});});
+  demand.forEach(x=>{const o=x.o;const tgt=x.noDate?aiNextWork(o.ap,3):o.mp;x.target=tgt<today?aiNextWork(today):tgt;x.days=o.days||(o.amount&&o.amount<25000?1:o.amount&&o.amount<60000?2:o.amount?3:2);x.est=!o.days;
+    x.pri=(x.urgent?100+(x.overdue||0):60-Math.max(0,aiDiff(x.target,today)))+Math.min(15,o.amount/10000);});
+  demand.sort((a,b)=>b.pri-a.pri);
+  // ── 2) подбор даты и бригады ──
+  demand.forEach(x=>{const o=x.o;let best=null;const earliest=[aiNextWork(today),o.af?null:o.ap?aiNextWork(o.ap):null].filter(Boolean).sort().slice(-1)[0];
+    let start=calAdd(x.target,-2);if(start<earliest)start=earliest;
+    for(let k=0,d=start;k<14;k++,d=calAdd(d,1)){if(!aiWork(d))continue;const days=[d];while(days.length<x.days)days.push(aiNextWork(days[days.length-1]));if(days[days.length-1]>calAdd(H,10))break;
+      const cand=emps.filter(e=>days.every(dd=>isFree(dd,e.id)));if(!cand.length)continue;
+      const sc=e=>{const p=prof[e.id]||{inst:0.3,ord:new Set()};return p.inst*4+(p.ord.has(o.num)?4:0)-load(e.id,d)*0.9;};
+      const r=[...cand].sort((a,b)=>sc(b)-sc(a));let crew=[r[0]];
+      if(r.length>1){const rest=r.slice(1).sort((a,b)=>(sc(b)+(pair[crew[0].id+"|"+b.id]||0)*0.6)-(sc(a)+(pair[crew[0].id+"|"+a.id]||0)*0.6));crew.push(rest[0]);}
+      const dist=aiDiff(d,x.target);const s=-(dist<0?-dist*1.5:dist*2.5)-(new Date(d+"T12:00").getDay()===6?3:0)+crew.reduce((a,e)=>a+sc(e),0)+(crew.length<2?-6:0);
+      if(!best||s>best.s)best={s,days,crew};}
+    if(!best){out.warn.push({key:`w:nocrew:${o.num}`,lvl:"orange",num:o.num,text:`№${o.num}: на ближайшие 2 недели нет свободной бригады — нужен перенос других работ или доп. люди`});return;}
+    best.days.forEach(d=>best.crew.forEach(e=>{(occ[d]=occ[d]||{})[e.id]=1;}));
+    const why=[];if(x.urgent)why.push(`просрочен: монтаж был запланирован на ${fDot(o.mp)}`);else if(x.noDate)why.push(`даты нет — предлагаю через 3 раб. дня после сборки (${fDot(o.ap)})`);else why.push(`дата монтажа в заказе: ${fDot(o.mp)}${best.days[0]!==o.mp?` → ближайший слот со свободной бригадой ${fDot(best.days[0])}`:""}`);
+    if(o.ap&&!o.af)why.push(`сборка на производстве по плану ${fDot(o.ap)}`);
+    best.crew.forEach(e=>{const p=prof[e.id];const bits=[];if(p.ord.has(o.num))bits.push("уже работал на этом заказе");if(p.inst>=0.5)bits.push(`${Math.round(p.inst*100)}% времени на монтажах`);bits.push(`на неделе занят ${load(e.id,best.days[0])-best.days.length>0?load(e.id,best.days[0])-best.days.length:0} дн.`);why.push(`${nm(e.id)}: ${bits.join(", ")}`);});
+    if(best.crew.length===2&&pair[best.crew[0].id+"|"+best.crew[1].id])why.push("эта пара уже работала вместе");if(best.crew.length<2)why.push("⚠ свободен только один сборщик");
+    if(x.est)ask(o,`Сколько дней займёт монтаж? Я заложил ${x.days} дн. (по сумме заказа${o.amount?" "+fmtZ(o.amount):""}).`,"info");
+    out.sugg.push({key:`s:${o.num}:${best.days[0]}:${best.crew.map(e=>e.id).join(",")}`,num:o.num,client:o.client,mgr:o.mgr,days:best.days,crew:best.crew.map(e=>e.id),why,urgent:!!x.urgent||aiDiff(best.days[0],today)<=3,est:x.est,pri:x.pri});});
+  // ── 3) проверка уже составленного плана ──
+  items.filter(i=>i.date>=today&&i.date<=H).forEach(i=>{const T=montType(i.type);const lbl=`${fDot(i.date).slice(0,5)} ${i.order?"№"+i.order+" ":""}${T[1]}`;
+    (i.crew||[]).forEach(e=>{if(absOn(i.date,e)){const rep=emps.filter(x=>!(i.crew||[]).includes(x.id)&&isFree(i.date,x.id)).sort((a,b)=>(prof[b.id].inst-load(b.id,i.date)*0.2)-(prof[a.id].inst-load(a.id,i.date)*0.2))[0];
+      out.warn.push({key:`w:abs:${i.id}:${e}`,lvl:"red",text:`${lbl}: ${nm(e)} в этот день отсутствует`,fix:rep?{label:`Заменить на ${nm(rep.id)}`,item:{id:i.id,crew:(i.crew||[]).map(x=>x===e?rep.id:x)}}:null,item:i});}});
+    (i.crew||[]).forEach(e=>{const two=items.filter(j=>j.id!==i.id&&j.date===i.date&&(j.crew||[]).includes(e));if(two.length&&i.id<two[0].id&&(AI_FIELD.includes(i.type)||AI_FIELD.includes(two[0].type)))out.warn.push({key:`w:dbl:${i.id}:${e}`,lvl:"orange",text:`${fDot(i.date).slice(0,5)}: ${nm(e)} одновременно в «${i.order?"№"+i.order:T[1]}» и «${two[0].order?"№"+two[0].order:montType(two[0].type)[1]}»${i.time||two[0].time?"":" — время не указано"}`,item:i});});
+    if((i.type==="install"||i.type==="fix")&&!(i.crew||[]).length){const fr=emps.filter(x=>isFree(i.date,x.id)).sort((a,b)=>prof[b.id].inst-prof[a.id].inst).slice(0,2);out.warn.push({key:`w:empty:${i.id}`,lvl:"orange",text:`${lbl}: не назначена бригада`,fix:fr.length?{label:`Назначить ${fr.map(x=>nm(x.id)).join(" + ")}`,item:{id:i.id,crew:fr.map(x=>x.id)}}:null,item:i});}
+    else if(i.type==="install"&&(i.crew||[]).length===1)out.warn.push({key:`w:one:${i.id}`,lvl:"info",text:`${lbl}: монтаж одним человеком — так задумано?`,item:i});
+    if(!aiWork(i.date))out.warn.push({key:`w:sun:${i.id}`,lvl:"info",text:`${lbl}: запланировано на воскресенье`,item:i});
+    const o=byNum[String(i.order)];if(o&&(i.type==="install")&&o.ap&&!o.af&&i.date<=o.ap)out.warn.push({key:`w:early:${i.id}`,lvl:"red",text:`${lbl}: монтаж раньше сборки на производстве (${fDot(o.ap)})`,item:i});});
+  emps.forEach(e=>{const w=calMon(today);for(let k=0;k<3;k++){const ws=calAdd(w,7*k);let n=0;for(let i=0;i<7;i++)if((occ[calAdd(ws,i)]||{})[e.id])n++;if(n>=6)out.warn.push({key:`w:load:${e.id}:${ws}`,lvl:"orange",text:`${nm(e.id)}: неделя с ${fDot(ws).slice(0,5)} — ${n} рабочих дней подряд, нет выходного`});}});
+  // план не выполнен (прошлые 7 дней)
+  items.filter(i=>i.date<today&&i.date>=calAdd(today,-7)&&i.order&&(i.type==="install"||i.type==="fix")&&(i.crew||[]).length).forEach(i=>{const did=(i.crew||[]).some(e=>(shifts[e]||[]).some(s=>s.day===i.date&&s.segs.some(g=>String(g.order)===String(i.order))));
+    if(!did)out.warn.push({key:`w:miss:${i.id}`,lvl:"info",text:`${fDot(i.date).slice(0,5)} №${i.order}: по плану был ${montType(i.type)[1].toLowerCase()}, но смен по этому заказу нет — работа перенесена?`,item:i});});
+  // простой: свободные люди при несобранном спросе
+  const idle=[];for(let k=1,d=today;k<=5;){d=calAdd(d,1);if(!aiWork(d))continue;k++;const fr=emps.filter(e=>isFree(d,e.id));if(fr.length)idle.push(`${fDot(d).slice(0,5)}: ${fr.map(e=>nm(e.id)).join(", ")}`);}
+  if(idle.length)out.warn.push({key:`w:idle:${today}`,lvl:"info",text:`Свободны без плана — ${idle.join(" · ")}`});
+  const ord={red:0,orange:1,info:2};out.warn.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);out.ask.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
+  return out;}
+function MontAI({db,K,emps,shifts,today,can,onEdit,onClose}){const cd=K.data;const [hide,setHide]=useState(()=>{try{return JSON.parse(localStorage.getItem("garno_ai_hide")||"[]");}catch{return [];}});const [sec,setSec]=useState("sugg");
+  const R=useMemo(()=>montAssist({orders:db.orders,plan:cd.plan.items,abs:cd.plan.abs,emps,shifts,today}),[db.orders,cd,emps,shifts,today]);
+  const hid=k=>hide.includes(k);const doHide=k=>{const n=[...hide.filter(x=>x!==k),k].slice(-400);setHide(n);try{localStorage.setItem("garno_ai_hide",JSON.stringify(n));}catch{}};
+  const S=R.sugg.filter(x=>!hid(x.key)),W=R.warn.filter(x=>!hid(x.key)),Q=R.ask.filter(x=>!hid(x.key));
+  const nm=id=>(emps.find(e=>e.id===id)||{name:"?"}).name;const LV={red:C.red,orange:"#f59e0b",info:C.blue};
+  const accept=s=>{K.op(KX.planAdd(s.days.map(d=>({date:d,type:"install",order:s.num,crew:s.crew,time:"",note:"🤖 предложено помощником",ai:true}))));doHide(s.key);};
+  const byMgr={};Q.forEach(q=>{(byMgr[q.mgr]=byMgr[q.mgr]||[]).push(q);});
+  const copy=(m,L)=>{const t=`${m}, вопросы по монтажам:\n`+L.map(q=>`• №${q.num}${q.client?" ("+q.client+")":""}: ${q.text}`).join("\n");try{navigator.clipboard.writeText(t);window.alert("Скопировано — можно вставить в чат менеджеру.");}catch{window.prompt("Скопируйте",t);}};
+  const tabs=[["sugg","💡 Предложения",S.length],["warn","⚠ Проверка плана",W.filter(w=>w.lvl!=="info").length||W.length],["ask","❓ Вопросы менеджерам",Q.length]];
+  return <div style={{position:"fixed",top:0,right:0,bottom:0,width:"min(460px,100vw)",background:fDk()?"#0a1a3a":"#fff",borderLeft:`1px solid ${C.accentBorder}`,boxShadow:"-20px 0 60px rgba(0,0,0,.5)",zIndex:900,display:"flex",flexDirection:"column",paddingTop:"env(safe-area-inset-top)"}}>
+    <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${C.border}`}}><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:22}}>🤖</span><div style={{flex:1}}><div style={{fontWeight:900,fontSize:16,color:C.text}}>Помощник планирования</div><div style={{fontSize:11.5,color:C.muted}}>Только предлагает — в календарь попадает то, что вы приняли</div></div><button onClick={onClose} style={{background:"none",border:"none",color:C.muted,fontSize:20,cursor:"pointer"}}>✕</button></div>
+      <div style={{display:"flex",gap:4,marginTop:10}}>{tabs.map(([k,l,n])=><button key={k} onClick={()=>setSec(k)} style={{flex:1,background:sec===k?C.accentDim:"transparent",border:`1px solid ${sec===k?C.accent:C.border}`,color:sec===k?C.accent:C.muted,borderRadius:10,padding:"6px 4px",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>{l} {n?<span style={{color:k==="warn"&&W.some(w=>w.lvl==="red")?C.red:undefined}}>· {n}</span>:""}</button>)}</div></div>
+    <div style={{flex:1,overflowY:"auto",padding:12,display:"flex",flexDirection:"column",gap:8}}>
+      {sec==="sugg"&&<>{can&&S.filter(s=>s.urgent).length>1&&<button onClick={()=>S.filter(s=>s.urgent).forEach(accept)} style={fBtn(C.accent,true)}>✓ Принять все срочные ({S.filter(s=>s.urgent).length})</button>}
+        {S.map(s=><div key={s.key} style={{background:C.card,border:`1px solid ${s.urgent?C.red+"88":C.border}`,borderLeft:`4px solid ${s.urgent?C.red:VZ.inst}`,borderRadius:12,padding:10}}>
+          <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><b style={{color:C.accent,fontSize:15}}>№{s.num}</b><span style={{color:C.text,fontWeight:700,fontSize:13}}>{s.client}</span>{s.urgent&&<span style={{fontSize:10.5,fontWeight:900,color:C.red}}>СРОЧНО</span>}<div style={{flex:1}}/><span style={{fontSize:11,color:C.dim}}>{s.mgr}</span></div>
+          <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:6}}>{s.days.map(d=><span key={d} style={{fontSize:12,fontWeight:800,color:VZ.inst,background:`${VZ.inst}1f`,border:`1px solid ${VZ.inst}66`,borderRadius:7,padding:"1px 7px",textTransform:"capitalize"}}>🔧 {cDayLbl(d)}</span>)}{s.est&&<span style={{fontSize:11,color:"#f59e0b"}}>дни — оценка</span>}</div>
+          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}>{s.crew.map(e=><span key={e} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12.5,fontWeight:800,color:C.text}}><CrewAva name={nm(e)} color={crewColorOf(e,emps)} size={20}/>{nm(e)}</span>)}</div>
+          <ul style={{margin:"6px 0 0",paddingLeft:16,fontSize:11.5,color:C.muted,lineHeight:1.45}}>{s.why.map((w,i)=><li key={i}>{w}</li>)}</ul>
+          {can&&<div style={{display:"flex",gap:6,marginTop:8}}><button onClick={()=>accept(s)} style={fBtn(C.green,true,{flex:1,padding:"6px 10px"})}>✓ Принять</button><button onClick={()=>onEdit({date:s.days[0],days:s.days.length,type:"install",order:s.num,crew:s.crew,time:"",note:"🤖 предложено помощником"})} style={fBtn(C.accent,false,{padding:"6px 10px"})}>✎ Изменить</button><button onClick={()=>doHide(s.key)} style={fBtn(C.muted,false,{padding:"6px 10px"})}>Скрыть</button></div>}</div>)}
+        {!S.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>Новых предложений нет: всё с датой монтажа на 3 недели вперёд уже в календаре.</div>}</>}
+      {sec==="warn"&&<>{W.map(w=><div key={w.key} style={{background:C.card,border:`1px solid ${C.border}`,borderLeft:`4px solid ${LV[w.lvl]}`,borderRadius:12,padding:"9px 10px"}}>
+          <div style={{fontSize:13,color:C.text,lineHeight:1.4}}><b style={{color:LV[w.lvl]}}>{w.lvl==="red"?"⛔ ":w.lvl==="orange"?"⚠ ":"ℹ "}</b>{w.text}</div>
+          <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>{can&&w.fix&&<button onClick={()=>{K.op(KX.planSet(w.fix.item));doHide(w.key);}} style={fBtn(C.green,true,{padding:"4px 10px",minHeight:0,fontSize:12})}>✓ {w.fix.label}</button>}
+            {w.item&&<button onClick={()=>onEdit({...w.item,days:1})} style={fBtn(C.accent,false,{padding:"4px 10px",minHeight:0,fontSize:12})}>Открыть</button>}<button onClick={()=>doHide(w.key)} style={fBtn(C.muted,false,{padding:"4px 10px",minHeight:0,fontSize:12})}>Понятно</button></div></div>)}
+        {!W.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>В плане на 3 недели проблем не вижу ✓</div>}</>}
+      {sec==="ask"&&<>{Object.entries(byMgr).map(([m,L])=><div key={m} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:10}}>
+          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}><Avatar name={m} color={MGR_COLOR[m]} size={22}/><b style={{color:C.text,flex:1}}>{m}</b><button onClick={()=>copy(m,L)} style={fBtn(C.accent,false,{padding:"3px 9px",minHeight:0,fontSize:11.5})}>📋 Скопировать вопросы</button></div>
+          {L.map(q=><div key={q.key} style={{display:"flex",gap:6,padding:"5px 0",borderTop:`1px dashed ${C.border}`,fontSize:12.5,color:C.text,lineHeight:1.4}}><b style={{color:q.lvl==="red"?C.red:C.accent,whiteSpace:"nowrap"}}>№{q.num}</b><span style={{flex:1}}>{q.text}</span><button onClick={()=>doHide(q.key)} title="Уже спросил / неактуально" style={{background:"none",border:"none",color:C.dim,cursor:"pointer"}}>✓</button></div>)}</div>)}
+        {!Q.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>Вопросов к менеджерам нет</div>}
+        <div style={{fontSize:11,color:C.dim,lineHeight:1.45}}>Это подсказки: помощник никому ничего не отправляет. Данные он берёт из заказов (плановая дата монтажа, сборка на производстве, сумма) — чем полнее заказы, тем точнее план.</div></>}
+    </div>
+    {hide.length>0&&<div style={{padding:"8px 12px",borderTop:`1px solid ${C.border}`,fontSize:11.5,color:C.dim}}>Скрыто: {hide.length} · <button onClick={()=>{setHide([]);try{localStorage.removeItem("garno_ai_hide");}catch{}}} style={{background:"none",border:"none",color:C.blue,cursor:"pointer",fontSize:11.5}}>показать снова</button></div>}
+  </div>;}
+
+// ═══ АНАЛИТИКА БРИГАДЫ ═══
+function CrewStats({emps,shifts,cd,fin,now,onOpenOrder}){const [days,setDays]=useState(30);const today=fToday();const from=calAdd(today,-(days-1));
+  const ax={fill:C.muted,fontSize:11};const tip={contentStyle:{background:fDk()?"#0b1f45":"#fff",border:`1px solid ${C.borderMd}`,borderRadius:10,color:C.text,fontSize:12},labelStyle:{color:C.text,fontWeight:800},itemStyle:{color:C.text}};
+  const D=useMemo(()=>{const all=[];emps.forEach(e=>(shifts[e.id]||[]).filter(s=>s.day>=from&&s.day<=today).forEach(s=>all.push({...s,e})));
+    const h=ms=>r2(ms/3600000);const byDay=[];for(let d=from;d<=today;d=calAdd(d,1)){const L=all.filter(s=>s.day===d);byDay.push({d:fDot(d).slice(0,5),ws:h(L.reduce((a,s)=>a+(s.by?Object.entries(s.by).filter(([k])=>k.endsWith("|workshop")).reduce((x,[,v])=>x+v,0):0),0)),inst:h(L.reduce((a,s)=>a+Object.entries(s.by).filter(([k])=>k.endsWith("|install")).reduce((x,[,v])=>x+v,0),0))});}
+    const byEmp=emps.map(e=>{const L=all.filter(s=>s.e.id===e.id);const st=k=>h(L.reduce((a,s)=>a+Object.entries(s.by).filter(([x])=>x.endsWith("|"+k)).reduce((x,[,v])=>x+v,0),0));
+      const mins=t=>{const x=new Date(t);return x.getHours()*60+x.getMinutes();};const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;const hm=m=>m==null?"—":`${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
+      const closed=L.filter(s=>!s.open);const pl=(cd.plan.items||[]).filter(i=>i.date>=from&&i.date<today&&i.order&&(i.crew||[]).includes(e.id)&&(i.type==="install"||i.type==="fix"||i.type==="workshop"||i.type==="prep"));
+      const okP=pl.filter(i=>L.some(s=>s.day===i.date&&s.segs.some(g=>String(g.order)===String(i.order)))).length;
+      const devs={};L.forEach(s=>{const id=s.startEv&&s.startEv.dev&&s.startEv.dev.id;if(id)devs[id]=(devs[id]||0)+1;});const main=Object.keys(devs).sort((a,b)=>devs[b]-devs[a])[0];
+      return {e,name:e.name.split(" ")[0],ws:st("workshop"),inst:st("install"),n:L.length,start:hm(avg(L.map(s=>mins(s.start)))),end:hm(avg(closed.map(s=>mins(s.endAt)))),len:closed.length?cHM(avg(closed.map(s=>s.work))):"—",
+        auto:L.filter(s=>s.auto).length,nogeo:L.filter(s=>s.startEv&&!s.startEv.g&&!s.admin).length,odev:L.filter(s=>main&&s.startEv&&s.startEv.dev&&s.startEv.dev.id&&s.startEv.dev.id!==main).length,plan:pl.length?Math.round(okP/pl.length*100):null};}).filter(r=>r.n>0||true);
+    const ord={};all.forEach(s=>Object.entries(s.by).forEach(([k,ms])=>{const o=k.split("|")[0];if(!o)return;(ord[o]=ord[o]||{h:0,c:0});ord[o].h+=ms/3600000;ord[o].c+=ms/3600000*finRateAt(s.e,s.day);}));
+    const topO=Object.entries(ord).map(([o,v])=>({o:"№"+o,num:o,h:r2(v.h),c:Math.round(v.c)})).sort((a,b)=>b.h-a.h).slice(0,10);
+    const wd=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((n,i)=>{const ds=[];for(let d=from;d<=today;d=calAdd(d,1))if((new Date(d+"T12:00").getDay()+6)%7===i)ds.push(d);const tot=all.filter(s=>ds.includes(s.day)).reduce((a,s)=>a+s.work,0);return {n,h:ds.length?r2(tot/3600000/ds.length):0};});
+    const tot=all.reduce((a,s)=>a+s.work,0);const inst=byEmp.reduce((a,r)=>a+r.inst,0);
+    const plAll=byEmp.reduce((a,r)=>a,0);
+    return {all,byDay,byEmp,topO,wd,tot:h(tot),totMs:tot,n:all.length,avgLen:all.filter(s=>!s.open).length?cHM(all.filter(s=>!s.open).reduce((a,s)=>a+s.work,0)/all.filter(s=>!s.open).length):"—",instPct:tot?Math.round(inst/h(tot)*100):0,
+      auto:all.filter(s=>s.auto).length,nogeo:byEmp.reduce((a,r)=>a+r.nogeo,0),odev:byEmp.reduce((a,r)=>a+r.odev,0),plan:(()=>{const x=byEmp.filter(r=>r.plan!=null);return x.length?Math.round(x.reduce((a,r)=>a+r.plan,0)/x.length):null;})()};},[emps,shifts,cd,days,today]);
+  const Box=({t,sub,children,h=260})=><div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,padding:"12px 12px 6px",minWidth:0}}><div style={{fontWeight:800,color:C.text,fontSize:13.5}}>{t}</div>{sub&&<div style={{fontSize:11,color:C.dim,marginBottom:4}}>{sub}</div>}<div style={{height:h}}>{children}</div></div>;
+  const Leg=()=><div style={{display:"flex",gap:14,fontSize:11.5,color:C.muted,margin:"0 0 6px"}}><span><span style={{display:"inline-block",width:10,height:10,borderRadius:3,background:VZ.ws,marginRight:5}}/>Цех</span><span><span style={{display:"inline-block",width:10,height:10,borderRadius:3,background:VZ.inst,marginRight:5}}/>Монтаж</span></div>;
+  return <div>
+    <div style={crmBar}><FinSeg value={days} onChange={setDays} opts={[[7,"7 дней"],[30,"30 дней"],[90,"90 дней"]]}/><span style={{fontSize:12,color:C.dim}}>{fDot(from)} – {fDot(today)} · считается по сменам из приложения</span></div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(128px,1fr))",gap:8,marginBottom:12}}>
+      <CrmKpi v={cHM(D.totMs)} l="Часов отработано"/><CrmKpi v={D.n} l="Смен"/><CrmKpi v={D.avgLen} l="Средняя смена"/><CrmKpi v={D.instPct+"%"} l="Доля монтажа" c={VZ.inst}/>
+      <CrmKpi v={D.plan==null?"—":D.plan+"%"} l="Выполнение плана" sub="записи календаря со сменой по заказу"/><CrmKpi v={D.auto} l="Авто-закрытий" c={D.auto?C.red:undefined}/><CrmKpi v={D.nogeo} l="Без геопозиции" c={D.nogeo?"#f59e0b":undefined}/><CrmKpi v={D.odev} l="С чужого телефона" c={D.odev?"#f59e0b":undefined}/></div>
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(520px,100%),1fr))",gap:12}}>
+      <Box t="Часы по дням" sub="все сборщики, цех и монтаж"><Leg/><ResponsiveContainer width="100%" height="88%"><BarChart data={D.byDay} barCategoryGap={days>40?1:3}><CartesianGrid stroke={C.border} vertical={false}/><XAxis dataKey="d" tick={ax} interval={days>40?6:days>10?2:0} tickLine={false} axisLine={{stroke:C.border}}/><YAxis tick={ax} width={30} tickLine={false} axisLine={false} allowDecimals={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={(v,n)=>[v+" ч",n]}/><Bar dataKey="ws" name="Цех" stackId="a" fill={VZ.ws} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/><Bar dataKey="inst" name="Монтаж" stackId="a" fill={VZ.inst} radius={[4,4,0,0]} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/></BarChart></ResponsiveContainer></Box>
+      <Box t="Часы по сборщикам" sub="за период" h={Math.max(200,D.byEmp.length*34+60)}><Leg/><ResponsiveContainer width="100%" height="88%"><BarChart data={D.byEmp} layout="vertical" barCategoryGap={6}><CartesianGrid stroke={C.border} horizontal={false}/><XAxis type="number" tick={ax} tickLine={false} axisLine={{stroke:C.border}}/><YAxis type="category" dataKey="name" tick={{...ax,fill:C.text}} width={70} tickLine={false} axisLine={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={(v,n)=>[v+" ч",n]}/><Bar dataKey="ws" name="Цех" stackId="a" fill={VZ.ws} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/><Bar dataKey="inst" name="Монтаж" stackId="a" fill={VZ.inst} radius={[0,4,4,0]} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/></BarChart></ResponsiveContainer></Box>
+      <Box t="Топ-10 заказов по часам сборщиков" sub="нажмите на столбец — откроется заказ" h={Math.max(200,D.topO.length*30+40)}><ResponsiveContainer width="100%" height="100%"><BarChart data={D.topO} layout="vertical" barCategoryGap={6}><CartesianGrid stroke={C.border} horizontal={false}/><XAxis type="number" tick={ax} tickLine={false} axisLine={{stroke:C.border}}/><YAxis type="category" dataKey="o" tick={{...ax,fill:C.accent}} width={54} tickLine={false} axisLine={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={(v,n,p)=>[`${v} ч · ${fmtZ(p.payload.c)}`,"Часы · стоимость"]}/><Bar dataKey="h" fill={VZ.inst} radius={[0,4,4,0]} onClick={p=>p&&p.num&&onOpenOrder&&onOpenOrder(p.num)} style={{cursor:"pointer"}}/></BarChart></ResponsiveContainer></Box>
+      <Box t="Средние часы бригады по дням недели" sub="сколько часов в среднем отрабатывается в этот день"><ResponsiveContainer width="100%" height="100%"><BarChart data={D.wd}><CartesianGrid stroke={C.border} vertical={false}/><XAxis dataKey="n" tick={ax} tickLine={false} axisLine={{stroke:C.border}}/><YAxis tick={ax} width={30} tickLine={false} axisLine={false} allowDecimals={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={v=>[v+" ч","В среднем"]}/><Bar dataKey="h" fill={VZ.ws} radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></Box>
+    </div>
+    <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,marginTop:12,overflowX:"auto"}}><div style={{padding:"12px 12px 4px",fontWeight:800,color:C.text,fontSize:13.5}}>Дисциплина и качество данных</div>
+      <table className="fin-tbl" style={{minWidth:780}}><thead><tr style={{color:C.muted}}><th>Сборщик</th><th className="fin-num">Смен</th><th className="fin-num">Цех, ч</th><th className="fin-num">Монтаж, ч</th><th className="fin-num">Ср. начало</th><th className="fin-num">Ср. конец</th><th className="fin-num">Ср. смена</th><th className="fin-num">Выполнение плана</th><th className="fin-num">Авто-закрытий</th><th className="fin-num">Без гео</th><th className="fin-num">Чужой телефон</th></tr></thead>
+        <tbody>{D.byEmp.map(r=><tr key={r.e.id}><td style={{color:C.text,fontWeight:800,whiteSpace:"nowrap"}}><CrewAva name={r.e.name} color={crewColorOf(r.e.id,emps)} size={20}/> {r.e.name}</td><td className="fin-num" style={{color:C.text}}>{r.n}</td><td className="fin-num" style={{color:C.text}}>{r.ws}</td><td className="fin-num" style={{color:C.text}}>{r.inst}</td><td className="fin-num" style={{color:C.text}}>{r.start}</td><td className="fin-num" style={{color:C.text}}>{r.end}</td><td className="fin-num" style={{color:C.text}}>{r.len}</td>
+          <td className="fin-num" style={{color:r.plan==null?C.dim:r.plan>=80?C.green:r.plan>=50?"#f59e0b":C.red,fontWeight:800}}>{r.plan==null?"—":r.plan+"%"}</td><td className="fin-num" style={{color:r.auto?C.red:C.dim,fontWeight:r.auto?900:500}}>{r.auto||"—"}</td><td className="fin-num" style={{color:r.nogeo?"#f59e0b":C.dim}}>{r.nogeo||"—"}</td><td className="fin-num" style={{color:r.odev?"#f59e0b":C.dim}}>{r.odev||"—"}</td></tr>)}</tbody></table></div>
   </div>;}
 
 
@@ -12307,7 +12465,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v5 · карта OSM · 02.12</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v6 · бригада 03.12 15:00</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
@@ -12326,8 +12484,8 @@ function GarnoCRM(){
           {page==="orders"     && <OrdersPage db={db} updateDb={updateDb} leads={leads} sales={sales} tasks={tasks} currentUser={currentUser} lang={lang} t={t} onOpenLead={setSelLead} mgr={mgr} F={F} focusNum={orderFocus} onFocused={()=>setOrderFocus(null)}/>}
           {page==="finance"    && <FinancePage db={db} F={F} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
           {page==="timesheets" && <TimesheetsPage db={db} F={F} currentUser={currentUser} lang={lang} updateDb={updateDb} onOpenLead={setSelLead}/>}
-          {page==="crew"       && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
-          {page==="montage"    && <MontagePage db={db} F={F} K={K} currentUser={currentUser}/>}
+          {page==="crew"&&crewOpen() && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
+          {page==="montage"&&crewOpen() && <MontagePage db={db} F={F} K={K} currentUser={currentUser}/>}
           
           {ALERTS_PAGE_ON&&page==="alerts"     && <AlertsPage chatHistory={chatHist} setChatHistory={setChatHistory} tasks={tasks} updateDb={updateDb} currentUser={currentUser} t={t} lang={lang} leads={leads} onOpenLead={setSelLead} onGoTasks={()=>setPage("tasks")}/>}
           {(page==="salescenter"||page==="funnel"||page==="analytics")&& <SalesCenterTabs goals={db.goals||[]} initialTab={page==="salescenter"?"center":"funnel"} srcList={srcList} funnels={db.funnels||[]} leads={mLeads} sales={mSales} tasks={tasks} chatHistory={chatHist} currentUser={currentUser} t={t} lang={lang} onOpenLead={setSelLead} updateDb={updateDb} setPage={setPage} setSales={setSales} setSalesNow={setSalesNow}/>}
