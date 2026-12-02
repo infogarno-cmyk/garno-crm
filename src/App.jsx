@@ -5768,6 +5768,7 @@ const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).filter(h=>!isDawidHist(
 // 🤖 Автопросчёт: после разговора в Telegram сервер ставит лиду dawidNeedCalc. Вкладка Дани сама считает кухню
 // (фото/план + переписка → параметры → просчёт по правилам менеджеров), кладёт просчёт в карточку (в нём план и КП)
 // и ставит «Ждёт цену». Если размеры не подтверждены — статус не трогаем, пишем в историю.
+const dawidSig=c=>JSON.stringify([(c.items||[]).map(i=>[i.code,i.wall,i.x,i.w,i.qty]),c.total,c.disc||0]);
 async function dawidAutoCalc(l,updateDb){
   const lock=Date.now();
   updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:lock,dawidCalcTries:(x.dawidCalcTries||0)+1}:x)}),true);
@@ -5777,10 +5778,12 @@ async function dawidAutoCalc(l,updateDb){
     params=paramsFromNotes(l.notes);meta={source:"notes"};}
   const c0=buildDawidCalc(params,{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},meta);
   const ok=!(c0.dawid&&c0.dawid.dimsOk===false);const now=Date.now();
-  const c={...c0,name:`🤖 ${c0.name}`,by:"Dawid",at:now,auto:true};
+  const c={...c0,name:`🤖 ${c0.name}`,by:"Dawid",at:now,auto:true};c.autoSig=dawidSig(c);
   updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==l.id)return x;
-    const hist=[{date:nowStr(),action:`🤖 «Dawid · просчёт» готов: ${fmtM(c.disc?c.totalDisc:c.total)} · план и КП — в просчёте${ok?"":" · ⚠ размеры не подтверждены, цену клиенту пока не называть"}`,by:"Dawid"}];
-    const u={...x,calcs:[...(x.calcs||[]),c],dawidNeedCalc:false,dawidCalcLock:null,dawidCalcTries:0,dawidCalcAt:now,updatedAt:now};
+    const old=(x.calcs||[]).filter(k=>k&&k.auto&&k.by==="Dawid"&&k.autoSig&&k.autoSig===dawidSig(k)); // нетронутые менеджером автопросчёты
+    const keep=(x.calcs||[]).filter(k=>!old.includes(k));
+    const hist=[{date:nowStr(),action:`🤖 «Dawid · просчёт» ${old.length?"обновлён":"готов"}: ${fmtM(c.disc?c.totalDisc:c.total)} · КП — кнопка «📄 КП» у просчёта${ok?"":" · ⚠ размеры не подтверждены, цену клиенту пока не называть"}`,by:"Dawid"}];
+    const u={...x,calcs:[...keep,c],dawidNeedCalc:false,dawidCalcLock:null,dawidCalcTries:0,dawidCalcAt:now,updatedAt:now};
     if(ok&&(!x.action||["undefined","inWork","quote"].includes(x.action))){u.action="waitPrice";u.quoteSince=x.quoteSince||now;u.quoteReadyAt=now;u.quoteReadyBy="Dawid";hist.push({date:nowStr(),action:"🤖 Dawid: просчёт готов → Ждёт цену",by:"Dawid"});}
     u.history=[...(x.history||[]),...hist];return u;})}),true);
 }
@@ -6652,7 +6655,7 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
         <div style={{fontSize:12.5,color:C.text}}>{c.name||"—"} · <b style={{color:C.accent}}>{fmtM(c.disc?c.totalDisc:c.total)}</b>{c.disc?<span style={{fontSize:10.5,color:C.muted}}> (−{c.disc}%)</span>:null}</div>
         <div style={{fontSize:10.5,color:C.muted,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.kind==="szafa"?`${(c.units||[]).length} ${pl?"szaf":"шкаф."}`:`${(c.items||[]).reduce((a,x)=>a+x.qty,0)} ${pl?"sekcji":"секций"}`} · {c.by||"—"} · {new Date(c.updatedAt||c.at||Date.now()).toLocaleDateString(pl?"pl-PL":"ru-RU")}{c.notes?` · ${c.notes}`:""}</div>
       </div>
-      <button onClick={()=>onKP(c)} title={pl?"Oferta":"КП"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>📄</button>
+      <button onClick={()=>onKP(c)} title={pl?"Oferta":"КП"} style={{background:c.dawid?"rgba(227,184,96,.14)":"transparent",border:`1px solid ${c.dawid?C.accent:C.border}`,color:c.dawid?C.accent:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11,fontWeight:c.dawid?700:400}}>📄{c.dawid?(pl?" Oferta":" КП"):""}</button>
       <button onClick={()=>onDup(c)} title={pl?"Kopia":"Копия"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>⧉</button>
       <button onClick={()=>{if(arm===c.id){setArm(null);onDel(c);}else{setArm(c.id);setTimeout(()=>setArm(a=>a===c.id?null:a),3000);}}} title={pl?"Usuń (kliknij 2 razy)":"Удалить (нажми 2 раза)"} style={{background:arm===c.id?"rgba(239,68,68,.18)":"transparent",border:`1px solid ${arm===c.id?"#ef4444":C.border}`,color:arm===c.id?"#ef4444":C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>{arm===c.id?(pl?"Usunąć?":"Удалить?"):"✕"}</button>
     </div>))}
@@ -12245,10 +12248,11 @@ function GarnoCRM(){
   const updRef=useRef(updateDb); updRef.current=updateDb;
   const [penWarn,setPenWarn]=useState([]);
   // 🤖 Автопросчёт Dawid — только во вкладке Дани: по одному лиду, блокировка 10 мин, не больше 3 попыток на лид
-  const dwAuto=useRef(false);
-  useEffect(()=>{if(!CALC_ON||!db||!Array.isArray(db.leads)||!dawidOK(currentUser)||dwAuto.current)return;const now=Date.now();
+  const dwAuto=useRef(false);const [dwTick,setDwTick]=useState(0);
+  useEffect(()=>{const t=setInterval(()=>setDwTick(x=>x+1),60000);return()=>clearInterval(t);},[]);
+  useEffect(()=>{if(!CALC_ON||!db||!Array.isArray(db.leads)||!currentUser||dwAuto.current)return;const now=Date.now();
     const l=db.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
-    dwAuto.current=true;dawidAutoCalc(l,updateDb).catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser]);
+    dwAuto.current=true;dawidAutoCalc(l,updateDb).catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser,dwTick]);
   // ⚖ Баллы: раз в 5 минут ищем новые авто-нарушения и записываем их в общую базу (без дублей)
   useEffect(()=>{if(!currentUser)return;
     const run=()=>{const d=dbRef.current;if(!d||!d.treeStartAt||!Array.isArray(d.leads))return; // база ещё не загружена
