@@ -31,7 +31,7 @@ export default function DawidTab({ c, tot, T, fmtM, pl }) {
           </div>
           {d.summary ? <div style={{ fontSize: 13, lineHeight: 1.5 }}>{d.summary}</div> : null}
           {d.dimsOk === false ? <div style={{ fontSize: 12.5, fontWeight: 700, color: "#fca5a5", background: "rgba(248,113,113,.12)", border: "1px solid rgba(248,113,113,.45)", borderRadius: 10, padding: "8px 10px" }}>{L("Размеры не подтверждены — цену клиенту не называть, сначала уточнить размеры.", "Wymiary niepotwierdzone — nie podawać ceny klientowi, najpierw ustalić wymiary.")}</div> : null}
-          <div style={{ fontSize: 11, color: T.muted }}>{L("Тестовый режим: просчёт не сохранён, пока менеджер не нажмёт «Сохранить в лид». КП не формируется.", "Tryb testowy: wycena nie jest zapisana, dopóki menedżer nie kliknie „Zapisz w leadzie”. Oferta nie powstaje.")}</div>
+          <div style={{ fontSize: 11, color: T.muted }}>{c.auto ? L("Посчитано автоматически после разговора в Telegram и уже лежит в карточке. Проверьте, поправьте при необходимости и нажмите «📄 КП» — в КП есть план и развёртка, как в просчёте.", "Policzone automatycznie po rozmowie na Telegramie i zapisane w leadzie. Sprawdź, popraw w razie potrzeby i kliknij „📄 Oferta” — w ofercie jest plan i rozwinięcie ścian, jak w wycenie.") : L("Просчёт не сохранён, пока менеджер не нажмёт «Сохранить в лид». КП (с планом и развёрткой) — кнопкой «📄 КП».", "Wycena nie jest zapisana, dopóki menedżer nie kliknie „Zapisz w leadzie”. Oferta (z planem i rozwinięciem) — przyciskiem „📄 Oferta”.")}</div>
         </div>
         <div style={box}>
           <div style={lbl}>{L("что понял dawid", "co zrozumiał dawid")}</div>

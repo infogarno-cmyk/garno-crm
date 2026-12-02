@@ -70,7 +70,8 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     if (why) log.push(why);
     return it;
   };
-  const reserve = (wall, a, b, k) => floor[wall].push({ a, b, k });
+  const slots = [];        // места под технику без шкафа (посудомойка, ниша холодильника) — для 3D-визуализации
+  const reserve = (wall, a, b, k) => { floor[wall].push({ a, b, k }); slots.push({ wall, x: a, w: b - a, k }); };
   const addCustom = (name, sum) => custom.push({ uid: cuid++, name, sum: String(Math.round(sum)) });
 
   // ── 1. Углы ────────────────────────────────────────────────────────────────
@@ -141,12 +142,19 @@ export function buildDawidCalc(params, ctx, meta = {}) {
   };
   let sinkWall = null, sinkX = null;
   if (!sinkDone && P.sink && P.sink.wall !== "island") {
-    sinkWall = P.sink.wall;
-    let desired = P.sink.center != null ? P.sink.center - 30 : null;
-    if (desired == null) { const win = (P.walls[sinkWall].windows || [])[0]; desired = win ? (win.from + win.to) / 2 - 30 : (fs[sinkWall] + fe[sinkWall]) / 2 - 30; }
+    sinkWall = W[P.sink.wall] ? P.sink.wall : (W.length > 1 ? 1 : 0);
+    let desired = W[P.sink.wall] && P.sink.center != null ? P.sink.center - 30 : null;
+    if (desired == null) { const win = ((P.walls[sinkWall] || {}).windows || [])[0]; desired = win ? (win.from + win.to) / 2 - 30 : (fs[sinkWall] + fe[sinkWall]) / 2 - 30; }
     sinkX = placeNear(sinkWall, desired, 60);
+    if (sinkX == null) { // на указанной стене нет места → ставим мойку на другую стену, а не оставляем кухню без мойки
+      for (let k = 0; k < W.length; k++) {
+        if (k === sinkWall) continue;
+        const x = placeNear(k, (fs[k] + fe[k]) / 2 - 30, 60);
+        if (x != null) { flags.push(`Мойка не поместилась на стене ${sinkWall + 1} — поставлена на стену ${k + 1}, проверьте`); sinkWall = k; sinkX = x; break; }
+      }
+    }
     if (sinkX != null) { add("См-60AiS", sinkWall, sinkX, "Мойка См-60AiS — по цене бланка 1540"); sinkDone = true; }
-    else flags.push("Мойку не удалось поставить на указанную стену — проверьте план");
+    else flags.push("Мойку не удалось поставить — нет места, проверьте план");
   }
   if (sinkDone && dw && sinkWall != null) {
     const sf = sideFree(sinkWall, sinkX, sinkX + 60);
@@ -178,7 +186,8 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     }
     const hx = placeNear(hobWall, desired, 60);
     if (hx != null) {
-      add(hobCode, hobWall, hx, P.oven === "under_hob" ? "Духовка под плитой → С-60DiS" : "Духовка в пенале → плита над ящиками С-60KIS");
+      const hobIt = add(hobCode, hobWall, hx, P.oven === "under_hob" ? "Духовка под плитой → С-60DiS" : "Духовка в пенале → плита над ящиками С-60KIS");
+      if (hobIt) hobIt.hob = true; // над этим шкафом — варочная панель (для 3D)
       const sf = sideFree(hobWall, hx, hx + 60); let nk = 0;
       if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFor(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
       else { const lw = sf.left >= 45 ? kisFor(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; } }
@@ -194,7 +203,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     if (P.island.hob || (P.hob && P.hob.wall === "island")) { isl.push(hobCode); left -= 60; const w = left >= 45 ? kisFor(Math.min(left, 90)) : null; if (w) { isl.push(kisCode(w)); left -= w; } }
     while (left >= 60) { isl.push("С-60"); left -= 60; }
     if (left >= 45) { isl.push("С-45"); left -= 45; } else if (left >= 30) { isl.push("С-30"); left -= 30; }
-    isl.forEach(c => add(c, null, 0, null));
+    isl.forEach(c => { const it = add(c, null, 0, null); if (it) { it.isl = true; if (c === hobCode) it.hob = true; } });
     addCustom(P.island.bar ? "Barek: boki, plecy" : "Wyspa: boki, plecy", RULES.islandPanels);
     log.push(`Остров ${P.island.len} см: ${isl.join(", ")} + боковины и задняя стенка ${RULES.islandPanels} zł (на плане CRM острова нет — секции в спецификации)`);
   }
@@ -294,7 +303,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
       v: DAWID_VERSION, at: Date.now(), model: meta.model || null, source: meta.source || "api",
       summary: P.summary || "", params: P, assumptions: P.assumptions || [], questions: P.questions || [],
       confidence: P.confidence || null, log, flags: [...dimFlags.flags, ...flags], files: meta.files || [],
-      dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts,
+      dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts, slots,
     },
   };
   if (ctx.calcTotals) Object.assign(calc, ctx.calcTotals(calc));

@@ -1,5 +1,11 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
+// 🤖 Dawid — автопросчёт кухни (src/dawid)
+import { buildDawidCalc, paramsFromNotes } from "./dawid/engine.js";
+import { askDawid } from "./dawid/client.js";
+import DawidTab from "./dawid/DawidTab.jsx";
+import DawidChatTest from "./dawid/ChatTest.jsx";
+import { renderKitchen3D } from "./dawid/kitchen3d.js";
 // Фото для КП. Импорт «целиком»: если в kpPhotos.js какого-то фото нет — сборка не падает, просто без этого фото.
 import * as KP_PHOTOS from "./kpPhotos.js";
 const IMG_KRONOSPAN=KP_PHOTOS.IMG_KRONOSPAN||"",IMG_FRONTY=KP_PHOTOS.IMG_FRONTY||"",IMG_HETTICH=KP_PHOTOS.IMG_HETTICH||"",IMG_HANDSHAKE=KP_PHOTOS.IMG_HANDSHAKE||"",IMG_SHOWROOM1=KP_PHOTOS.IMG_SHOWROOM1||"",IMG_TEAM=KP_PHOTOS.IMG_TEAM||"",IMG_RODA=KP_PHOTOS.IMG_RODA||"",IMG_MAP=KP_PHOTOS.IMG_MAP||"",IMG_OLEH=KP_PHOTOS.IMG_OLEH||"",IMG_DMYTRO=KP_PHOTOS.IMG_DMYTRO||"",IMG_PATRYK=KP_PHOTOS.IMG_PATRYK||"";
@@ -1859,7 +1865,13 @@ function CalPopup({initDate,initEvent,onSave,onDelete,onClose,t,lang}){
 const KP_TRUST_REVIEWS="https://www.google.com/maps/place/Garno+Furniture+-+meble+na+wymiar/@52.1824998,21.0026176,580m/data=!3m1!1e3!4m8!3m7!1s0x47193338e2428b81:0x5e5b34424309721f!8m2!3d52.1819041!4d21.0067713!9m1!1b1!16s%2Fg%2F11vst5fdf0"; // сразу вкладка отзывов
 const KP_TRUST_KRS="https://wyszukiwarka-krs.ms.gov.pl/dane-szczegolowe-podmiotu;numerKRS=Lo0mL87bP1ReBoGLXAUr%2BQ%3D%3D;typ=P"; // юрлица: GARNO FURNITURE sp. z o.o., KRS 0001262834
 const KP_TRUST_CEIDG="https://www.biznes.gov.pl/pl/wyszukiwarka-firm/wpis/ceidg/3E2A1C29-F4AF-479E-98B0-A252914D7B86"; // прямая запись RODA-PL Oleh Stukanov
-function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true}){
+// ✏️ правка КП прямо на странице перед печатью/отправкой (меняется только этот экземпляр КП)
+function KPEditToggle({lang}){const [on,setOn]=useState(false);const pl=lang==="pl";
+  const flip=()=>{const d=document.getElementById("kp-doc");if(!d)return;const v=!on;d.contentEditable=v?"true":"false";d.style.outline=v?"3px dashed #e3b860":"";d.style.outlineOffset=v?"6px":"";setOn(v);};
+  return <button onClick={flip} title={pl?"Kliknij w tekst i popraw":"Нажмите на текст и исправьте"} style={{background:on?"#e3b860":"#fff",color:"#00132f",border:"none",borderRadius:10,padding:"10px 16px",fontWeight:800,fontSize:13,cursor:"pointer",boxShadow:"0 6px 18px rgba(0,0,0,.35)"}}>{on?"✓ ":"✏️ "}{pl?(on?"Gotowe":"Edytuj"):(on?"Готово":"Редактировать")}</button>;}
+function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true,calc=null}){
+  // 📐 План и развёртка кухни из просчёта — отдельная страница КП (точь-в-точь как в конструкторе просчёта)
+  const kpPlan=!!(calc&&calc.plan&&(calc.items||[]).some(x=>x.wall!=null));
   const isUa = kpLang==="ua";
   const isEn = kpLang==="en";
   // L(pl, ua, en) — picks string by KP language
@@ -1920,13 +1932,14 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
   return(
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.92)",zIndex:5000,overflowY:"auto"}} onClick={onClose}>
       <div className="no-print" onClick={e=>e.stopPropagation()} style={{position:"fixed",top:14,right:14,display:"flex",gap:8,zIndex:5001}}>
+        <KPEditToggle lang={kpLang}/>
         <button onClick={()=>{
           const doc=document.getElementById("kp-doc");
           if(!doc)return;
           const w=window.open("","_blank","width=900,height=800");
           if(!w){alert(kpLang==="pl"?"Zezwól na wyskakujące okna dla tej strony":"Разрешите всплывающие окна для этого сайта");return;}
           const safeHtml=doc.outerHTML.replace(/<script[\s\S]*?<\/script>/gi,"");
-          w.document.write("<!DOCTYPE html><html><head><meta charset=utf-8><style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'DM Sans','Segoe UI',sans-serif;background:#fff;font-size:12px;}@media print{@page{margin:0;size:A4 portrait;}body{margin:0;padding:0;}#kp-page1{page-break-after:always;break-after:page;height:297mm;overflow:hidden;}#kp-page2{page-break-before:always;break-before:page;height:297mm;overflow:hidden;}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;}}#kp-doc{max-width:210mm!important;margin:0 auto!important;border-radius:0!important;box-shadow:none!important;}/* PAGE 1 compact */#kp-page1{display:flex;flex-direction:column;}/* Banner */#kp-page1>div:first-child{padding:10px 32px!important;}#kp-page1>div:first-child img{width:72px!important;height:72px!important;}#kp-page1>div:first-child>div>div:first-child{font-size:18px!important;margin-bottom:2px!important;}#kp-page1>div:first-child>div>div:nth-child(2){font-size:13px!important;}/* Header dark */#kp-page1>div:nth-child(2){padding:18px 36px!important;}#kp-page1>div:nth-child(2) div:first-child{font-size:24px!important;}/* Client info */#kp-page1 div[style*='grid-template-columns: 1fr 1fr']{padding:14px 36px!important;gap:16px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:first-child{font-size:9px!important;margin-bottom:4px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:nth-child(2){font-size:16px!important;}/* Pricing */#kp-page1 div[style*='SZCZEG']{padding:14px 36px 10px!important;}#kp-page1 div[style*='SZCZEG']>div:first-child{margin-bottom:8px!important;}/* Pricing rows */div[style*='border-bottom: 1px solid #f0ebe2']{padding:7px 0!important;}/* Total block */div[style*='background: #00132f'][style*='border-radius: 12px']{margin-top:10px!important;padding:14px 22px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:first-child{font-size:17px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:last-child{font-size:30px!important;}/* Stone block */div[style*='gradient(135deg,#7f1d1d']{margin-top:8px!important;padding:10px 16px!important;}/* Materials */div[style*='MATERI']{padding:10px 36px 14px!important;}div[style*='MATERI']>div:first-child{margin-bottom:8px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] > div,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] > div{padding:10px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] img,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] img{height:60px!important;margin-top:4px!important;}/* PAGE 2 compact */#kp-page2{display:flex;flex-direction:column;}/* Co dalej */#kp-page2>div:first-child{padding:18px 36px!important;flex:1;}#kp-page2>div:first-child>div:first-child{font-size:20px!important;margin-bottom:2px!important;}#kp-page2>div:first-child>div:nth-child(2){font-size:10px!important;margin-bottom:16px!important;}#kp-page2>div:first-child>div:nth-child(3){padding-left:32px!important;}div[style*='position: relative'][style*='padding-bottom: 28px'],div[style*='position:relative'][style*='padding-bottom:28px']{padding-bottom:14px!important;}div[style*='position: relative'][style*='padding-bottom: 20px'],div[style*='position:relative'][style*='padding-bottom:20px']{padding-bottom:10px!important;}div[style*='padding-bottom: 28px']{padding-bottom:14px!important;}div[style*='padding-bottom: 20px']{padding-bottom:10px!important;}/* Showroom block */#kp-page2>div:nth-child(2){padding:14px 36px!important;}#kp-page2>div:nth-child(2)>div:first-child{font-size:14px!important;}#kp-page2>div:nth-child(2)>div:nth-child(2){font-size:11px!important;margin-bottom:8px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3){gap:6px!important;margin-bottom:10px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3)>div{padding:4px 10px!important;font-size:10px!important;}/* Showroom photos 3-in-row */div[style*='grid-template-columns: 1fr 1fr 1fr']{gap:6px!important;margin-bottom:10px!important;}div[style*='grid-template-columns: 1fr 1fr 1fr'] img{height:100px!important;}/* Footer */#kp-page2>div:last-child{padding:10px 36px!important;margin-top:auto;}</style></head><body>"+doc.outerHTML+"</body></html>");
+          w.document.write("<!DOCTYPE html><html><head><meta charset=utf-8><style>.no-print{display:none!important;}*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'DM Sans','Segoe UI',sans-serif;background:#fff;font-size:12px;}@media print{@page{margin:0;size:A4 portrait;}body{margin:0;padding:0;}#kp-page1{page-break-after:always;break-after:page;height:297mm;overflow:hidden;}#kp-page3{page-break-before:always;break-before:page;page-break-after:always;break-after:page;height:297mm;overflow:hidden;}#kp-page2{page-break-before:always;break-before:page;height:297mm;overflow:hidden;}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;}}#kp-doc{max-width:210mm!important;margin:0 auto!important;border-radius:0!important;box-shadow:none!important;}/* PAGE 1 compact */#kp-page1{display:flex;flex-direction:column;}/* Banner */#kp-page1>div:first-child{padding:10px 32px!important;}#kp-page1>div:first-child img{width:72px!important;height:72px!important;}#kp-page1>div:first-child>div>div:first-child{font-size:18px!important;margin-bottom:2px!important;}#kp-page1>div:first-child>div>div:nth-child(2){font-size:13px!important;}/* Header dark */#kp-page1>div:nth-child(2){padding:18px 36px!important;}#kp-page1>div:nth-child(2) div:first-child{font-size:24px!important;}/* Client info */#kp-page1 div[style*='grid-template-columns: 1fr 1fr']{padding:14px 36px!important;gap:16px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:first-child{font-size:9px!important;margin-bottom:4px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:nth-child(2){font-size:16px!important;}/* Pricing */#kp-page1 div[style*='SZCZEG']{padding:14px 36px 10px!important;}#kp-page1 div[style*='SZCZEG']>div:first-child{margin-bottom:8px!important;}/* Pricing rows */div[style*='border-bottom: 1px solid #f0ebe2']{padding:7px 0!important;}/* Total block */div[style*='background: #00132f'][style*='border-radius: 12px']{margin-top:10px!important;padding:14px 22px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:first-child{font-size:17px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:last-child{font-size:30px!important;}/* Stone block */div[style*='gradient(135deg,#7f1d1d']{margin-top:8px!important;padding:10px 16px!important;}/* Materials */div[style*='MATERI']{padding:10px 36px 14px!important;}div[style*='MATERI']>div:first-child{margin-bottom:8px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] > div,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] > div{padding:10px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] img,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] img{height:60px!important;margin-top:4px!important;}/* PAGE 2 compact */#kp-page2{display:flex;flex-direction:column;}/* Co dalej */#kp-page2>div:first-child{padding:18px 36px!important;flex:1;}#kp-page2>div:first-child>div:first-child{font-size:20px!important;margin-bottom:2px!important;}#kp-page2>div:first-child>div:nth-child(2){font-size:10px!important;margin-bottom:16px!important;}#kp-page2>div:first-child>div:nth-child(3){padding-left:32px!important;}div[style*='position: relative'][style*='padding-bottom: 28px'],div[style*='position:relative'][style*='padding-bottom:28px']{padding-bottom:14px!important;}div[style*='position: relative'][style*='padding-bottom: 20px'],div[style*='position:relative'][style*='padding-bottom:20px']{padding-bottom:10px!important;}div[style*='padding-bottom: 28px']{padding-bottom:14px!important;}div[style*='padding-bottom: 20px']{padding-bottom:10px!important;}/* Showroom block */#kp-page2>div:nth-child(2){padding:14px 36px!important;}#kp-page2>div:nth-child(2)>div:first-child{font-size:14px!important;}#kp-page2>div:nth-child(2)>div:nth-child(2){font-size:11px!important;margin-bottom:8px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3){gap:6px!important;margin-bottom:10px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3)>div{padding:4px 10px!important;font-size:10px!important;}/* Showroom photos 3-in-row */div[style*='grid-template-columns: 1fr 1fr 1fr']{gap:6px!important;margin-bottom:10px!important;}div[style*='grid-template-columns: 1fr 1fr 1fr'] img{height:100px!important;}/* Footer */#kp-page2>div:last-child{padding:10px 36px!important;margin-top:auto;}</style></head><body>"+doc.outerHTML+"</body></html>");
           w.document.close();
           setTimeout(()=>{w.focus();w.print();},800);
         }} style={{background:"#bfa47e",color:"#00132f",border:"none",borderRadius:8,padding:"9px 18px",fontSize:13,fontWeight:800,cursor:"pointer"}}>🖨 PDF / Drukuj</button>
@@ -2103,6 +2116,30 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
         </div>
 
       </div>{/* end kp-page1 */}
+      {/* 📐 ПЛАН И РАЗВЁРТКА — из просчёта (Dawid или менеджер), как в конструкторе */}
+      {kpPlan&&(()=>{const W=planWalls(calc.plan);const its=calc.items||[];const kpl=kpLang==="pl";const nop=()=>{};const ws=W.map((w,i)=>i).filter(i=>its.some(x=>x.wall===i));const many=ws.length>2;
+        const low=its.filter(x=>x.zone==="low").length,top=its.filter(x=>x.zone==="top").length,tall=its.filter(x=>x.zone==="tall"&&x.g!=="ant").length;
+        const SH={I:L("Kuchnia prosta","Пряма кухня","Straight kitchen"),L:L("Kuchnia narożna (L)","Кутова кухня (L)","L-shaped kitchen"),U:L("Kuchnia w kształcie U","П-подібна кухня (U)","U-shaped kitchen"),II:L("Kuchnia dwurzędowa","Дворядна кухня","Two-row kitchen")}[calc.plan.shape]||L("Kuchnia","Кухня","Kitchen");
+        const hasSink=its.some(x=>/^(C|С)м/i.test(String(x.code||""))),hasHob=its.some(x=>x.hob),hasDw=((calc.dawid&&calc.dawid.slots)||[]).some(z=>z.k==="dw");
+        const tile=(t,v)=><div style={{padding:"14px 16px",borderRadius:10,border:"1px solid #e8e0d4",background:"#faf8f5"}}><div style={{fontSize:10,color:"#a08a64",textTransform:"uppercase",letterSpacing:".12em",fontWeight:700}}>{t}</div><div style={{fontSize:14,color:"#00132f",fontWeight:700,marginTop:6,lineHeight:1.35}}>{v}</div></div>;
+        return <div id="kp-page3" style={{background:"#fff",display:"flex",flexDirection:"column"}}>
+          <div style={{background:"#00132f",padding:"30px 48px"}}>
+            <div style={{fontSize:11,color:"#bfa47e",letterSpacing:".22em",textTransform:"uppercase",fontWeight:700}}>{L("Projekt kuchni","Проєкт кухні","Kitchen layout")}</div>
+            <div style={{fontSize:26,fontWeight:800,color:"#fff",marginTop:6}}>{L("Plan i rozwinięcie ścian","План і розгортка по стінах","Plan and wall elevations")}</div>
+          </div>
+          <div style={{padding:"20px 40px 6px"}}><div style={{height:many?270:310,borderRadius:14,background:"linear-gradient(180deg,#0d1f4a,#08153a)",border:"1px solid rgba(227,184,96,.25)",padding:6}}>
+            <KitchenPlan items={its} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} active={-1} setActive={nop} onDragStart={nop} onMove={nop} onResize={nop} view="all" pl={kpl} onOpenWall={nop} slots={(calc.dawid&&calc.dawid.slots)||[]}/></div></div>
+          <div style={{padding:"6px 40px",display:"grid",gridTemplateColumns:ws.length>1?"1fr 1fr":"1fr",gap:10}}>
+            {ws.map(i=><div key={i}><div style={{fontSize:11,color:"#00132f",margin:"4px 2px 4px"}}>{L("Rozwinięcie · ściana","Розгортка · стіна","Elevation · wall")} {i+1} · {mmT(W[i].len)} {L("mm","мм","mm")}</div>
+              <div style={{height:ws.length>1?(many?205:235):300}}><WallElevation slots={(calc.dawid&&calc.dawid.slots)||[]} items={its} wi={i} W={W[i]} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} onDragStart={nop} onMove={nop} onResize={nop} pl={kpl}/></div></div>)}
+          </div>
+          <div style={{padding:"10px 48px",display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
+            {tile(L("Układ","Планування","Layout"),`${SH} · ${W.map(w=>Math.round(w.len)).join(" × ")} cm`)}
+            {tile(L("Szafki","Шафи","Cabinets"),`${L("dolne","нижні","base")} ${low} · ${L("górne","верхні","wall")} ${top}${tall?` · ${L("słupki","пенали","tall")} ${tall}`:""}`)}
+            {tile(L("Uwzględniono","Враховано","Included"),[hasSink&&L("szafka pod zlew","шафа під мийку","sink cabinet"),hasHob&&L("miejsce na płytę","місце під варильну","hob space"),hasDw&&L("zabudowa zmywarki","вбудова посудомийки","dishwasher"),L("blat","стільниця","worktop")].filter(Boolean).join(" · "))}
+          </div>
+          <div style={{padding:"12px 48px 28px",fontSize:11.5,color:"#8a7d6a",lineHeight:1.5}}>{L("Schemat na podstawie wyceny. Dokładne wymiary potwierdzimy na pomiarze, a kolory frontów, uchwyty i blat dobierzemy razem — najlepiej w naszym salonie.","Схема за прорахунком. Точні розміри підтвердимо на замірі, а кольори фасадів, ручки та стільницю підберемо разом — найкраще в нашому салоні.","Layout based on the quote. Exact dimensions will be confirmed at measurement; front colours, handles and worktop we will choose together — ideally in our showroom.")}</div>
+        </div>;})()}
       <div id="kp-page2">
         {/* CO DALEJ */}
         <div style={{background:"#00132f",padding:"40px 48px"}}>
@@ -4835,7 +4872,7 @@ function dzPeople(){return [...new Set([...DZ_EXTRA,...MANAGERS])];}
 // кому можно назначить лида: менеджеры + дожимщики (Robert)
 function leadAssignees(){return [...new Set([...MANAGERS,...DZ_EXTRA])];}
 // последнее действие основного менеджера (всё в истории, кроме строк дожима 🦅)
-function dzLastMain(l){const hs=(l.history||[]).filter(h=>h&&!/^🦅/.test(String(h.action||"")));
+function dzLastMain(l){const hs=(l.history||[]).filter(h=>h&&!/^🦅/.test(String(h.action||""))&&!isDawidHist(h));
   for(let i=hs.length-1;i>=0;i--){const ms=parseHistMs(hs[i].date);if(ms!=null)return {ms,h:hs[i]};}return null;}
 function dzIdleDays(l,now){const x=dzLastMain(l);const last=x?x.ms:(leadArrivalMs(l)||null);return last==null?null:Math.floor((now-last)/DUTY_DAY);}
 function dzAgeDays(l,now){const a=leadArrivalMs(l)||leadCreatedMsSafe(l);return a?Math.floor((now-a)/DUTY_DAY):null;}
@@ -5061,7 +5098,7 @@ function DozhimMode({leads,updateDb,currentUser,onOpen,lang="ru"}){const pl=lang
                     <button className="duty-b" onClick={addNote} disabled={!note.trim()} style={{alignSelf:"stretch",padding:"0 12px",borderRadius:10,border:"none",background:note.trim()?"linear-gradient(135deg,#f6e0aa,#e3b860)":"rgba(255,255,255,.06)",color:note.trim()?"#08153a":C.dim,cursor:note.trim()?"pointer":"default",fontSize:12}}>＋ {L("Добавить","Dodaj")}</button></div></div>
                 <div style={{borderRadius:16,padding:"12px 14px",border:`1px solid ${C.border}`,background:dk?"rgba(2,10,30,.35)":C.bg}}>
                   <div style={{...lbl,marginBottom:6}}>{L("история","historia")}</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{(l.history||[]).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div></div>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{visHist(l.history).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div></div>
               </div></div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               {handled?<><button className="duty-b" onClick={()=>go(()=>setCur(queue[0]?queue[0].l.id:null))} style={btn(true)}>→ {L("Следующий лид","Następny lead")}</button><button className="duty-b" onClick={A.open} style={btn(false)}>↗ {L("Открыть карточку","Otwórz kartę")}</button></>
@@ -5666,7 +5703,7 @@ function DutyMode({leads,updateDb,t,mgr,currentUser,lang="ru",ldp={},onOpen,abTe
                 </div>
                 <div style={{borderRadius:16,padding:"12px 14px",border:`1px solid ${C.border}`,background:dk?"rgba(2,10,30,.35)":C.bg}}>
                   <div style={{...lbl,marginBottom:6}}>{pl?"historia":"история"}</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{(l.history||[]).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{visHist(l.history).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div>
                 </div>
               </div>
             </div>
@@ -5722,6 +5759,43 @@ const CALC_IMG={
 // – ширина (30/45/60/80/90) – особенности (A — 1 ящик, E — 2 ящика, K — 3 ящика, i — Atira, w — внутренний ящик, S — доводчик).
 // Просчёт сохраняется в лиде: lead.calcs = [{id,name,items,extras,custom,nonstd,discount,notes,total,totalDisc,by,at,updatedAt}]
 const CALC_ON=true;
+// 🤖 Dawid (тест) виден только этим аккаунтам. Остальным — ни кнопки, ни просчётов Dawid, ни записей о них в истории.
+const DAWID_USERS=["Danya"];
+const dawidOK=u=>DAWID_USERS.includes(u&&u!=="—"?u:whoNow());
+const isDawidHist=h=>/«Dawid · /.test(String(h&&h.action||""));
+const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).filter(c=>!(c&&c.dawid));
+const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).filter(h=>!isDawidHist(h));
+// 🤖 Автопросчёт: после разговора в Telegram сервер ставит лиду dawidNeedCalc. Вкладка Дани сама считает кухню
+// (фото/план + переписка → параметры → просчёт по правилам менеджеров), кладёт просчёт в карточку (в нём план и КП)
+// и ставит «Ждёт цену». Если размеры не подтверждены — статус не трогаем, пишем в историю.
+async function dawidAutoCalc(l,updateDb){
+  const lock=Date.now();
+  updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:lock,dawidCalcTries:(x.dawidCalcTries||0)+1}:x)}),true);
+  let params=null,meta={};
+  try{const r=await askDawid({lead:l,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(l)||"")});params=r.params;meta={model:r.model,files:r.files,source:"api"};}
+  catch(e){if(["AUTH","AUTH_NET"].includes(e.code)){updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:null}:x)}),true);return;}
+    params=paramsFromNotes(l.notes);meta={source:"notes"};}
+  const c0=buildDawidCalc(params,{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},meta);
+  const ok=!(c0.dawid&&c0.dawid.dimsOk===false);const now=Date.now();
+  const c={...c0,name:`🤖 ${c0.name}`,by:"Dawid",at:now,auto:true};
+  updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==l.id)return x;
+    const hist=[{date:nowStr(),action:`🤖 «Dawid · просчёт» готов: ${fmtM(c.disc?c.totalDisc:c.total)} · план и КП — в просчёте${ok?"":" · ⚠ размеры не подтверждены, цену клиенту пока не называть"}`,by:"Dawid"}];
+    const u={...x,calcs:[...(x.calcs||[]),c],dawidNeedCalc:false,dawidCalcLock:null,dawidCalcTries:0,dawidCalcAt:now,updatedAt:now};
+    if(ok&&(!x.action||["undefined","inWork","quote"].includes(x.action))){u.action="waitPrice";u.quoteSince=x.quoteSince||now;u.quoteReadyAt=now;u.quoteReadyBy="Dawid";hist.push({date:nowStr(),action:"🤖 Dawid: просчёт готов → Ждёт цену",by:"Dawid"});}
+    u.history=[...(x.history||[]),...hist];return u;})}),true);
+}
+// 3D-вид просчёта (вкладка «3D» в конструкторе): поворот кнопками, перерисовка при каждом изменении просчёта
+function Calc3DView({c,pl}){
+  const ref=useRef(null);const wrap=useRef(null);const [yaw,setYaw]=useState(0);const [sz,setSz]=useState([900,560]);
+  useEffect(()=>{const el=wrap.current;if(!el)return;const f=()=>{const r=el.getBoundingClientRect();setSz([Math.max(360,Math.round(r.width)),Math.max(260,Math.round(r.height))]);};f();
+    let ro=null;try{ro=new ResizeObserver(f);ro.observe(el);}catch(e){window.addEventListener("resize",f);}return()=>{if(ro)ro.disconnect();else window.removeEventListener("resize",f);};},[]);
+  useEffect(()=>{const cv=ref.current;if(!cv)return;try{renderKitchen3D(c,planWalls,{canvas:cv,w:sz[0],h:sz[1],ratio:Math.min(2,window.devicePixelRatio||1),yawAdd:yaw,stone:!!(c.stone&&c.stone.on),caption:pl?"Wizualizacja poglądowa":"Ориентировочная визуализация"});cv.style.width=sz[0]+"px";cv.style.height=sz[1]+"px";}catch(e){console.warn("3D",e);}},[c,yaw,sz,pl]);
+  const b={width:36,height:36,borderRadius:10,border:"1px solid rgba(227,184,96,.45)",background:"rgba(0,0,0,.35)",color:"#f6e0aa",cursor:"pointer",fontSize:17};
+  return <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",gap:8}}>
+    <div ref={wrap} style={{flex:1,minHeight:0,borderRadius:14,overflow:"hidden",border:"1px solid rgba(227,184,96,.25)"}}><canvas ref={ref} style={{display:"block"}}/></div>
+    <div style={{position:"absolute",right:14,top:14,display:"flex",gap:8}}><button style={b} title={pl?"Obróć":"Повернуть"} onClick={()=>setYaw(y=>y-0.35)}>⟲</button><button style={b} title={pl?"Obróć":"Повернуть"} onClick={()=>setYaw(y=>y+0.35)}>⟳</button>{yaw!==0&&<button style={b} title="Reset" onClick={()=>setYaw(0)}>⌂</button>}</div>
+  </div>;
+}
 const CALC_ZONES=[
   {k:"low", e:"▭",ru:"Низ",      pl:"Dół"},
   {k:"tall",e:"▯",ru:"Пеналы",   pl:"Słupki"},
@@ -5959,7 +6033,7 @@ function planBad(items,walls){const bad=new Set();(items||[]).forEach(a=>{if(a.w
   (items||[]).forEach(b=>{if(b===a||b.wall==null)return;if(b.wall===a.wall?(planClash(planLayer(a),planLayer(b))&&a.x<b.x+b.w-0.5&&b.x<a.x+a.w-0.5):planCornerHit(a.wall,a.x,a.w,planLayer(a),b.wall,b.x,b.w,planLayer(b),walls))bad.add(a.uid);});});return bad;}
 
 // Вид сверху
-function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,onDragStart,onMove,onResize,view,pl,onOpenWall}){
+function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,onDragStart,onMove,onResize,view,pl,onOpenWall,slots=[]}){
   const svg=useRef(null);const drag=useRef(null);
   const bad=planBad(items,walls);
   const pts=[];walls.forEach(W=>{const e=[W.P[0]+W.d[0]*W.len,W.P[1]+W.d[1]*W.len];pts.push(W.P,e,[W.P[0]+W.n[0]*70,W.P[1]+W.n[1]*70],[e[0]+W.n[0]*70,e[1]+W.n[1]*70]);});
@@ -5994,6 +6068,10 @@ function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,o
           <text x={mid[0]} y={mid[1]} transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="12" fill={on?"#f6e0aa":"rgba(214,232,255,.75)"}>{pl?"Ściana":"Стена"} {wi+1} · {mmT(W.len)} {pl?"mm":"мм"}</text>
           <text x={mid[0]+W.n[0]*-0} y={mid[1]} dy="15" transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="8.5" fill="rgba(214,232,255,.5)">{pl?"dół":"низ"} {mmT(used)}/{mmT(W.len)} · {pl?"góra":"верх"} {mmT(usedT)}/{mmT(W.len)}</text>
         </g>);})}
+      {/* места под технику без шкафа (посудомойка, ниша холодильника) — из просчёта Dawid */}
+      {view!=="top"&&(slots||[]).map((z,i)=>{const W=walls[z.wall];if(!W||z.w==null)return null;const r=rect(W,z.x,z.w,PLAN_DEPTH.low);const dz=view==="all"?44:29;const cx=W.P[0]+W.d[0]*(z.x+z.w/2)+W.n[0]*dz,cy=W.P[1]+W.d[1]*(z.x+z.w/2)+W.n[1]*dz+3;
+        return <g key={"slot"+i} style={{pointerEvents:"none"}}><polygon points={r.map(p=>p.join(",")).join(" ")} fill="rgba(125,211,252,.08)" stroke="rgba(125,211,252,.65)" strokeDasharray="4 3" strokeWidth="1"/>
+          <text x={cx} y={cy-4} transform={`rotate(${ang(W)} ${cx} ${cy})`} textAnchor="middle" fontSize="7.5" fill="#7dd3fc"><tspan x={cx}>{z.k==="dw"?(pl?"Zmywarka":"Посудом."):(pl?"Lodówka":"Холод.")}</tspan><tspan x={cx} dy="9" fontSize="6.5" opacity=".8">{mmT(z.w)}</tspan></text></g>;})}
       {order.map(it=>{const W=walls[it.wall];const ly=planLayer(it);const dep=PLAN_DEPTH[ly];const r=rect(W,it.x,it.w,dep);const [fill,st]=PLAN_COL[ly];const isS=sel===it.uid;const isB=bad.has(it.uid);const vis=show(it);
         const flo=planFloor(ly);const lv=ly==="top"||ly==="ant"?15:ly==="tall"?30:(view==="all"?44:29);const cx=W.P[0]+W.d[0]*(it.x+it.w/2)+W.n[0]*lv,cy=W.P[1]+W.d[1]*(it.x+it.w/2)+W.n[1]*lv;
         const isM=msel.includes(it.uid);
@@ -6010,7 +6088,7 @@ function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,o
 }
 
 // Развёртка одной стены (вид спереди)
-function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart,onMove,onResize,pl}){
+function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart,onMove,onResize,pl,slots=[]}){
   const svg=useRef(null);const drag=useRef(null);const H=280;
   const its=items.filter(x=>x.wall===wi).sort((a,b)=>(planFloor(planLayer(a))?0:1)-(planFloor(planLayer(b))?0:1));
   const bad=planBad(its,Object.assign([],{[wi]:W}));
@@ -6040,6 +6118,12 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
       <rect x="0" y="0" width={W.len} height={H} fill="#eef2f8"/>
       <line x1="-20" y1={H} x2={W.len+20} y2={H} stroke="#0b1f4d" strokeWidth="1.5"/>
       {lowRun.length>0&&(()=>{const a=Math.min(...lowRun.map(x=>x.x)),b=Math.max(...lowRun.map(x=>x.x+x.w));return <rect x={a} y={H-86} width={b-a} height={4} fill="#8a6d3b"/>;})()}
+      {/* места под технику без шкафа (посудомойка, ниша холодильника) — из просчёта Dawid */}
+      {(slots||[]).filter(z=>z.wall===wi&&z.w!=null).map((z,i)=>{const h=z.k==="dw"?72:200,y0=H-(z.k==="dw"?10:0)-h;return <g key={"slot"+i} style={{pointerEvents:"none"}}>
+        <rect x={z.x+1} y={y0} width={z.w-2} height={h} fill="rgba(125,211,252,.12)" stroke="#3b82c4" strokeDasharray="4 3" strokeWidth="1"/>
+        <text x={z.x+z.w/2} y={y0+h/2} textAnchor="middle" fontSize={z.w<50?6.5:8} fill="#1e5f99">{z.k==="dw"?(pl?"Zmywarka":"Посудомойка"):(pl?"Lodówka":"Холодильник")}</text>
+        <text x={z.x+z.w/2} y={y0+h/2+10} textAnchor="middle" fontSize="6.5" fill="#1e5f99">{mmT(z.w)}</text>
+        {z.k==="dw"&&<line x1={z.x+1} y1={H+12} x2={z.x+z.w-1} y2={H+12} stroke="#5b6b88" strokeWidth=".6"/>}{z.k==="dw"&&<text x={z.x+z.w/2} y={H+22} textAnchor="middle" fontSize="7.5" fill="#0b1f4d">{mmT(z.w)}</text>}</g>;})}
       {its.map(it=>{const e=planElev(it);const y0=H-e.y0-e.h;const isS=sel===it.uid||msel.includes(it.uid);const isB=bad.has(it.uid);return(
         <g key={it.uid} onPointerDown={ev=>down(ev,it)} onContextMenu={ev=>{ev.preventDefault();ev.stopPropagation();if(ev.shiftKey&&onToggle)onToggle(it.uid);}} style={{cursor:"grab"}}>
           {planFloor(planLayer(it))&&<><rect x={it.x+4} y={H-e.y0} width="2.5" height={e.y0} fill="#0b1f4d"/><rect x={it.x+it.w-6.5} y={H-e.y0} width="2.5" height={e.y0} fill="#0b1f4d"/></>}
@@ -6056,7 +6140,7 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
     </svg>);
 }
 
-function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
+function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=false}){
   const pl=lang==="pl";const dk=C===DARK;const champ=dk?"#f6e0aa":C.accent;
   const blank={id:Date.now(),name:`${pl?"Wariant":"Вариант"} ${((lead.calcs||[]).length)+1}`,items:[],extras:{},custom:[],nonstd:[],discount:"",notes:"",plan:null};
   const [c,setC]=useState(()=>calc?JSON.parse(JSON.stringify(calc)):blank);
@@ -6069,7 +6153,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
   // выделение: клик — одна секция; Shift+ПКМ (или Shift+клик) — добавить/убрать из группы
   const pick=u=>{setSel(u);setMsel([]);};
   const toggleM=u=>{const base=msel.length?msel:(sel?[sel]:[]);const n=base.includes(u)?base.filter(x=>x!==u):[...base,u];if(n.length===1){setSel(n[0]);setMsel([]);}else{setSel(null);setMsel(n);}};
-  const selList=msel.length?msel:(sel?[sel]:[]);const init0=useRef(null);if(init0.current==null)init0.current=JSON.stringify(c);
+  const selList=msel.length?msel:(sel?[sel]:[]);const init0=useRef(null);if(init0.current==null)init0.current=fresh?"":JSON.stringify(c);
   const dirty=()=>JSON.stringify(c)!==init0.current;const closeArm=useRef(0);
   const tryClose=()=>{if(!dirty()||Date.now()-closeArm.current<3000){onClose();return;}closeArm.current=Date.now();setNote({m:pl?"Są niezapisane zmiany — Ctrl+S zapisze, ✕ jeszcze raz zamknie bez zapisu":"Есть несохранённые изменения — Ctrl+S сохранит, ✕ ещё раз закроет без сохранения",id:Date.now()});};
   const skApi=useRef(null);const [skOn,setSkOn]=useState(false);const [skDirty,setSkDirty]=useState(false);const [skSrc,setSkSrc]=useState(()=>calc&&calc.sketchData?calc.sketchData:null);const [busy,setBusy]=useState(false);const [copied,setCopied]=useState(false);
@@ -6186,14 +6270,14 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const k=e.key;
     if(k==="1"){setZone("low");setQ("");return;}if(k==="2"){setZone("tall");setQ("");return;}if(k==="3"){setZone("top");setQ("");return;}
-    if(k==="4"){go("extra");return;}if(k==="5"){go("sketch");return;}if(k==="6"){go("plan");return;}if(k==="7"){go("list");return;}
+    if(k==="4"){go("extra");return;}if(k==="5"){go("sketch");return;}if(k==="6"){go("plan");return;}if(k==="7"){go("list");return;}if(k==="8"&&c.dawid){go("dawid");return;}if(k==="9"){go("3d");return;}
     if(main==="sketch")return;
     if(selList.length&&(k==="Delete"||k==="Backspace")){e.preventDefault();delMany(selList);return;}
     if(sel&&(k==="ArrowLeft"||k==="ArrowRight")){e.preventDefault();const it=(c.items||[]).find(x=>x.uid===sel);const W=it&&walls[it.wall];const s=(e.shiftKey?10:1)*((k==="ArrowRight")?1:-1);nudge(sel,s);return;}
     if(sel&&(e.code==="KeyD")){dup(sel);return;}
   };
   useEffect(()=>{const h=e=>keyRef.current&&keyRef.current(e);window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h);},[]);
-  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"]];
+  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"],["3d","🧊","3D","9"],...(c.dawid?[["dawid","🤖","Dawid","8"]]:[])];
   const shapeIcon=(k,on)=>{const s=on?"#e3b860":"rgba(214,232,255,.7)";const W=6;return <svg width="64" height="48" viewBox="0 0 64 48">{k==="I"&&<rect x="6" y="8" width="52" height={W} fill={s}/>}{k==="L"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="U"&&<><rect x="6" y="8" width={W} height="34" fill={s}/><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="II"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="6" y="36" width="52" height={W} fill={s}/></>}</svg>;};
   const wizView=(
     <div style={{...glass,padding:22,display:"flex",flexDirection:"column",gap:18,maxWidth:760,margin:"10px auto",width:"100%",boxSizing:"border-box"}}>
@@ -6215,7 +6299,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
         <div style={{display:"flex",alignItems:"center",gap:14,padding:"12px 18px",borderBottom:`1px solid ${C.border}`,flexWrap:"wrap"}}>
           <div style={{fontSize:20}}>📐</div>
           <div style={{minWidth:0}}>
-            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span></div>
+            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span>{c.dawid&&<span onClick={()=>go("dawid")} title="Dawid" style={{marginLeft:8,fontSize:11,padding:"2px 8px",borderRadius:8,border:"1px solid rgba(227,184,96,.55)",color:"#f6e0aa",cursor:"pointer"}}>🤖 Dawid{c.auto?(pl?" · auto":" · авто"):(pl?" · test":" · тест")}</span>}</div>
             <input value={c.name||""} onChange={e=>upd({name:e.target.value})} style={{...inp,marginTop:5,width:220,padding:"4px 8px"}} placeholder={pl?"Nazwa wariantu":"Название варианта"}/>
           </div>
           <div style={{display:"flex",gap:10,marginLeft:12}}>
@@ -6288,9 +6372,9 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
             {main==="plan"&&(!c.plan||wizOpen?wizView:(
               <div style={{flex:1,minHeight:0,display:"flex",gap:10}}>
               <div style={{...glass,flex:1,minWidth:0,minHeight:0,position:"relative",overflow:"hidden",padding:8}}>
-                {elev==null?<KitchenPlan items={c.items||[]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} active={active} setActive={setActive} onDragStart={snap} onMove={moveIt} onResize={resizeIt} view={layerView} pl={pl} onOpenWall={i=>setElev(i)}/>
+                {elev==null?<KitchenPlan slots={(c.dawid&&c.dawid.slots)||[]} items={c.items||[]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} active={active} setActive={setActive} onDragStart={snap} onMove={moveIt} onResize={resizeIt} view={layerView} pl={pl} onOpenWall={i=>setElev(i)}/>
                   :<div style={{position:"absolute",inset:8,display:"flex",flexDirection:"column",gap:6}}><div style={{display:"flex",alignItems:"center",gap:8,fontSize:12}}><b style={{fontWeight:400}}>{pl?"Rozwinięcie":"Развёртка"} · {pl?"ściana":"стена"} {elev+1} · {walls[elev]&&mmT(walls[elev].len)} {pl?"mm":"мм"}</b><span style={{color:C.muted,fontSize:11}}>{pl?"przeciągaj sekcje w bok · Esc — wróć do planu":"тяни секции влево-вправо · Esc — назад к плану"}</span><button onClick={()=>setElev(null)} style={{marginLeft:"auto",...btn(false),height:28,fontSize:11}}>← {pl?"Plan":"План"}</button></div>
-                    <div style={{flex:1,minHeight:0}}>{walls[elev]&&<WallElevation items={c.items||[]} wi={elev} W={walls[elev]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} onDragStart={snap} onMove={moveIt} onResize={resizeIt} pl={pl}/>}</div></div>}
+                    <div style={{flex:1,minHeight:0}}>{walls[elev]&&<WallElevation slots={(c.dawid&&c.dawid.slots)||[]} items={c.items||[]} wi={elev} W={walls[elev]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} onDragStart={snap} onMove={moveIt} onResize={resizeIt} pl={pl}/>}</div></div>}
                 {!(c.items||[]).some(x=>x.wall!=null)&&elev==null&&<div className="hand" style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",fontSize:24,color:champ,textAlign:"center",pointerEvents:"none",lineHeight:1.15}}>{pl?"kliknij sekcję po lewej — stanie przy ścianie":"кликни секцию слева — она встанет к стене"}<br/><span style={{fontSize:18,color:C.muted}}>{pl?"przeciągaj, magnesują się same":"перетаскивай — магнитятся сами"}</span></div>}
                 {(()=>{const n=planBad(c.items||[],walls).size;return n?<div style={{position:"absolute",left:14,top:12,padding:"5px 10px",borderRadius:9,background:"rgba(255,90,110,.15)",border:"1px solid rgba(255,90,110,.5)",color:"#ff7d8c",fontSize:11}}>⚠ {pl?`nakładają się / wychodzą poza ścianę: ${n}`:`наложение или выход за стену: ${n}`}</div>:null;})()}
                 {(()=>{const n=(c.items||[]).filter(x=>x.wall==null).reduce((a,x)=>a+(x.qty||1),0);return n?<div style={{position:"absolute",left:14,bottom:12,padding:"5px 10px",borderRadius:9,background:"rgba(2,10,30,.6)",border:`1px solid ${C.border}`,color:C.muted,fontSize:11}}>{pl?`poza planem: ${n} szt. (w specyfikacji)`:`не на плане: ${n} шт. (есть в спецификации)`}</div>:null;})()}
@@ -6421,6 +6505,10 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
                 <textarea value={c.notes||""} onChange={e=>upd({notes:e.target.value})} placeholder={pl?"Np. wyspa, złote uchwyty, blat kamienny, bez górnych szafek…":"Напр. остров, золотые ручки, каменная столешница, без верхних шкафов…"} style={{...inp,width:"100%",boxSizing:"border-box",minHeight:80,resize:"vertical",fontSize:12.5,lineHeight:1.45}}/>
               </div>
             </div>}
+            {/* 3D */}
+            {main==="3d"&&<Calc3DView c={c} pl={pl}/>}
+            {/* DAWID */}
+            {main==="dawid"&&c.dawid&&<DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/>}
             {/* РИСУНОК */}
             {skOn&&<div style={{flex:1,minHeight:0,display:main==="sketch"?"block":"none"}}><SketchPad apiRef={skApi} initialSrc={skSrc} lang={lang} onDirty={setSkDirty}/></div>}
             <div style={{fontSize:10,color:C.dim,display:"flex",gap:12,flexWrap:"wrap"}}><span>1–3 {pl?"sekcje":"секции"}</span><span>4 {pl?"dodatki":"доп."}</span><span>5 {pl?"rysunek":"рисунок"}</span><span>6 {pl?"plan":"план"}</span><span>7 {pl?"specyfikacja":"спецификация"}</span><span>Del · D · ← → · Shift+{pl?"PPM":"ПКМ"} · Ctrl+A · Ctrl+Z / Ctrl+Shift+Z · Ctrl+C / Ctrl+V · Ctrl+S · Esc</span></div>
@@ -6559,7 +6647,7 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
   if(!list.length)return null;
   return(<div style={{display:"flex",flexDirection:"column",gap:6}}>
     {list.slice().reverse().map(c=>(<div key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:10,border:`1px solid ${C.border}`,background:"rgba(227,184,96,.05)"}}>
-      {(c.sketchData||c.sketchFile)?<CalcSketchThumb c={c}/>:<span style={{fontSize:16}}>{c.kind==="szafa"?"🚪":"📐"}</span>}
+      {(c.sketchData||c.sketchFile)?<CalcSketchThumb c={c}/>:<span style={{fontSize:16}}>{c.dawid?"🤖":c.kind==="szafa"?"🚪":"📐"}</span>}
       <div style={{minWidth:0,flex:1,cursor:"pointer"}} onClick={()=>onOpen(c)}>
         <div style={{fontSize:12.5,color:C.text}}>{c.name||"—"} · <b style={{color:C.accent}}>{fmtM(c.disc?c.totalDisc:c.total)}</b>{c.disc?<span style={{fontSize:10.5,color:C.muted}}> (−{c.disc}%)</span>:null}</div>
         <div style={{fontSize:10.5,color:C.muted,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.kind==="szafa"?`${(c.units||[]).length} ${pl?"szaf":"шкаф."}`:`${(c.items||[]).reduce((a,x)=>a+x.qty,0)} ${pl?"sekcji":"секций"}`} · {c.by||"—"} · {new Date(c.updatedAt||c.at||Date.now()).toLocaleDateString(pl?"pl-PL":"ru-RU")}{c.notes?` · ${c.notes}`:""}</div>
@@ -7104,6 +7192,17 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     if(sketchNew){const now=Date.now();setForm(fm=>({...fm,files:[...(fm.files||[]),sketchNew]}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,files:[...(l.files||[]),sketchNew],updatedAt:now}:l)}),true);}
     saveCalcs(list=>list.some(x=>x.id===c.id)?list.map(x=>x.id===c.id?c:x):[...list,c],`📐 ${pl?"Wycena":"Просчёт"} «${c.name}»: ${fmtM(c.disc?c.totalDisc:c.total)}${(c.sketchData||c.sketchFile)?(pl?" + szkic":" + набросок"):""}`);setCalcOpen(null);};
   const kpLangOf=()=>{const cl=form.clientLang||"pl";return cl==="ua"?"ua":cl==="en"?"en":"pl";};
+  // 🤖 Dawid вручную: читает карточку (заявка, переписка, фото/планы) → параметры кухни → просчёт по правилам менеджеров.
+  // Результат открывается в конструкторе; сохраняет менеджер («Сохранить в лид»). Автоматически Dawid считает сам после разговора в Telegram.
+  const [dw,setDw]=useState({busy:false,step:"",err:"",note:""});
+  const runDawid=async()=>{if(dw.busy)return;const pl=lang==="pl";setDw({busy:true,step:"",err:"",note:""});
+    const ctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};let params=null,meta={},note="";
+    try{const r=await askDawid({lead:form,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(form)||""),onStep:st=>setDw(d=>({...d,step:st}))});
+      params=r.params;meta={model:r.model,files:r.files,source:"api"};if(r.skipped&&r.skipped.length)note=(pl?"Pominięte pliki: ":"Не смог прочитать файлы: ")+r.skipped.join(", ");}
+    catch(e){if(!["AUTH","AUTH_NET"].includes(e.code)){params=paramsFromNotes(form.notes);if(e.message&&Array.isArray(params.assumptions)&&params.assumptions.length)params.assumptions=[params.assumptions[0]+" · причина: "+e.message,...params.assumptions.slice(1)];meta={source:"notes"};note=(pl?"AI niedostępne — wycena tylko ze zgłoszenia, bez zdjęć. ":"ИИ недоступен — просчёт только по строке заявки, без фото. ")+(e.message||"");}
+      else{setDw({busy:false,step:"",err:"Dawid: "+(e.message||String(e)),note:""});return;}}
+    try{const c=buildDawidCalc(params,ctx,meta);setDw({busy:false,step:"",err:"",note});setCalcOpen({calc:c,fresh:true});}
+    catch(e){console.error(e);setDw({busy:false,step:"",err:(pl?"Błąd wyceny Dawida: ":"Ошибка расчёта Dawid: ")+(e.message||e),note:""});}};
   const addStickerLD=(text)=>{
     const st={id:Date.now()+Math.floor(Math.random()*1000),text,by:currentUser||"—",at:Date.now()};
     const nStickers=[...(form.stickers||[]),st];
@@ -7258,8 +7357,12 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
         <div style={{padding:22}}>
         <div className="ld-head" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:18,paddingBottom:16,borderBottom:"1px solid rgba(191,164,126,0.2)"}}>
           <div style={{display:"flex",alignItems:"center",gap:14}}><div style={{position:"relative"}}><Avatar name={lead.name||lead.phone} color={QUAL_COLOR[form.qualification]} size={56} noMedal/><div style={{position:"absolute",right:-3,bottom:-3,width:14,height:14,borderRadius:"50%",background:QUAL_COLOR[form.qualification]||C.accent,border:"2px solid #00132f"}}/></div><div><div style={{fontSize:20,fontWeight:900,color:"#fff",letterSpacing:0.2}}>{lead.name||lead.phone}</div><div style={{display:"flex",alignItems:"center",gap:8}}><a className="ld-tel" href={`tel:+${String(lead.phone||"").replace(/\D/g,"")}`} onClick={e=>e.stopPropagation()} style={{fontSize:11,color:C.muted,textDecoration:"none"}}>{lead.phone}</a><button onClick={()=>setShowTask(true)} title={lang==="pl"?"Nowe zadanie":"Новая задача"} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(239,68,68,0.10)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#ef4444",cursor:"pointer"}}>☰ {leadTasks.length>0?leadTasks.length:"+"}</button><button onClick={()=>setShowStickers(true)} title={t.addSticker} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(240,192,64,0.12)",border:"1px solid rgba(240,192,64,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#f0c040",cursor:"pointer"}}>📝 {(form.stickers&&form.stickers.length)||0}</button></div></div><Badge label={t[form.qualification]} color={QUAL_COLOR[form.qualification]}/></div>
-          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{(form.calcs||[]).length?` (${(form.calcs||[]).length})`:""}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
+          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{visCalcs(form.calcs,currentUser).length?` (${visCalcs(form.calcs,currentUser).length})`:""}</Btn>}{CALC_ON&&dawidOK(currentUser)&&<Btn onClick={runDawid} variant="ghost" small disabled={dw.busy}>🤖 {dw.busy?(lang==="pl"?"Dawid liczy…":"Dawid считает…"):(lang==="pl"?"Wycena Dawid":"Просчёт Dawid")}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
         </div>
+        {(dw.busy||dw.err||dw.note)&&<div style={{display:"flex",alignItems:"center",gap:10,margin:"-8px 0 14px",padding:"8px 12px",borderRadius:10,border:`1px solid ${dw.err?"rgba(239,68,68,.45)":"rgba(227,184,96,.4)"}`,background:dw.err?"rgba(239,68,68,.08)":"rgba(227,184,96,.07)",fontSize:12,color:dw.err?"#ff7d8c":C.text}}>
+          <span>🤖</span><span style={{flex:1}}>{dw.busy?`${lang==="pl"?"Dawid liczy":"Dawid считает"}${dw.step?` · ${dw.step}`:""}… ${lang==="pl"?"(do minuty)":"(до минуты)"}`:(dw.err||dw.note)}</span>
+          {!dw.busy&&<button onClick={()=>setDw({busy:false,step:"",err:"",note:""})} style={{background:"none",border:"none",color:C.muted,cursor:"pointer"}}>✕</button>}
+        </div>}
         {(()=>{const pl=lang==="pl";const arr=leadArrivalMs(form);const fc=firstContactMs(form);const d=arr!=null&&fc!=null?fc-arr:null;const waiting=arr!=null&&fc==null?Date.now()-arr:null;
           return <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 16px",marginTop:-6,marginBottom:14,fontSize:12,color:C.muted}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:3}}>{pl?"Język obsługi":"Язык обслуживания"}:{LANG_OPTS.map(([v,fl])=>{const cur=form.clientLang||LANG_OPTS[0][0];const on=cur===v;return <button key={v} title={v.toUpperCase()} onClick={()=>{if(on)return;const now=Date.now();setForm(f=>({...f,clientLang:v,clientLangAuto:false}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,clientLang:v,clientLangAuto:false,updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`${pl?"Język obsługi":"Язык обслуживания"}: ${(l.clientLang||LANG_OPTS[0][0]).toUpperCase()} → ${v.toUpperCase()}`,by:currentUser||"—"}]}:l)}),true);}} style={{fontSize:15,lineHeight:1,padding:"1px 4px",borderRadius:6,border:`1.5px solid ${on?C.accent:"transparent"}`,background:on?C.accentDim:"transparent",cursor:on?"default":"pointer",opacity:on?1:0.55}}>{fl}</button>;})}{form.clientLangAuto&&<span style={{fontSize:9,color:C.dim}}>({pl?"auto":"авто"})</span>}</span>
@@ -7287,9 +7390,9 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
               ?<a key={i} href={f.url} target="_blank" rel="noreferrer" title={f.name}><img src={f.url} alt={f.name} style={{width:96,height:96,objectFit:"cover",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",display:"block"}}/></a>
               :<a key={i} href={f.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 10px",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",color:"#38bdf8",fontSize:12,textDecoration:"none",maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>📄 {f.name}</a>)}</div>}
           </div>);})()}
-        {CALC_ON&&(form.calcs||[]).length>0&&<div className="ld-sec" style={{marginBottom:14}}>
-          <div>📐 {lang==="pl"?"Wyceny":"Просчёты"} ({(form.calcs||[]).length})<button onClick={()=>setCalcOpen({})} style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Nowa wycena":"Новый просчёт"}</button><button onClick={()=>setCalcOpen({kind:"szafa"})} style={{marginLeft:6,background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Szafy":"Шкафы"}</button></div>
-          <LeadCalcs lead={form} lang={lang} onOpen={c=>setCalcOpen({calc:c})} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}
+        {CALC_ON&&visCalcs(form.calcs,currentUser).length>0&&<div className="ld-sec" style={{marginBottom:14}}>
+          <div>📐 {lang==="pl"?"Wyceny":"Просчёты"} ({visCalcs(form.calcs,currentUser).length})<button onClick={()=>setCalcOpen({})} style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Nowa wycena":"Новый просчёт"}</button><button onClick={()=>setCalcOpen({kind:"szafa"})} style={{marginLeft:6,background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Szafy":"Шкафы"}</button></div>
+          <LeadCalcs lead={{...form,calcs:visCalcs(form.calcs,currentUser)}} lang={lang} onOpen={c=>setCalcOpen({calc:c})} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0,calc:c})}
             onDup={c=>{const pl=lang==="pl";const n={...JSON.parse(JSON.stringify(c)),id:Date.now(),name:`${c.name} (${pl?"kopia":"копия"})`,at:Date.now(),updatedAt:Date.now(),by:currentUser||"—"};saveCalcs(list=>[...list,n],`📐 ${pl?"Kopia wyceny":"Копия просчёта"} «${n.name}»`);}}
             onDel={c=>{const pl=lang==="pl";saveCalcs(list=>list.filter(x=>x.id!==c.id),`📐 ${pl?"Usunięto wycenę":"Удалён просчёт"} «${c.name}»`);}}/>
         </div>}
@@ -7393,7 +7496,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
-            {(form.history||[]).length===0?<div style={{color:C.dim,fontSize:12}}>—</div>:[...(form.history||[])].reverse().map((h,i)=>(<div key={i} style={{display:"flex",gap:8,marginBottom:8}}><div style={{width:2,background:C.accentBorder,borderRadius:1}}/><div><div style={{fontSize:11,color:C.text}}>{h.action}</div><div style={{fontSize:10,color:C.muted}}>{histDateShown(form,(form.history||[]).length-1-i)} · <span style={{color:MGR_COLOR[h.by]||C.accent,fontWeight:600}}>{h.by}</span></div></div></div>))}
+            {visHist(form.history,currentUser).length===0?<div style={{color:C.dim,fontSize:12}}>—</div>:[...visHist(form.history,currentUser)].reverse().map((h,i)=>(<div key={i} style={{display:"flex",gap:8,marginBottom:8}}><div style={{width:2,background:C.accentBorder,borderRadius:1}}/><div><div style={{fontSize:11,color:C.text}}>{h.action}</div><div style={{fontSize:10,color:C.muted}}>{histDateShown(form,(form.history||[]).length-1-i)} · <span style={{color:MGR_COLOR[h.by]||C.accent,fontWeight:600}}>{h.by}</span></div></div></div>))}
           </div>
         </div>
         </div>
@@ -7403,8 +7506,8 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
       onConfirm={confirmVisit}
       onCancel={()=>{setShowVisit(false);setForm(p=>({...p,score:4,qualification:"qualified"}));}}/>}
     {calcOpen&&(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<WardrobeCalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)}/>}
-    {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}/>}
-    {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}/>}
+    {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} fresh={!!calcOpen.fresh} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0,calc:c})}/>}
+    {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} calc={calcKP.calc||null} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}/>}
     {showStickers&&<StickerModal lead={form} t={t} currentUser={currentUser} onSave={addStickerLD} onDelete={deleteStickerLD} onClose={()=>setShowStickers(false)}/>}
     {showTask&&<TaskModal task={{status:"todo",assignee:creatorLD||"—"}} onSave={addTaskForLead} onClose={()=>setShowTask(false)} t={t} taskTypes={taskTypes} leads={[]} onAddType={addTypeLD} presetLead={lead} lang={lang}/>}
     {showPush&&<PushModal lead={form} t={t} initDate={form.pushDate} initTime={form.pushTime}
@@ -7887,7 +7990,7 @@ function KPWizard({leads,onGenerate,onClose,t,lang}){
         <div style={{marginBottom:14}}>
           <div style={{fontSize:10,color:"rgba(191,164,126,0.7)",marginBottom:6,textTransform:"uppercase",letterSpacing:0.8}}>{t.furnAmount}</div>
           <input type="number" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="23250" style={ins}/>
-          {CALC_ON&&selLead&&(selLead.calcs||[]).length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>{(selLead.calcs||[]).slice().reverse().map(c=><button key={c.id} type="button" onClick={()=>setAmount(String(c.disc?c.totalDisc:c.total))} style={{background:"rgba(227,184,96,0.12)",border:"1px solid rgba(227,184,96,0.45)",color:"#f6e0aa",borderRadius:8,padding:"4px 9px",fontSize:11,cursor:"pointer"}}>📐 {c.name}: {fmtM(c.disc?c.totalDisc:c.total)}</button>)}</div>}
+          {CALC_ON&&selLead&&visCalcs(selLead.calcs).length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>{visCalcs(selLead.calcs).slice().reverse().map(c=><button key={c.id} type="button" onClick={()=>setAmount(String(c.disc?c.totalDisc:c.total))} style={{background:"rgba(227,184,96,0.12)",border:"1px solid rgba(227,184,96,0.45)",color:"#f6e0aa",borderRadius:8,padding:"4px 9px",fontSize:11,cursor:"pointer"}}>📐 {c.name}: {fmtM(c.disc?c.totalDisc:c.total)}</button>)}</div>}
         </div>
 
         {/* Каменная столешница */}
@@ -12127,6 +12230,7 @@ function GarnoCRM(){
   const [search,setSearch]=useState("");
   const [collapsed,setCollapsed]=useState(()=>typeof window!=="undefined"&&window.innerWidth<700); // телефон: меню свёрнуто, больше места под таблицы
   const [showAdd,setShowAdd]=useState(false);
+  const [waTest,setWaTest]=useState(false); // 🤖 тестовый чат Dawid «как в WhatsApp» (только DAWID_USERS)
   const [currentUser,setCurrentUser]=useState(()=>localStorage.getItem("garno_user")||null);
   const [theme,setTheme]=useState(()=>localStorage.getItem("garno_theme")||"dark");
 
@@ -12140,6 +12244,11 @@ function GarnoCRM(){
   const dbRef=useRef(db);      dbRef.current=db;
   const updRef=useRef(updateDb); updRef.current=updateDb;
   const [penWarn,setPenWarn]=useState([]);
+  // 🤖 Автопросчёт Dawid — только во вкладке Дани: по одному лиду, блокировка 10 мин, не больше 3 попыток на лид
+  const dwAuto=useRef(false);
+  useEffect(()=>{if(!CALC_ON||!db||!Array.isArray(db.leads)||!dawidOK(currentUser)||dwAuto.current)return;const now=Date.now();
+    const l=db.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
+    dwAuto.current=true;dawidAutoCalc(l,updateDb).catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser]);
   // ⚖ Баллы: раз в 5 минут ищем новые авто-нарушения и записываем их в общую базу (без дублей)
   useEffect(()=>{if(!currentUser)return;
     const run=()=>{const d=dbRef.current;if(!d||!d.treeStartAt||!Array.isArray(d.leads))return; // база ещё не загружена
@@ -12473,7 +12582,7 @@ function GarnoCRM(){
         <MobileTabs page={page} setPage={setPage} onMenu={()=>setCollapsed(c=>!c)} lang={lang} freshLeads={freshCount()} pushDue={pushDueTodayCount} unreadTasks={unreadTasksCount}/>
       </>:<Sidebar page={page} setPage={setPage} lang={lang} collapsed={collapsed} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t}/>}
       <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",overflow:"hidden"}}>
-        <TopBar updBtn={<>{jrBtn}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
+        <TopBar updBtn={<>{jrBtn}{CALC_ON&&dawidOK(currentUser)&&<button className="m-hide" onClick={()=>setWaTest(true)} title={lang==="pl"?"Test Dawida jak w WhatsApp":"Тест Dawid как в WhatsApp"} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:"1px solid rgba(37,211,102,.5)",borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#25d366"}}>🤖 {lang==="pl"?"Test WhatsApp":"Тест WhatsApp"}</button>}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
         {syncError&&<div style={{background:"rgba(248,113,113,0.15)",borderBottom:`1px solid rgba(248,113,113,0.4)`,padding:"8px 16px",fontSize:12,color:"#f87171",display:"flex",alignItems:"center",gap:10,flexShrink:0}}><span style={{fontSize:16}}>⚠️</span><span style={{flex:1}}>{syncError}</span><span style={{fontSize:10,color:"rgba(248,113,113,0.7)"}}>Данные в безопасности — сохранены локально</span></div>}
         <div className="g-main" style={{flex:1,overflowY:"auto"}}>
           {jrNote&&<div style={{position:"fixed",top:70,left:"50%",transform:"translateX(-50%)",zIndex:5600,background:"#e3b860",color:"#00132f",fontWeight:900,borderRadius:12,padding:"10px 18px",boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>✍ {jrNote}</div>}
@@ -12507,6 +12616,8 @@ function GarnoCRM(){
       {showToday && currentUser && currentUser!=="all" && <GarnoTodayPopup leads={leads} sales={sales} tasks={db.tasks||[]} currentUser={currentUser} lang={lang} setPage={setPage} onOpenLead={setSelLead} onClose={closeToday}/>}
       {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" className="m-fab m-hide" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
       {selLead  && <LeadDetail abTests={db.abTests||[]} funnels={db.funnels||[]} lead={selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
+      {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} leads={leads} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
+        renderCalc={p=><CalcModal lead={{...p.lead,id:"dawid-test"}} calc={p.calc} fresh={true} lang={lang} currentUser={currentUser} onSave={()=>p.onClose()} onClose={p.onClose} onKP={null}/>}/>}
       {showAdd  && <AddLeadModal onClose={()=>setShowAdd(false)} onAdd={addLead} srcList={srcList} t={t} lang={lang} nextNum={nextNum} currentUser={currentUser}/>}
     </div>
   );

@@ -190,8 +190,10 @@ module.exports = async function handler(req, res) {
     // оценка лида — как «Оценка Эрики» в CRM: контакт есть → срок из заявки → есть ли фото/план/шкіц
     const scoreTarget = st.leadId || (st.crm && st.crmTrust && st.crm.id);
     const talked = st.history.some(h => h.role === "client" && (h.files || (h.text && !/^\(клиент открыл бота/.test(h.text))));
+    // автопросчёт: разговор только что закончился или после него клиент прислал новые фото/план
+    const needCalc = (!!r.done && !wasEnded) || (wasEnded && unseen.length > 0);
     if (scoreTarget && talked) {
-      try { const v = await sb.setDawidScore(scoreTarget, st.brain && st.brain.info, true); if (v != null) st.score = v; }
+      try { const v = await sb.setDawidScore(scoreTarget, st.brain && st.brain.info, true, needCalc); if (v != null) st.score = v; }
       catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
     await sb.saveJSON(path, st);
