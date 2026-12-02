@@ -2558,7 +2558,7 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
 
 // ─── SIDEBAR ──────────────────────────────────────────────────────────────────
 const ALERTS_PAGE_ON=false; // раздел «Аллерты» временно убран (попап о новом лиде остаётся)
-const NAV=[{key:"dashboard",icon:"⊞",ru:"Дашборд",pl:"Panel"},{key:"leads",icon:"◈",ru:"Лиды",pl:"Leady"},{key:"calendar",icon:"◷",ru:"Календарь",pl:"Kalendarz"},{key:"alerts",icon:"🔔",ru:"Аллерты",pl:"Alerty"},{key:"salescenter",icon:"◆",ru:"Центр продаж",pl:"Centrum sprzedaży"},{key:"sales",icon:"★",ru:"Продажи",pl:"Sprzedaże"},{key:"orders",icon:"📦",ru:"Заказы",pl:"Zamówienia"},{key:"finance",icon:"💰",ru:"Финансы",pl:"Finanse"},{key:"timesheets",icon:"⏱",ru:"Табели",pl:"Ewidencja"},{key:"tasks",icon:"☰",ru:"Задачи",pl:"Zadania"},{key:"tests",icon:"🧪",ru:"Тесты",pl:"Testy"},{key:"settings",icon:"⚙",ru:"Настройки",pl:"Ustawienia"}].filter(x=>ALERTS_PAGE_ON||x.key!=="alerts");
+const NAV=[{key:"dashboard",icon:"⊞",ru:"Дашборд",pl:"Panel"},{key:"leads",icon:"◈",ru:"Лиды",pl:"Leady"},{key:"calendar",icon:"◷",ru:"Календарь",pl:"Kalendarz"},{key:"alerts",icon:"🔔",ru:"Аллерты",pl:"Alerty"},{key:"salescenter",icon:"◆",ru:"Центр продаж",pl:"Centrum sprzedaży"},{key:"sales",icon:"★",ru:"Продажи",pl:"Sprzedaże"},{key:"orders",icon:"📦",ru:"Заказы",pl:"Zamówienia"},{key:"finance",icon:"💰",ru:"Финансы",pl:"Finanse"},{key:"timesheets",icon:"⏱",ru:"Табели",pl:"Ewidencja"},{key:"montage",icon:"📅",ru:"Монтаж",pl:"Montaż"},{key:"crew",icon:"👷",ru:"Бригада",pl:"Ekipa"},{key:"tasks",icon:"☰",ru:"Задачи",pl:"Zadania"},{key:"tests",icon:"🧪",ru:"Тесты",pl:"Testy"},{key:"settings",icon:"⚙",ru:"Настройки",pl:"Ustawienia"}].filter(x=>ALERTS_PAGE_ON||x.key!=="alerts");
 // Анимированные иконки меню: части с классом .p играют свою анимацию при открытии раздела / наведении / старте
 const NAV_SVG={
   dashboard:<><rect className="p p1" x="3" y="3" width="7" height="9" rx="2"/><rect className="p p2" x="14" y="3" width="7" height="5" rx="2"/><rect className="p p3" x="14" y="12" width="7" height="9" rx="2"/><rect className="p p4" x="3" y="16" width="7" height="5" rx="2"/></>,
@@ -2570,6 +2570,8 @@ const NAV_SVG={
   orders:<><path className="p body" d="M3 9v8.5l9 4 9-4V9"/><path className="p body" d="M12 13v8.5"/><path className="p lidl" d="M3 9l9 4 0-4-9-4z"/><path className="p lidr" d="M21 9l-9 4 0-4 9-4z"/><path className="p pop" d="M12 6.5v-4M9.5 4l-1-1.5M14.5 4l1-1.5"/></>,
   finance:<><ellipse cx="10" cy="17" rx="6.5" ry="2.6"/><path d="M3.5 13.2v3.8M16.5 13.2v3.8"/><ellipse cx="10" cy="13.2" rx="6.5" ry="2.6"/><g className="p coin"><circle cx="17.5" cy="6.5" r="3.6"/><path d="M17.5 5v3"/></g></>,
   timesheets:<><circle cx="12" cy="12.5" r="8.5"/><path className="p hand" d="M12 12.5V7.5"/><path className="p hand2" d="M12 12.5l3.5 2"/><path d="M9.5 2.5h5"/></>,
+  montage:<><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path className="p c1" d="M7 14h4M7 17.5h7"/><path className="p spark" d="M17 13.5l1.2 1.2-2.6 2.6"/></>,
+  crew:<><g className="p head"><circle cx="12" cy="8" r="3.3"/><path d="M5 20.5c.9-3.7 3.7-5.8 7-5.8s6.1 2.1 7 5.8"/></g><path className="p c1" d="M7.5 6.2a4.8 4.8 0 0 1 9 0z"/><circle className="p dot" cx="19" cy="5" r="1.6" fill="#22c55e" stroke="none"/></>,
   tasks:<><path d="M10 6h10M10 12h10M10 18h10"/><path className="p c1" d="M3.5 6l1.5 1.5 2.5-2.5"/><path className="p c2" d="M3.5 12l1.5 1.5 2.5-2.5"/><path className="p c3" d="M3.5 18l1.5 1.5 2.5-2.5"/></>,
   penalties:<><path d="M12 3v18M7 21h10M5 7h14"/><path className="p c1" d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path className="p c2" d="M19 7l-3 7a3 3 0 0 0 6 0z"/></>,
   tests:<><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/><circle className="p b1" cx="10.5" cy="18" r=".9" fill="currentColor" stroke="none"/><circle className="p b2" cx="13.5" cy="17" r=".7" fill="currentColor" stroke="none"/></>,
@@ -2614,12 +2616,12 @@ function fixViewport(){try{let m=document.querySelector('meta[name="viewport"]')
   const want="width=device-width,initial-scale=1,viewport-fit=cover";if(m.getAttribute("content")!==want)m.setAttribute("content",want);}catch{}}
 // «приложение» на экране «Домой»: иконка, полный экран без панелей Safari
 function garnoPwa(){try{const H=document.head;const meta=(n,c)=>{if(document.querySelector(`meta[name="${n}"]`))return;const m=document.createElement("meta");m.setAttribute("name",n);m.setAttribute("content",c);H.appendChild(m);};
-  meta("apple-mobile-web-app-capable","yes");meta("mobile-web-app-capable","yes");meta("apple-mobile-web-app-status-bar-style","black-translucent");meta("apple-mobile-web-app-title","GARNO");meta("theme-color","#00132f");
+  meta("apple-mobile-web-app-capable","yes");meta("mobile-web-app-capable","yes");meta("apple-mobile-web-app-status-bar-style","black-translucent");meta("apple-mobile-web-app-title",/^#(smena|tabel|brigada)$/.test(location.hash)?"Смена":"GARNO");meta("theme-color","#00132f");
   const icon=sz=>{const c=document.createElement("canvas");c.width=c.height=sz;const x=c.getContext("2d");const g=x.createLinearGradient(0,0,sz,sz);g.addColorStop(0,"#0b2a5c");g.addColorStop(1,"#00132f");x.fillStyle=g;x.fillRect(0,0,sz,sz);
     const r=sz*0.30;x.beginPath();x.arc(sz/2,sz/2,r*1.45,0,Math.PI*2);x.fillStyle="#bfa47e";x.fill();x.beginPath();x.arc(sz/2,sz/2,r*1.30,0,Math.PI*2);x.fillStyle="#0a1f45";x.fill();
     x.fillStyle="#e7c98f";x.font=`900 ${Math.round(sz*0.46)}px "Russo One",Arial Black,Arial,sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillText("G",sz/2,sz/2+sz*0.02);return c.toDataURL("image/png");};
   if(!document.querySelector('link[rel="apple-touch-icon"]')){const l=document.createElement("link");l.rel="apple-touch-icon";l.href=icon(180);H.appendChild(l);}
-  if(!document.querySelector('link[rel="manifest"]')){const o=location.origin;const man={name:"GARNO CRM",short_name:"GARNO",start_url:o+"/",scope:o+"/",display:"standalone",background_color:"#00132f",theme_color:"#00132f",icons:[{src:icon(192),sizes:"192x192",type:"image/png"},{src:icon(512),sizes:"512x512",type:"image/png",purpose:"any maskable"}]};
+  if(!document.querySelector('link[rel="manifest"]')){const o=location.origin;const cr=/^#(smena|tabel|brigada)$/.test(location.hash);const man={name:cr?"GARNO Смена":"GARNO CRM",short_name:cr?"Смена":"GARNO",start_url:o+"/"+(cr?"#smena":""),scope:o+"/",display:"standalone",background_color:"#00132f",theme_color:"#00132f",icons:[{src:icon(192),sizes:"192x192",type:"image/png"},{src:icon(512),sizes:"512x512",type:"image/png",purpose:"any maskable"}]};
     const l=document.createElement("link");l.rel="manifest";l.href=URL.createObjectURL(new Blob([JSON.stringify(man)],{type:"application/manifest+json"}));H.appendChild(l);}
 }catch{}}
 try{if(typeof document!=="undefined"){fixViewport();applyMobClass();garnoPwa();}}catch{}
@@ -10401,7 +10403,566 @@ function FinEmps({fin,F}){const [nw,setNw]=useState("");
       <td><input key={"p"+(e.pin||"")} defaultValue={e.pin||""} placeholder="—" maxLength={6} inputMode="numeric" onBlur={x=>x.target.value!==(e.pin||"")&&F.op(FX.empUpsert({id:e.id,pin:x.target.value}))} style={fIn({width:80,textAlign:"center"})}/></td>
       <td><button onClick={()=>F.op(FX.empUpsert({id:e.id,active:e.active===false}))} style={fBtn(e.active===false?C.green:C.muted,false,{padding:"4px 8px",minHeight:0,fontSize:11})}>{e.active===false?fL("вернуть","przywróć"):fL("скрыть","ukryj")}</button></td></tr>)}
       <tr><td colSpan={7}><div style={{display:"flex",gap:8}}><input value={nw} onChange={x=>setNw(x.target.value)} placeholder={fL("Имя нового сотрудника","Imię")} style={fIn({maxWidth:260})}/><button onClick={()=>{if(nw.trim()){F.op(FX.empUpsert({name:nw.trim()}));setNw("");}}} style={fBtn(C.accent,true)}>＋ {fL("Добавить","Dodaj")}</button>
-        <span style={{fontSize:11.5,color:C.dim,alignSelf:"center"}}>{fL("Ставка фиксируется в строке табеля при утверждении. Сборщики вносят часы с телефона по ссылке","Stawka zapisywana przy zatwierdzeniu. Link dla montażystów")} <b>{typeof location!=="undefined"?location.origin+location.pathname:""}#tabel</b></span></div></td></tr></tbody></table></div>;}
+        <span style={{fontSize:11.5,color:C.dim,alignSelf:"center"}}>{fL("Ставка фиксируется в строке табеля при утверждении. Сборщики отмечают смены в приложении по ссылке (вход по PIN)","Stawka zapisywana przy zatwierdzeniu. Aplikacja zmian dla montażystów")} <b>{typeof location!=="undefined"?location.origin+location.pathname:""}#smena</b></span></div></td></tr></tbody></table></div>;}
+
+// ═══ БРИГАДА: смены сборщиков (гео), панель управления, календарь монтажа ══════════════
+// Данные смен и плана — строка garnocrm id=4 {ev,pos,plan}. Сборщики пишут туда только через
+// функцию базы garno_crew(emp,pin,…): вход по личному PIN, без доступа к CRM.
+// Закрытые смены сами превращаются в строки табеля (fin.tse с полем shift) → ставки, выплаты и
+// себестоимость заказов в «Финансах» работают как раньше.
+const CREW_ROW=4;
+const CREW_ADMIN=["Danya","Oleh","Dmytro"];
+const CREW_LUNCH=60*60000;           // обед — ровно 1 час
+const CREW_AUTO_H=23,CREW_AUTO_TO=19; // не закрыл до 23:00 → закрываем на 19:00 с пометкой «!»
+const CREW_PING=5*60000;             // позиция, пока приложение открыто во время смены
+const CREW_HASH=["#smena","#tabel","#brigada"];
+const isCrewHash=()=>typeof location!=="undefined"&&CREW_HASH.includes(location.hash);
+const CREW_STAGES=[["workshop","Цех","Warsztat","#e3b860"],["install","Монтаж","Montaż","#38bdf8"]];
+const crewStage=k=>CREW_STAGES.find(s=>s[0]===k)||CREW_STAGES[0];
+const CREW_KIND={start:["▶","Начало смены","#22c55e"],astart:["▶","Смена внесена админом","#22c55e"],lunch:["🍽","Обед","#f59e0b"],switch:["🔁","Сменил заказ","#38bdf8"],close:["■","Закрыл смену","#ef4444"],aclose:["■","Закрыта админом","#ef4444"],auto:["!","Закрыта автоматически","#ef4444"],del:["✕","Запись удалена","#94a3b8"]};
+const CREW_COLORS=["#38bdf8","#f472b6","#a78bfa","#22c55e","#f59e0b","#2dd4bf","#fb7185","#facc15","#60a5fa","#c084fc","#4ade80","#fb923c"];
+const MONT_TYPES=[["install","Монтаж","#38bdf8","install"],["workshop","Цех","#e3b860","workshop"],["fix","Доделка","#a78bfa","install"],["prep","Подготовка","#f59e0b","workshop"],["deliv","Доставка / Вияр","#22c55e","install"],["measure","Замер","#f472b6",null],["store","Склад","#94a3b8","workshop"],["salon","Салон","#c084fc",null],["other","Другое","#64748b",null]];
+const montType=k=>MONT_TYPES.find(t=>t[0]===k)||MONT_TYPES[MONT_TYPES.length-1];
+const ABS_TYPES=[["off","Выходной"],["sick","Болеет"],["away","Нет / отпуск"]];
+const crewInit=n=>String(n||"?").trim().split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase();
+const crewColorOf=(id,emps)=>{const i=(emps||[]).findIndex(e=>e.id===id);return CREW_COLORS[(i<0?0:i)%CREW_COLORS.length];};
+const cHM=ms=>{const m=Math.max(0,Math.floor(ms/60000));return `${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;};
+const cHMS=ms=>{const s=Math.max(0,Math.floor(ms/1000));return `${String(Math.floor(s/3600)).padStart(2,"0")}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;};
+const cT=ms=>ms?new Date(ms).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"—";
+const cDay=ms=>fIso(new Date(ms));
+const cDayLbl=d=>new Date(d+"T12:00").toLocaleDateString("ru-RU",{weekday:"short",day:"2-digit",month:"2-digit"});
+const cAgo=ms=>{const m=Math.max(0,Math.round(ms/60000));if(m<1)return "только что";if(m<60)return m+" мин";const h=Math.floor(m/60);if(h<48)return h+" ч"+(m%60?" "+(m%60)+" мин":"");return Math.floor(h/24)+" дн";};
+const cDec=ms=>{const d=new Date(ms);return r2(d.getHours()+d.getMinutes()/60);};
+const cMaps=g=>g&&g.length>=2?`https://maps.google.com/?q=${g[0]},${g[1]}`:null;
+function crewAutoAt(start){const d=new Date(start);return new Date(d.getFullYear(),d.getMonth(),d.getDate(),CREW_AUTO_H,0,0).getTime();}
+function crewAutoEnd(start){const d=new Date(start);return Math.max(start,new Date(d.getFullYear(),d.getMonth(),d.getDate(),CREW_AUTO_TO,0,0).getTime());}
+// Устройство: «iPhone · iOS 18.1 · Safari · приложение» + постоянный id телефона
+function crewDev(){let id="";try{id=localStorage.getItem("garno_dev")||"";if(!id){id=Math.random().toString(36).slice(2,8);localStorage.setItem("garno_dev",id);}}catch{}
+  const ua=navigator.userAgent||"";let os="Устройство";let m;
+  if((m=ua.match(/iPhone OS (\d+)_(\d+)/)))os=`iPhone · iOS ${m[1]}.${m[2]}`;else if((m=ua.match(/iPad.*OS (\d+)_(\d+)/)))os=`iPad · iOS ${m[1]}.${m[2]}`;
+  else if((m=ua.match(/Android (\d+(?:\.\d+)?);\s*([^;)]+?)(?:\sBuild|\))/)))os=`${m[2].trim()} · Android ${m[1]}`;else if(/Android/.test(ua))os="Android";
+  else if(/Windows/.test(ua))os="Windows";else if(/Mac OS X/.test(ua))os="Mac";
+  const br=/EdgiOS|Edg\//.test(ua)?"Edge":/CriOS|Chrome\//.test(ua)?"Chrome":/FxiOS|Firefox\//.test(ua)?"Firefox":/Safari\//.test(ua)?"Safari":"браузер";
+  let app=false;try{app=!!(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||!!navigator.standalone;}catch{}
+  return {id,n:`${os} · ${br}${app?" · приложение":""}`};}
+function crewGeo(timeout=12000){return new Promise(res=>{if(!navigator.geolocation)return res({ge:"нет GPS"});let done=false;const fin=x=>{if(!done){done=true;res(x);}};
+  setTimeout(()=>fin({ge:"нет ответа GPS"}),timeout+2000);
+  navigator.geolocation.getCurrentPosition(p=>fin({g:[+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6),Math.round(p.coords.accuracy||0)]}),
+    e=>fin({ge:e&&e.code===1?"доступ к геопозиции запрещён":e&&e.code===3?"нет сигнала GPS":"ошибка GPS"}),{enableHighAccuracy:true,timeout,maximumAge:30000});});}
+
+// ── смены из событий (одна функция для телефона и CRM) ──
+function crewShifts(evs,now){const del=new Set((evs||[]).filter(e=>e.kind==="del").map(e=>e.target));
+  const L=(evs||[]).filter(e=>e.kind!=="del"&&!del.has(e.id)).sort((a,b)=>a.at-b.at);const out=[];let cur=null;
+  const end=(t,ev,auto)=>{cur.end=t;cur.endEv=ev||null;cur.auto=!!auto;out.push(cur);cur=null;};
+  const autoChk=t=>{if(cur&&t>=crewAutoAt(cur.start))end(crewAutoEnd(cur.start),null,true);};
+  for(const e of L){autoChk(e.at);const k=e.kind;
+    if(k==="start"||k==="astart"){if(cur)continue;cur={id:e.id,emp:e.emp,start:e.at,startEv:e,segs:[{from:e.at,order:e.order||null,stage:e.stage||"workshop",ev:e}],evs:[e],lunch:null,admin:k==="astart"};}
+    else if(!cur)continue;
+    else if(k==="lunch"){if(!cur.lunch)cur.lunch={from:e.at,to:e.at+CREW_LUNCH,ev:e};cur.evs.push(e);}
+    else if(k==="switch"){cur.segs.push({from:e.at,order:e.order||null,stage:e.stage||cur.segs[cur.segs.length-1].stage,ev:e});cur.evs.push(e);}
+    else if(k==="close"||k==="aclose"){cur.evs.push(e);end(Math.max(e.at,cur.start),e,false);}}
+  if(cur)autoChk(now);if(cur){cur.open=true;cur.end=null;out.push(cur);}
+  return out.map(s=>({...s,...crewCalc(s,now)}));}
+function crewCalc(s,now){const end=s.end!=null?s.end:now;const L=s.lunch?{from:s.lunch.from,to:Math.min(s.lunch.to,end)}:null;
+  const ov=(a,b)=>L?Math.max(0,Math.min(b,L.to)-Math.max(a,L.from)):0;let work=0;const by={};
+  s.segs.forEach((g,i)=>{const a=Math.max(g.from,s.start);const b=Math.min(i+1<s.segs.length?s.segs[i+1].from:end,end);if(b<=a)return;const ms=(b-a)-ov(a,b);if(ms<=0)return;work+=ms;const k=(g.order||"")+"|"+g.stage;by[k]=(by[k]||0)+ms;});
+  return {endAt:end,work,by,day:cDay(s.start),onLunch:!!(s.open&&s.lunch&&now>=s.lunch.from&&now<s.lunch.to),lunchDone:!!(s.lunch&&now>=s.lunch.to),cur:s.segs[s.segs.length-1]};}
+function crewGroup(evs){const m={};(evs||[]).forEach(e=>{if(e.emp)(m[e.emp]=m[e.emp]||[]).push(e);});return m;}
+function crewAllShifts(evs,now){const m=crewGroup(evs);const out={};Object.keys(m).forEach(k=>{out[k]=crewShifts(m[k],now);});return out;}
+// итог за даты [from,to]: часы, по заказам/этапам, деньги
+function crewStats(shifts,emp,from,to,pw){const L=(shifts||[]).filter(s=>s.day>=from&&s.day<=to);let ms=0,money=0;const byOrd={},bySt={};
+  L.forEach(s=>{ms+=s.work;const rate=emp?finRateAt(emp,s.day):0;money+=s.work/3600000*rate;Object.entries(s.by).forEach(([k,v])=>{const [o,st]=k.split("|");byOrd[o]=(byOrd[o]||0)+v;bySt[st]=(bySt[st]||0)+v;});});
+  const extra=(pw||[]).filter(x=>x.date>=from&&x.date<=to).reduce((a,x)=>a+(+x.amount||0),0);
+  return {list:L,ms,hours:r2(ms/3600000),money:r2(money),extra:r2(extra),total:r2(money+extra),byOrd,bySt,auto:L.filter(s=>s.auto).length};}
+const crewNorm=d=>{d=d&&typeof d==="object"?d:{};return {...d,ev:Array.isArray(d.ev)?d.ev:[],pos:d.pos&&typeof d.pos==="object"?d.pos:{},plan:{items:[],abs:[],...(d.plan||{})}};};
+
+// ── хранилище строки id=4 для CRM (CAS как у финансов) ──
+async function rowRead(row){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&select=data,updated_at`,{headers:SB_HDR,cache:"no-store"});
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json();return j&&j.length?{data:j[0].data,ver:j[0].updated_at}:{data:null,ver:null};}
+async function rowWriteCAS(row,data,ver){const now=new Date().toISOString();
+  if(!ver){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm`,{method:"POST",headers:{...SB_HDR,"Prefer":"return=minimal"},body:JSON.stringify({id:row,data,updated_at:now})});if(r.status===409)return false;if(!r.ok)throw new Error(`HTTP ${r.status}`);return true;}
+  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&updated_at=eq.${encodeURIComponent(ver)}`,{method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},body:JSON.stringify({data,updated_at:now})});
+  if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json().catch(()=>[]);return Array.isArray(j)&&j.length>0;}
+function useCrewStore(enabled=true){
+  const [base,setBase]=useState(null);const [pend,setPend]=useState([]);const [st,setSt]=useState("load");const pendRef=useRef([]);const busy=useRef(false);const cur=useRef(null);const ver=useRef(null);const fast=useRef(0);
+  const load=async(full)=>{try{if(!full&&ver.current){const v=await sbVer(CREW_ROW).catch(()=>null);if(v&&v===ver.current)return;}const {data,ver:v}=await rowRead(CREW_ROW);ver.current=v;setBase(crewNorm(data));if(!pendRef.current.length)setSt("ok");}catch(e){setSt("err");}};
+  const flush=async()=>{if(busy.current)return;busy.current=true;setSt("sync");
+    try{while(pendRef.current.length){const batch=[...pendRef.current];let done=false;
+      for(let a=0;a<8&&!done;a++){const {data,ver:v}=await rowRead(CREW_ROW);let s=crewNorm(data);for(const o of batch){try{s=o(s)||s;}catch{}}
+        if(await rowWriteCAS(CREW_ROW,s,v)){setBase(s);ver.current=null;done=true;}else await new Promise(r=>setTimeout(r,150+Math.random()*300));}
+      if(!done)throw new Error("busy");pendRef.current=pendRef.current.slice(batch.length);setPend(pendRef.current);}
+      setSt("ok");}catch{setSt("err");setTimeout(()=>{busy.current=false;flush();},6000);return;}busy.current=false;};
+  const last=useRef(0);
+  useEffect(()=>{if(!enabled)return;const t0=setTimeout(()=>{last.current=Date.now();load(true);},1800);
+    const tick=()=>{if(document.visibilityState!=="visible"||pendRef.current.length||busy.current)return;const gap=Date.now()<fast.current?15000:60000;if(Date.now()-last.current<gap)return;last.current=Date.now();load();};
+    const id=setInterval(tick,5000);document.addEventListener("visibilitychange",tick);return()=>{clearTimeout(t0);clearInterval(id);document.removeEventListener("visibilitychange",tick);};},[enabled]);
+  const data=useMemo(()=>{if(!base)return null;let s=base;for(const p of pend){try{s=p(s)||s;}catch{}}return s;},[base,pend]);cur.current=data;
+  const op=fn=>{if(!cur.current)return false;pendRef.current=[...pendRef.current,fn];setPend(pendRef.current);flush();return true;};
+  return {data,op,st,reload:()=>load(true),live:()=>{fast.current=Date.now()+120000;}};}
+const KX={
+  ev:e=>s=>({...s,ev:s.ev.some(x=>x.id===e.id)?s.ev:[...s.ev,{id:fid(),at:Date.now(),srv:Date.now(),...e}]}),
+  planSet:it=>s=>({...s,plan:{...s.plan,items:s.plan.items.some(x=>x.id===it.id)?s.plan.items.map(x=>x.id===it.id?{...x,...it,upd:Date.now()}:x):[...s.plan.items,{id:fid(),...it,upd:Date.now()}]}}),
+  planAdd:list=>s=>({...s,plan:{...s.plan,items:[...s.plan.items,...list.map(it=>({id:fid(),...it,upd:Date.now()}))]}}),
+  planDel:id=>s=>({...s,plan:{...s.plan,items:s.plan.items.filter(x=>x.id!==id)}}),
+  absAdd:list=>s=>({...s,plan:{...s.plan,abs:[...s.plan.abs.filter(a=>!list.some(b=>b.emp===a.emp&&b.date===a.date)),...list.map(a=>({id:fid(),...a}))]}}),
+  absDel:id=>s=>({...s,plan:{...s.plan,abs:s.plan.abs.filter(x=>x.id!==id)}}),
+};
+
+// ── закрытые смены → строки табеля (идемпотентно, сам себя чинит после правок админа) ──
+function crewTseRows(s){const rows=[];Object.entries(s.by).forEach(([k,ms])=>{if(ms<60000)return;const [o,st]=k.split("|");
+  rows.push({emp:s.emp,date:s.day,from:cDec(s.start),to:cDec(s.endAt),hours:r2(ms/3600000),order:o||null,stage:st==="install"?"install":"workshop",comment:"⏱ смена"+(s.auto?" · ! закрыта автоматически":"")+(s.admin?" · внесена админом":""),by:"смена",shift:s.id});});return rows;}
+const crewSig=rows=>rows.map(r=>`${r.order||""}|${r.stage}|${r.hours}|${r.date}|${r.comment}`).sort().join(";");
+function crewSyncPlan(fin,evs,now){if(!fin)return [];const all=crewAllShifts(evs,now);const lim=fIso(new Date(now-45*86400000));const work=[];
+  const locked=pid=>{const p=fin.periods.find(x=>x.id===pid);return p&&(p.status==="approved"||p.status==="paid");};
+  Object.values(all).forEach(L=>L.forEach(s=>{if(s.open||s.day<lim)return;if(!fin.emps.some(e=>e.id===s.emp))return;
+    const want=crewTseRows(s).filter(r=>!finIsClosed(fin,r.order));const have=fin.tse.filter(x=>x.shift===s.id);
+    if(crewSig(want)===crewSig(have))return;if(have.some(x=>locked(x.period)))return;const h=fHalf(s.day);if(locked(`${s.emp}_${h.start}`))return;
+    work.push({id:s.id,rows:want});}));
+  // смены, которых больше нет (удалены админом) — убрать их строки
+  const alive=new Set();Object.values(all).forEach(L=>L.forEach(s=>alive.add(s.id)));
+  const gone=[...new Set(fin.tse.filter(x=>x.shift&&!alive.has(x.shift)&&x.date>=lim&&!locked(x.period)).map(x=>x.shift))];gone.forEach(id=>work.push({id,rows:[]}));
+  return work;}
+const crewSyncOp=work=>s=>{let tse=s.tse,periods=s.periods;const locked=pid=>{const p=periods.find(x=>x.id===pid);return p&&(p.status==="approved"||p.status==="paid");};
+  work.forEach(w=>{if(tse.some(x=>x.shift===w.id&&locked(x.period)))return;tse=tse.filter(x=>x.shift!==w.id);
+    w.rows.forEach(r=>{if(r.order&&finIsClosed(s,r.order))return;const h=fHalf(r.date);const pid=`${r.emp}_${h.start}`;let p=periods.find(x=>x.id===pid);
+      if(!p){p={id:pid,emp:r.emp,start:h.start,end:h.end,status:"draft",updatedAt:Date.now()};periods=[...periods,p];}if(locked(pid))return;
+      tse=[...tse,{id:fid(),period:pid,...r,updatedAt:Date.now()}];});});
+  return {...s,tse,periods};};
+function useCrewSync(F,K){const last=useRef(0);
+  useEffect(()=>{if(!F.fin||!K.data)return;if(Date.now()-last.current<90000)return;const w=crewSyncPlan(F.fin,K.data.ev,Date.now());if(!w.length)return;last.current=Date.now();F.op(crewSyncOp(w));},[F.fin,K.data]);}
+
+// ── карта (Leaflet, грузится по требованию) ──
+let _leafP=null;
+function loadLeaflet(){if(window.L&&window.L.map)return Promise.resolve(window.L);if(_leafP)return _leafP;
+  _leafP=new Promise((res,rej)=>{const css=document.createElement("link");css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(css);
+    const s=document.createElement("script");s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";s.onload=()=>res(window.L);s.onerror=()=>{_leafP=null;rej(new Error("map"));};document.head.appendChild(s);});return _leafP;}
+function CrewMap({points,height=380,focus}){const el=useRef(null);const mp=useRef(null);const lay=useRef(null);const [err,setErr]=useState(false);const fitted=useRef(false);
+  useEffect(()=>{let dead=false;loadLeaflet().then(L=>{if(dead||!el.current||mp.current)return;const m=L.map(el.current,{zoomControl:true,attributionControl:true}).setView([52.2297,21.0122],11);
+    L.tileLayer(C===DARK?"https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png":"https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap · © CARTO"}).addTo(m);
+    lay.current=L.layerGroup().addTo(m);mp.current=m;setTimeout(()=>m.invalidateSize(),200);draw();}).catch(()=>setErr(true));return()=>{dead=true;if(mp.current){mp.current.remove();mp.current=null;}};},[]);
+  const draw=()=>{const L=window.L;if(!L||!mp.current||!lay.current)return;lay.current.clearLayers();const b=[];
+    (points||[]).forEach(p=>{if(!p.g)return;const ll=[p.g[0],p.g[1]];b.push(ll);
+      const html=`<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);white-space:nowrap"><div style="background:${p.color};color:#00132f;font:800 12px/1 sans-serif;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:3px solid ${p.ring||"#fff"};box-shadow:0 2px 8px rgba(0,0,0,.5)">${p.init}</div><div style="margin-top:3px;background:rgba(0,19,47,.9);color:#fff;border:1px solid ${p.ring||p.color};border-radius:8px;padding:2px 7px;font:700 11px/1.3 sans-serif;text-align:center">${p.label}<br><span style="font-weight:500;color:#cbd5e1">${p.sub||""}</span></div></div>`;
+      L.marker(ll,{icon:L.divIcon({html,className:"",iconSize:[0,0]})}).addTo(lay.current);
+      if(p.g[2]&&p.g[2]<2000)L.circle(ll,{radius:p.g[2],color:p.ring||p.color,weight:1,fillOpacity:0.06}).addTo(lay.current);});
+    if(b.length&&!fitted.current){fitted.current=true;if(b.length===1)mp.current.setView(b[0],13);else mp.current.fitBounds(b,{padding:[50,50],maxZoom:14});}};
+  useEffect(draw,[points]);
+  useEffect(()=>{if(focus&&mp.current)mp.current.setView([focus[0],focus[1]],15);},[focus]);
+  if(err)return <div style={fCard({height,display:"grid",placeItems:"center",color:C.muted})}>Карта не загрузилась (нет интернета?)</div>;
+  return <div ref={el} style={{height,borderRadius:14,overflow:"hidden",border:`1px solid ${C.border}`,background:"#0b1a33",zIndex:0,position:"relative"}}/>;}
+
+function CrewAva({name,color,size=30,ring}){return <span style={{width:size,height:size,borderRadius:"50%",background:color,color:"#00132f",fontWeight:900,fontSize:size*0.38,display:"inline-grid",placeItems:"center",flexShrink:0,border:ring?`2px solid ${ring}`:"none"}}>{crewInit(name)}</span>;}
+const crewStatus=(shifts,now)=>{const L=shifts||[];const open=L.find(s=>s.open);if(open)return open.onLunch?"lunch":"work";return "off";};
+const CREW_ST={work:["На смене","#22c55e"],lunch:["Обед","#f59e0b"],off:["Не работает","#ef4444"]};
+
+// ═══ ПАНЕЛЬ «БРИГАДА» (CRM) ═══
+function CrewPage({db,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
+  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),20000);return()=>clearInterval(id);},[]);useEffect(()=>{K.live();},[tab,now]);
+  if(!CREW_ADMIN.includes(currentUser))return <div style={{padding:30,color:C.muted}}>Раздел доступен администраторам: {CREW_ADMIN.join(", ")}.</div>;
+  if(!unl)return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
+  const fin=F.fin;const cd=K.data;if(!fin||!cd)return <div className="fin-g" style={{padding:30,color:C.muted}}><FinStyle/>Загружаю бригаду…</div>;
+  const emps=fin.emps.filter(e=>e.active!==false&&e.role!=="manager");const shifts=crewAllShifts(cd.ev,now);
+  const tabs=[["live","🟢","Сейчас"],["log","📒","Журнал смен"],["money","💰","Часы и деньги"],["plan","📅","Календарь монтажа"],["emps","👷","Сборщики, ставки, PIN"]];
+  return <div className="fin-g" style={{padding:"14px 16px 60px",maxWidth:1400,margin:"0 auto"}}><FinStyle/>
+    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:10}}><div style={{fontFamily:"'Russo One',sans-serif",fontSize:24,color:C.accent}}>Бригада</div>
+      <span style={{fontSize:11,color:K.st==="err"?C.red:C.dim}}>{K.st==="err"?"⚠ нет связи с базой":K.st==="sync"?"сохраняю…":"● онлайн"}</span><div style={{flex:1}}/>
+      <button onClick={()=>{try{navigator.clipboard.writeText(location.origin+"/#smena");window.alert("Ссылка скопирована: "+location.origin+"/#smena\nОтправьте её сборщикам — пусть откроют в Safari и добавят на экран «Домой».");}catch{window.prompt("Ссылка для сборщиков",location.origin+"/#smena");}}} style={fBtn(C.accent,false)}>🔗 Ссылка для сборщиков</button></div>
+    <FinTabs tabs={tabs} tab={tab} setTab={setTab}/>
+    {tab==="live"&&<CrewLive emps={emps} shifts={shifts} cd={cd} now={now} onOpenOrder={onOpenOrder}/>}
+    {tab==="log"&&<CrewLog emps={emps} shifts={shifts} cd={cd} K={K} now={now} me={currentUser} fin={fin} db={db}/>}
+    {tab==="money"&&<CrewMoney emps={emps} shifts={shifts} fin={fin} F={F} db={db} me={currentUser} now={now} onOpenOrder={onOpenOrder}/>}
+    {tab==="plan"&&<MontageCal db={db} F={F} K={K} currentUser={currentUser} embedded/>}
+    {tab==="emps"&&<div><div style={{fontSize:12.5,color:C.muted,margin:"4px 0 10px",lineHeight:1.5}}>PIN — личный пароль сборщика для входа в приложение смен ({location.origin}/#smena). Ставка — PLN/ч, действует с указанной даты. Роль «менеджер салона» в бригаду не попадает.</div><FinEmps fin={fin} F={F}/></div>}
+  </div>;}
+
+function CrewLive({emps,shifts,cd,now,onOpenOrder}){const [focus,setFocus]=useState(null);const today=fToday();
+  const rows=emps.map(e=>{const L=shifts[e.id]||[];const st=crewStatus(L,now);const open=L.find(s=>s.open);const td=L.filter(s=>s.day===today);const work=td.reduce((a,s)=>a+s.work,0);
+    const evs=(cd.ev||[]).filter(x=>x.emp===e.id);const lastEv=evs.reduce((a,x)=>Math.max(a,x.srv||x.at||0),0);const pos=cd.pos[e.id];const seen=Math.max(lastEv,pos?pos.at:0);
+    const plan=(cd.plan.items||[]).filter(i=>i.date===today&&(i.crew||[]).includes(e.id));const abs=(cd.plan.abs||[]).find(a=>a.emp===e.id&&a.date===today);
+    return {e,L,st,open,td,work,seen,pos,plan,abs,color:crewColorOf(e.id,emps)};});
+  const ord={work:0,lunch:1,off:2};rows.sort((a,b)=>ord[a.st]-ord[b.st]||b.seen-a.seen);
+  const cnt=k=>rows.filter(r=>r.st===k).length;
+  const pts=rows.filter(r=>r.pos&&r.pos.g).map(r=>({g:r.pos.g,color:r.color,ring:CREW_ST[r.st][1],init:crewInit(r.e.name),label:r.e.name,sub:`${CREW_ST[r.st][0].toLowerCase()} · ${cT(r.pos.at)}${cDay(r.pos.at)!==today?" "+fDot(cDay(r.pos.at)).slice(0,5):""}`}));
+  return <div>
+    <div className="fin-kpi" style={{marginBottom:12}}>{["work","lunch","off"].map(k=><div key={k} style={fCard({padding:"11px 14px",borderColor:`${CREW_ST[k][1]}66`})}><div style={{fontSize:10.5,color:C.muted,fontWeight:800,textTransform:"uppercase"}}>{CREW_ST[k][0]}</div><div style={{fontSize:24,fontWeight:900,color:CREW_ST[k][1]}}>{cnt(k)}</div></div>)}</div>
+    <div className="crew-live" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1.15fr)",gap:14,alignItems:"start"}}>
+      <style>{`@media(max-width:980px){.crew-live{grid-template-columns:1fr!important}}`}</style>
+      <div style={{display:"flex",flexDirection:"column",gap:8}}>
+        {rows.map(r=>{const [stl,stc]=CREW_ST[r.st];const seg=r.open&&r.open.cur;const last=r.td.filter(s=>!s.open).slice(-1)[0];
+          return <div key={r.e.id} onClick={()=>r.pos&&r.pos.g&&setFocus([...r.pos.g,Date.now()])} style={fCard({padding:"10px 12px",borderLeft:`5px solid ${stc}`,cursor:r.pos?"pointer":"default"})}>
+            <div style={{display:"flex",alignItems:"center",gap:10}}><CrewAva name={r.e.name} color={r.color} size={34} ring={stc}/>
+              <div style={{flex:1,minWidth:0}}><div style={{fontWeight:900,color:C.text,fontSize:14.5}}>{r.e.name} <span style={{fontSize:11,fontWeight:900,color:stc,background:`${stc}1f`,border:`1px solid ${stc}66`,borderRadius:8,padding:"1px 8px",marginLeft:4}}>{stl}</span></div>
+                <div style={{fontSize:12.5,color:C.muted,marginTop:2}}>
+                  {r.st==="work"&&seg&&<>с {cT(r.open.start)} · <b style={{color:C.text}}>{seg.order?"№"+seg.order:"без заказа"}</b> {crewStage(seg.stage)[1]}{r.open.segs.length>1?` (с ${cT(seg.from)})`:""}</>}
+                  {r.st==="lunch"&&r.open&&<>обед до <b style={{color:"#f59e0b"}}>{cT(r.open.lunch.to)}</b> · осталось {cAgo(r.open.lunch.to-now)}</>}
+                  {r.st==="off"&&<>{r.seen?<>не в сети <b style={{color:C.red}}>{cAgo(now-r.seen)}</b></>:"ещё ни разу не заходил"}{last?<> · сегодня {cT(last.start)}–{cT(last.endAt)}{last.auto?<b style={{color:C.red}}> ! авто</b>:""}</>:""}</>}
+                </div></div>
+              <div style={{textAlign:"right"}}><div style={{fontSize:18,fontWeight:900,color:r.work?C.text:C.dim,fontVariantNumeric:"tabular-nums"}}>{cHM(r.work)}</div><div style={{fontSize:10,color:C.dim}}>сегодня</div></div></div>
+            {(r.plan.length>0||r.abs)&&<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:7,fontSize:11.5}}>{r.abs&&<span style={{color:C.red,fontWeight:800}}>⛔ по плану: {(ABS_TYPES.find(a=>a[0]===r.abs.type)||ABS_TYPES[2])[1]}</span>}
+              {r.plan.map(p=>{const T=montType(p.type);const ok=seg&&p.order&&seg.order===p.order;return <span key={p.id} onClick={ev=>{ev.stopPropagation();p.order&&onOpenOrder&&onOpenOrder(p.order);}} style={{color:T[2],background:`${T[2]}1a`,border:`1px solid ${T[2]}55`,borderRadius:7,padding:"1px 7px",fontWeight:700,cursor:p.order?"pointer":"default"}}>план: {p.order?"№"+p.order+" ":""}{T[1]}{p.time?" · "+p.time:""}{ok?" ✓":""}</span>;})}</div>}
+            {r.pos&&<div style={{fontSize:10.5,color:C.dim,marginTop:5}}>📍 {cT(r.pos.at)} {cDay(r.pos.at)!==today?fDot(cDay(r.pos.at)):""}{r.pos.g&&r.pos.g[2]?` ±${r.pos.g[2]} м`:""}{r.pos.dev?` · ${r.pos.dev.n}`:""}</div>}
+          </div>;})}
+        {!rows.length&&<div style={fCard({color:C.muted})}>Нет сборщиков. Добавьте их во вкладке «Сборщики, ставки, PIN».</div>}
+      </div>
+      <div style={{position:"sticky",top:10}}><CrewMap points={pts} focus={focus} height={520}/><div style={{fontSize:11,color:C.dim,marginTop:6}}>Последняя позиция, которую передал телефон: при нажатии кнопок и каждые 5 мин, пока приложение открыто во время смены. Нажмите на сборщика — карта покажет его.</div></div>
+    </div></div>;}
+
+function CrewLog({emps,shifts,cd,K,now,me,fin,db}){const [emp,setEmp]=useState("all");const [days,setDays]=useState(7);const [fix,setFix]=useState(null);const [focus,setFocus]=useState(null);
+  const lim=now-days*86400000;const name=id=>(emps.find(e=>e.id===id)||fin.emps.find(e=>e.id===id)||{name:id}).name;
+  const devMain={};(cd.ev||[]).forEach(e=>{if(e.dev&&e.dev.id&&(e.kind==="start"||e.kind==="close")){const m=devMain[e.emp]=devMain[e.emp]||{};m[e.dev.id]=(m[e.dev.id]||0)+1;}});
+  const usual=id=>{const m=devMain[id]||{};return Object.keys(m).sort((a,b)=>m[b]-m[a])[0];};
+  const dels=new Set((cd.ev||[]).filter(e=>e.kind==="del").map(e=>e.target));
+  let list=(cd.ev||[]).filter(e=>(e.at||0)>=lim&&(emp==="all"||e.emp===emp)&&e.kind!=="del").map(e=>({...e,gone:dels.has(e.id)}));
+  Object.values(shifts).forEach(L=>L.forEach(s=>{if(s.auto&&s.endAt>=lim&&(emp==="all"||s.emp===emp))list.push({id:"auto_"+s.id,emp:s.emp,kind:"auto",at:s.endAt,shift:s});}));
+  list.sort((a,b)=>b.at-a.at);const byDay={};list.forEach(e=>{const d=cDay(e.at);(byDay[d]=byDay[d]||[]).push(e);});
+  const del=e=>{if(window.confirm(`Удалить запись «${CREW_KIND[e.kind][1]}» ${name(e.emp)} ${cT(e.at)}? Часы смены пересчитаются.`))K.op(KX.ev({kind:"del",target:e.id,emp:e.emp,by:me}));};
+  return <div>
+    <div style={{display:"flex",gap:8,flexWrap:"wrap",alignItems:"center",marginBottom:10}}>
+      <select value={emp} onChange={e=>setEmp(e.target.value)} style={fIn({width:200})}><option value="all">Все сборщики</option>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
+      <FinSeg value={days} onChange={setDays} opts={[[1,"Сегодня"],[7,"7 дней"],[31,"Месяц"],[93,"3 мес."]]}/><div style={{flex:1}}/>
+      <button onClick={()=>setFix({emp:emp==="all"?(emps[0]||{}).id:emp,date:fToday(),from:"8:00",to:"17:00",order:null,stage:"install",lunch:true})} style={fBtn(C.accent,true)}>✎ Внести / исправить смену</button></div>
+    {focus&&<div style={{marginBottom:10}}><CrewMap points={[{g:focus.g,color:focus.color,init:crewInit(focus.name),label:focus.name,sub:focus.sub}]} focus={[focus.g[0],focus.g[1],focus.t]} height={260}/><button onClick={()=>setFocus(null)} style={fBtn(C.muted,false,{marginTop:6})}>Скрыть карту</button></div>}
+    <div style={fCard({padding:0,overflow:"hidden"})}>
+      {Object.keys(byDay).length?Object.entries(byDay).map(([d,L])=><div key={d}>
+        <div style={{padding:"6px 12px",background:fDk()?"rgba(255,255,255,0.04)":"rgba(0,0,0,0.04)",fontSize:12,fontWeight:900,color:C.text}}>{cDayLbl(d)}</div>
+        {L.map(e=>{const K2=CREW_KIND[e.kind]||["•",e.kind,C.muted];const big=e.kind==="start"||e.kind==="close"||e.kind==="astart"||e.kind==="aclose";const au=e.kind==="auto";const col=crewColorOf(e.emp,emps);
+          const odd=big&&e.dev&&e.dev.id&&usual(e.emp)&&e.dev.id!==usual(e.emp);
+          return <div key={e.id} style={{display:"flex",gap:10,alignItems:"center",padding:big||au?"9px 12px":"6px 12px",borderTop:`1px solid ${C.border}`,flexWrap:"wrap",opacity:e.gone?0.4:1,textDecoration:e.gone?"line-through":"none",
+              background:au?"rgba(239,68,68,0.12)":big?`${K2[2]}12`:"transparent",borderLeft:`4px solid ${au||big?K2[2]:"transparent"}`}}>
+            <span style={{fontVariantNumeric:"tabular-nums",color:C.text,fontWeight:big||au?900:600,minWidth:44}}>{cT(e.at)}</span>
+            <CrewAva name={name(e.emp)} color={col} size={22}/><span style={{fontWeight:800,color:C.text,minWidth:90}}>{name(e.emp)}</span>
+            <span style={{fontWeight:900,color:K2[2],fontSize:au?14:13}}>{au?<span style={{display:"inline-grid",placeItems:"center",width:20,height:20,borderRadius:"50%",background:C.red,color:"#fff",marginRight:6}}>!</span>:K2[0]+" "}{K2[1]}</span>
+            {au&&<span style={{color:C.red,fontSize:12,fontWeight:700}}>не закрыл до 23:00 → засчитано до 19:00. Обратите внимание</span>}
+            {(e.order||e.stage)&&!au&&<span style={{color:C.accent,fontWeight:800,fontSize:12.5}}>{e.order?"№"+e.order:"без заказа"} · {crewStage(e.stage)[1]}</span>}
+            {e.by&&<span style={{fontSize:11,color:C.dim}}>({e.by})</span>}
+            <div style={{flex:1}}/>
+            {big&&<span style={{fontSize:11.5,color:odd?"#f59e0b":C.muted,fontWeight:odd?800:500}}>{odd?"⚠ другое устройство: ":"📱 "}{e.dev?e.dev.n+(e.dev.id?" #"+e.dev.id:""):"—"}</span>}
+            {big&&(e.g?<button onClick={()=>setFocus({g:e.g,name:name(e.emp),color:col,sub:`${K2[1]} ${cT(e.at)}`,t:Date.now()})} style={fBtn(C.green,false,{padding:"3px 9px",minHeight:0,fontSize:11.5})}>📍 карта ±{e.g[2]||"?"} м</button>
+              :<span style={{fontSize:11.5,color:C.red,fontWeight:700}}>📍 {e.ge||"нет геопозиции"}</span>)}
+            {e.g&&!big&&<a href={cMaps(e.g)} target="_blank" rel="noreferrer" style={{fontSize:11,color:C.dim}}>📍</a>}
+            {!au&&!e.gone&&<button onClick={()=>del(e)} title="Удалить запись" style={{background:"none",border:"none",color:C.dim,cursor:"pointer",fontSize:13}}>✕</button>}
+          </div>;})}</div>)
+      :<div style={{padding:24,color:C.dim,textAlign:"center"}}>Записей за период нет</div>}</div>
+    {fix&&<CrewFix fix={fix} setFix={setFix} emps={emps} shifts={shifts} K={K} me={me} fin={fin} db={db}/>}
+  </div>;}
+// ручная смена / закрыть зависшую
+function CrewFix({fix,setFix,emps,shifts,K,me,fin,db}){const opts=useMemo(()=>finOrderOpts((db&&db.orders)||[],fin),[db,fin]);const tm=s=>{const m=String(s||"").match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/);return m?+m[1]*60+(+(m[2]||0)):null;};
+  const at=(d,s)=>{const [y,mo,da]=d.split("-").map(Number);const m=tm(s);return m==null?null:new Date(y,mo-1,da,Math.floor(m/60),m%60).getTime();};
+  const L=(shifts[fix.emp]||[]).filter(s=>s.day===fix.date);const hang=L.find(s=>s.open||s.auto);
+  const save=()=>{const a=at(fix.date,fix.from),b=at(fix.date,fix.to);if(b==null||(!hang&&(a==null||b<=a))){window.alert("Проверьте время");return;}
+    if(hang){K.op(KX.ev({kind:"aclose",emp:fix.emp,at:Math.max(b,hang.start+60000),by:me}));if(hang.auto){/* авто-закрытую: вставляем закрытие до 23:00 */}}
+    else{const sid=fid();K.op(KX.ev({id:sid,kind:"astart",emp:fix.emp,at:a,order:fix.order||null,stage:fix.stage,by:me}));if(fix.lunch&&b-a>5*3600000)K.op(KX.ev({kind:"lunch",emp:fix.emp,at:a+Math.round((b-a)/2),by:me}));K.op(KX.ev({kind:"aclose",emp:fix.emp,at:b,by:me}));}
+    setFix(null);};
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setFix(null)}>
+    <div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(460px,100%)",padding:18})}>
+      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>✎ Смена вручную</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
+        <div style={{gridColumn:"1/-1"}}><div style={fLbl}>Сборщик</div><select value={fix.emp||""} onChange={e=>setFix({...fix,emp:e.target.value})} style={fIn()}>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+        <div style={{gridColumn:"1/-1"}}><div style={fLbl}>Дата</div><input type="date" value={fix.date} onChange={e=>setFix({...fix,date:e.target.value})} style={fIn()}/></div>
+        {hang?<div style={{gridColumn:"1/-1",fontSize:13,color:"#f59e0b",fontWeight:700}}>{hang.auto?"Смена закрыта автоматически (! 19:00).":"Смена не закрыта."} Начало {cT(hang.start)}. Укажите, когда реально закончил:</div>
+          :<div><div style={fLbl}>Начало</div><input value={fix.from} onChange={e=>setFix({...fix,from:e.target.value})} style={fIn({textAlign:"center"})}/></div>}
+        <div style={hang?{gridColumn:"1/-1"}:{}}><div style={fLbl}>Конец</div><input value={fix.to} onChange={e=>setFix({...fix,to:e.target.value})} style={fIn({textAlign:"center"})}/></div>
+        {!hang&&<><div style={{gridColumn:"1/-1"}}><div style={fLbl}>Заказ</div><FinOrderPick value={fix.order} onChange={v=>setFix({...fix,order:v})} opts={opts} expense placeholder="№ (пусто = цех)"/></div>
+          <div style={{gridColumn:"1/-1"}}><div style={fLbl}>Тип работы</div><FinSeg value={fix.stage} onChange={v=>setFix({...fix,stage:v})} opts={CREW_STAGES.map(s=>[s[0],s[1]])}/></div>
+          <label style={{gridColumn:"1/-1",fontSize:13,color:C.text,display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={fix.lunch} onChange={e=>setFix({...fix,lunch:e.target.checked})}/> вычесть обед 1 час (если смена дольше 5 ч)</label></>}
+      </div>
+      <div style={{display:"flex",gap:8,marginTop:14}}><button onClick={save} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Сохранить</button><button onClick={()=>setFix(null)} style={fBtn(C.muted,false)}>Отмена</button></div>
+      <div style={{fontSize:11,color:C.dim,marginTop:8}}>Запись попадёт в журнал с пометкой «админ» ({me}). Часы перенесутся в табель автоматически.</div>
+    </div></div>;}
+
+function CrewMoney({emps,shifts,fin,F,db,me,now,onOpenOrder}){const [per,setPer]=useState(()=>fHalf(fToday()));const [mode,setMode]=useState("half");const [open,setOpen]=useState({});const [pw,setPw]=useState(null);const [payAcc,setPayAcc]=useState("cash");
+  const rng=mode==="half"?{from:per.start,to:per.end}:fMonthRange(per.start.slice(0,7));const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);const role=finRole(me);
+  const rows=emps.map(e=>{const S=crewStats(shifts[e.id],e,rng.from,rng.to,fin.pw.filter(x=>x.emp===e.id));const ps=fin.periods.filter(p=>p.emp===e.id&&p.start>=rng.from&&p.end<=rng.to);return {e,S,ps};});
+  const tot=rows.reduce((a,r)=>({h:a.h+r.S.hours,m:a.m+r.S.money,x:a.x+r.S.extra,t:a.t+r.S.total}),{h:0,m:0,x:0,t:0});
+  const byOrd={};rows.forEach(r=>Object.entries(r.S.byOrd).forEach(([o,ms])=>{const k=o||"—";const rate=finRateAt(r.e,rng.to);(byOrd[k]=byOrd[k]||{ms:0,m:0});byOrd[k].ms+=ms;byOrd[k].m+=ms/3600000*rate;}));
+  const shift=k=>{if(mode==="half")setPer(p=>fHalfShift(p.start,k));else{const [y,m]=per.start.split("-").map(Number);const d=new Date(y,m-1+k,1);setPer(fHalf(fIso(d)));}};
+  const stat=(p,to)=>F.op(FX.perStatus(p.id,to,me,to==="paid"?{acc:payAcc}:{}));
+  return <div>
+    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
+      <FinSeg value={mode} onChange={setMode} opts={[["half","Полмесяца"],["month","Месяц"]]}/>
+      <button onClick={()=>shift(-1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>◀</button><div style={{fontWeight:900,color:C.text,minWidth:150,textAlign:"center"}}>{fDot(rng.from)} – {fDot(rng.to)}</div><button onClick={()=>shift(1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>▶</button>
+      <div style={{flex:1}}/><span style={{fontSize:11.5,color:C.dim}}>Счёт выплаты</span><select value={payAcc} onChange={e=>setPayAcc(e.target.value)} style={fIn({width:150})}>{fin.accounts.filter(a=>a.active!==false).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
+    <div className="fin-kpi" style={{marginBottom:12}}>{[["Часы",r2(tot.h)],["По ставке",fmtZ(tot.m)],["Доплаты",fmtZ(tot.x)],["Итого",fmtZ(tot.t)]].map(([l,v])=><div key={l} style={fCard({padding:"11px 14px"})}><div style={{fontSize:10.5,color:C.muted,fontWeight:800,textTransform:"uppercase"}}>{l}</div><div style={{fontSize:21,fontWeight:900,color:C.text}}>{v}</div></div>)}</div>
+    <div style={fCard({padding:0,overflowX:"auto",marginBottom:14})}><table className="fin-tbl" style={{minWidth:860}}><thead><tr style={{color:C.muted}}><th>Сборщик</th><th className="fin-num">Часы</th><th className="fin-num">Цех</th><th className="fin-num">Монтаж</th><th className="fin-num">Ставка</th><th className="fin-num">По ставке</th><th className="fin-num">Доплаты</th><th className="fin-num">Итого</th><th>Выплата</th><th/></tr></thead>
+      <tbody>{rows.map(r=>{const S=r.S;const o=open[r.e.id];return <React.Fragment key={r.e.id}><tr className="cl" onClick={()=>setOpen(x=>({...x,[r.e.id]:!x[r.e.id]}))}>
+        <td style={{color:C.text,fontWeight:800,whiteSpace:"nowrap"}}>{o?"▾":"▸"} <CrewAva name={r.e.name} color={crewColorOf(r.e.id,emps)} size={20}/> {r.e.name}{S.auto?<b style={{color:C.red}} title="есть авто-закрытые смены"> !{S.auto}</b>:""}</td>
+        <td className="fin-num" style={{color:C.text,fontWeight:800}}>{S.hours}</td><td className="fin-num" style={{color:C.muted}}>{r2((S.bySt.workshop||0)/3600000)}</td><td className="fin-num" style={{color:C.muted}}>{r2((S.bySt.install||0)/3600000)}</td>
+        <td className="fin-num" style={{color:C.accent}}>{finRateAt(r.e,rng.to)}</td><td className="fin-num" style={{color:C.text}}>{fmtF(S.money,0)}</td><td className="fin-num" style={{color:C.text}}>{fmtF(S.extra,0)}</td><td className="fin-num" style={{color:C.accent,fontWeight:900}}>{fmtF(S.total,0)}</td>
+        <td onClick={ev=>ev.stopPropagation()} style={{whiteSpace:"nowrap"}}>{r.ps.length?r.ps.map(p=>{const T=FIN_TS_ST[p.status];return <div key={p.id} style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5}}><span style={{color:T[2],fontWeight:800}}>{fDot(p.start).slice(0,5)}: {T[0]}</span>
+          {role.approve&&(p.status==="draft"||p.status==="submitted")&&<button onClick={()=>stat(p,"approved")} style={fBtn(C.green,false,{padding:"1px 7px",minHeight:0,fontSize:11})}>✓ утвердить</button>}
+          {role.approve&&p.status==="approved"&&<button onClick={()=>window.confirm(`Отметить выплату ${r.e.name} за ${fDot(p.start)}–${fDot(p.end)}? В журнал финансов уйдёт расход.`)&&stat(p,"paid")} style={fBtn(C.accent,false,{padding:"1px 7px",minHeight:0,fontSize:11})}>💸 выплачено</button>}</div>;}):<span style={{color:C.dim,fontSize:11.5}}>—</span>}</td>
+        <td onClick={ev=>ev.stopPropagation()} style={{whiteSpace:"nowrap"}}><button onClick={()=>setPw({emp:r.e.id,date:fToday()>=rng.from&&fToday()<=rng.to?fToday():rng.from,order:null,amount:"",note:""})} style={fBtn(C.cyan,false,{padding:"2px 8px",minHeight:0,fontSize:11})}>＋ доплата</button>{" "}
+          <button onClick={()=>{const v=window.prompt(`Новая ставка ${r.e.name}, PLN/ч`,finRateAt(r.e,fToday()));if(!v)return;const d=window.prompt("Действует с даты (ГГГГ-ММ-ДД)",fToday());if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;F.op(FX.empUpsert({id:r.e.id,rates:[...(r.e.rates||[]),{rate:fNum(v),from:d}]}));}} style={fBtn(C.accent,false,{padding:"2px 8px",minHeight:0,fontSize:11})}>ставка</button></td></tr>
+        {o&&<tr><td colSpan={10} style={{background:fDk()?"rgba(255,255,255,0.02)":"rgba(0,0,0,0.02)"}}>
+          <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:14,padding:"6px 4px"}} className="ga-2">
+            <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>СМЕНЫ</div>{S.list.slice().reverse().map(s=><div key={s.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",borderBottom:`1px dashed ${C.border}`}}>
+              <span style={{color:C.muted,minWidth:78}}>{cDayLbl(s.day)}</span><span style={{color:C.text,fontVariantNumeric:"tabular-nums"}}>{cT(s.start)}–{s.open?"…":cT(s.endAt)}</span><b style={{color:C.text}}>{cHM(s.work)}</b>
+              <span style={{color:C.dim,flex:1}}>{[...new Set(s.segs.map(g=>g.order?"№"+g.order:"цех"))].join(", ")}</span>{s.auto&&<b style={{color:C.red}}>! авто</b>}{s.admin&&<span style={{color:C.dim}}>админ</span>}</div>)}
+              {!S.list.length&&<div style={{color:C.dim,fontSize:12}}>Смен нет</div>}</div>
+            <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>ПО ЗАКАЗАМ</div>{Object.entries(S.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,ms])=><div key={k} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0"}}><span onClick={()=>k&&onOpenOrder&&onOpenOrder(k)} style={{color:k?C.accent:C.muted,fontWeight:800,minWidth:80,cursor:k?"pointer":"default"}}>{k?"№"+k:"цех / без заказа"}</span><span style={{color:C.text}}>{cHM(ms)}</span><span style={{color:C.dim}}>{fmtZ(ms/3600000*finRateAt(r.e,rng.to))}</span></div>)}
+              {fin.pw.filter(x=>x.emp===r.e.id&&x.date>=rng.from&&x.date<=rng.to).map(x=><div key={x.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",color:C.cyan}}>＋ {fmtZ(x.amount)} <span style={{color:C.muted}}>{x.order?"№"+x.order:""} {x.note}</span></div>)}</div></div></td></tr>}
+      </React.Fragment>;})}</tbody></table></div>
+    <div style={fCard({padding:0,overflowX:"auto"})}><div style={{padding:"10px 12px",fontWeight:900,color:C.text,fontSize:13}}>Время сборщиков по заказам за период</div><table className="fin-tbl"><thead><tr style={{color:C.muted}}><th>Заказ</th><th className="fin-num">Часы</th><th className="fin-num">Стоимость часов</th></tr></thead>
+      <tbody>{Object.entries(byOrd).sort((a,b)=>b[1].ms-a[1].ms).map(([k,v])=><tr key={k} className="cl" onClick={()=>k!=="—"&&k&&onOpenOrder&&onOpenOrder(k)}><td style={{color:k&&k!=="—"?C.accent:C.muted,fontWeight:800}}>{k&&k!=="—"?"№"+k:"цех / без заказа"}</td><td className="fin-num" style={{color:C.text}}>{cHM(v.ms)}</td><td className="fin-num" style={{color:C.text}}>{fmtZ(v.m)}</td></tr>)}</tbody></table></div>
+    <div style={{fontSize:11.5,color:C.dim,marginTop:8,lineHeight:1.5}}>Часы считаются из смен; закрытые смены автоматически попадают в табели финансов (ставка, утверждение, выплата и себестоимость заказов работают как раньше). «Доплата» — сумма сборщику к заказу (идёт в сдельные).</div>
+    {pw&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setPw(null)}><div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(440px,100%)",padding:18})}>
+      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>＋ Доплата · {(emps.find(e=>e.id===pw.emp)||{}).name}</div>
+      <div style={{display:"grid",gap:8}}><div><div style={fLbl}>Дата</div><input type="date" value={pw.date} onChange={e=>setPw({...pw,date:e.target.value})} style={fIn()}/></div>
+        <div><div style={fLbl}>Заказ</div><FinOrderPick value={pw.order} onChange={v=>setPw({...pw,order:v})} opts={opts} expense placeholder="№ заказа (или без)"/></div>
+        <div><div style={fLbl}>Сумма, zł</div><input inputMode="decimal" value={pw.amount} onChange={e=>setPw({...pw,amount:e.target.value})} style={fIn({fontWeight:900,fontSize:16})}/></div>
+        <div><div style={fLbl}>За что</div><input value={pw.note} onChange={e=>setPw({...pw,note:e.target.value})} placeholder="сложный монтаж, выезд, разгрузка…" style={fIn()}/></div></div>
+      <div style={{display:"flex",gap:8,marginTop:14}}><button onClick={()=>{const a=fNum(pw.amount);if(!(a>0))return;if(F.op(FX.pwAdd({emp:pw.emp,date:pw.date,order:pw.order,amount:a,note:pw.note||"доплата",by:me})))setPw(null);}} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Добавить</button><button onClick={()=>setPw(null)} style={fBtn(C.muted,false)}>Отмена</button></div></div></div>}
+  </div>;}
+
+// ═══ КАЛЕНДАРЬ МОНТАЖА ═══
+const CAL_WD=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
+const calMon=d=>{const x=new Date(d+"T12:00");const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return fIso(x);};
+const calAdd=(d,k)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+k);return fIso(x);};
+function MontagePage(p){return <div className="fin-g" style={{padding:"14px 16px 60px",maxWidth:1500,margin:"0 auto"}}><FinStyle/><MontageCal {...p}/></div>;}
+function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);
+  const can=CREW_ADMIN.includes(currentUser);const cd=K.data;const fin=F.fin;
+  const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
+  const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);
+  const shifts=useMemo(()=>cd?crewAllShifts(cd.ev,Date.now()):{},[cd]);
+  if(!cd||!fin)return <div style={{padding:20,color:C.muted}}><FinStyle/>Загружаю календарь…</div>;
+  const items=cd.plan.items||[];const abs=cd.plan.abs||[];const today=fToday();
+  const name=id=>(emps.find(e=>e.id===id)||fin.emps.find(e=>e.id===id)||{name:"?"}).name;const col=id=>crewColorOf(id,emps);
+  const ql=q.trim().toLowerCase();
+  const vis=it=>(fEmp==="all"||(it.crew||[]).includes(fEmp))&&(!ql||String(it.order||"").includes(ql)||String(it.note||"").toLowerCase().includes(ql)||((opts.find(o=>o.num===it.order)||{}).client||"").toLowerCase().includes(ql));
+  const dayItems=d=>items.filter(i=>i.date===d&&vis(i)).sort((a,b)=>String(a.time||"99").localeCompare(String(b.time||"99"))||montType(a.type)[1].localeCompare(montType(b.type)[1]));
+  const dayAbs=d=>abs.filter(a=>a.date===d&&(fEmp==="all"||a.emp===fEmp));
+  const busy=(d,emp,except)=>items.filter(i=>i.date===d&&i.id!==except&&(i.crew||[]).includes(emp));
+  const isAbs=(d,emp)=>abs.find(a=>a.date===d&&a.emp===emp);
+  const did=(d,emp,order)=>(shifts[emp]||[]).some(s=>s.day===d&&s.segs.some(g=>g.order&&g.order===order));
+  const conflict=it=>(it.crew||[]).some(e=>isAbs(it.date,e))?"abs":(it.crew||[]).some(e=>busy(it.date,e,it.id).length)?"busy":null;
+  // диапазон
+  let days=[];if(view==="month"){const m0=anchor.slice(0,7)+"-01";const st=calMon(m0);const [y,m]=anchor.split("-").map(Number);const last=fIso(new Date(y,m,0));for(let d=st;d<=last||days.length%7;d=calAdd(d,1))days.push(d);}
+  else{const st=calMon(anchor);for(let i=0;i<7;i++)days.push(calAdd(st,i));}
+  const move=k=>setAnchor(a=>{if(view==="month"){const [y,m]=a.split("-").map(Number);return fIso(new Date(y,m-1+k,1));}return calAdd(a,7*k);});
+  const title=view==="month"?new Date(anchor.slice(0,7)+"-15T12:00").toLocaleDateString("ru-RU",{month:"long",year:"numeric"}):`${fDot(days[0]).slice(0,5)} – ${fDot(days[6])}`;
+  const newAt=(d,emp)=>can&&setEd({date:d,days:1,type:"install",order:null,crew:emp?[emp]:[],time:"",note:""});
+  const onDrop=d=>{if(!drag||!can)return;const it=items.find(i=>i.id===drag);setDrag(null);if(!it||it.date===d)return;K.op(KX.planSet({id:it.id,date:d}));};
+  const Chip=({it,big})=>{const T=montType(it.type);const cf=conflict(it);const o=opts.find(x=>x.num===it.order);
+    return <div draggable={can&&!mob} onDragStart={e=>{setDrag(it.id);try{e.dataTransfer.setData("text","x");}catch{}}} onClick={e=>{e.stopPropagation();setEd({...it,days:1});}}
+      style={{background:`${T[2]}1c`,border:`1px solid ${cf==="abs"?C.red:cf==="busy"?"#f59e0b":T[2]+"55"}`,borderLeft:`4px solid ${T[2]}`,borderRadius:8,padding:big?"7px 9px":"4px 6px",cursor:"pointer",fontSize:big?13:11.5,lineHeight:1.3,color:C.text}}>
+      <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>{cf&&<b style={{color:cf==="abs"?C.red:"#f59e0b"}} title={cf==="abs"?"в бригаде есть отсутствующий":"сборщик занят ещё в одной записи этого дня"}>!</b>}
+        {it.order&&<b style={{color:C.accent}}>№{it.order}</b>}<span style={{color:T[2],fontWeight:800}}>{T[1]}</span>{it.time&&<span style={{color:C.muted}}>· {it.time}</span>}</div>
+      {(big&&o&&o.client)&&<div style={{fontSize:11.5,color:C.muted}}>{o.client}</div>}
+      {it.note&&<div style={{fontSize:big?12:10.5,color:C.muted,whiteSpace:big?"normal":"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{it.note}</div>}
+      {(it.crew||[]).length>0&&<div style={{display:"flex",gap:3,marginTop:3,flexWrap:"wrap"}}>{it.crew.map(e=><span key={e} title={name(e)} style={{display:"inline-flex",alignItems:"center",gap:3,fontSize:big?11.5:10,color:isAbs(it.date,e)?C.red:C.text,textDecoration:isAbs(it.date,e)?"line-through":"none"}}><CrewAva name={name(e)} color={col(e)} size={big?18:15} ring={it.date<=today&&it.order&&did(it.date,e,it.order)?"#22c55e":null}/>{big||it.crew.length<=2?name(e).split(" ")[0]:""}</span>)}</div>}
+    </div>;};
+  const free=d=>emps.filter(e=>!isAbs(d,e.id)&&!busy(d,e.id).length);
+  return <div>
+    {!embedded&&<div style={{display:"flex",alignItems:"center",gap:10,marginBottom:8}}><div style={{fontFamily:"'Russo One',sans-serif",fontSize:24,color:C.accent}}>Календарь монтажа</div></div>}
+    <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10}}>
+      <button onClick={()=>move(-1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>◀</button><div style={{fontWeight:900,color:C.text,minWidth:150,textAlign:"center",textTransform:"capitalize"}}>{title}</div><button onClick={()=>move(1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>▶</button>
+      <button onClick={()=>setAnchor(fToday())} style={fBtn(C.accent,false,{padding:"6px 12px"})}>Сегодня</button>
+      <FinSeg value={view} onChange={setView} opts={[["month","Месяц"],["week","Неделя"],["crew","По сборщикам"]]}/>
+      <select value={fEmp} onChange={e=>setFEmp(e.target.value)} style={fIn({width:170})}><option value="all">Все сборщики</option>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
+      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="№ заказа / клиент" style={fIn({width:160})}/><div style={{flex:1}}/>
+      {can&&<><button onClick={()=>setAbsEd({emp:(emps[0]||{}).id,from:today,to:today,type:"off"})} style={fBtn(C.red,false)}>⛔ Отсутствие</button><button onClick={()=>newAt(today)} style={fBtn(C.accent,true)}>＋ Запись</button></>}</div>
+    <div style={{display:"flex",gap:10,flexWrap:"wrap",fontSize:11,color:C.muted,marginBottom:8}}>{MONT_TYPES.map(t=><span key={t[0]}><span style={{display:"inline-block",width:9,height:9,borderRadius:3,background:t[2],marginRight:4}}/>{t[1]}</span>)}<span><b style={{color:C.red}}>!</b> конфликт</span><span><span style={{display:"inline-block",width:10,height:10,borderRadius:"50%",border:"2px solid #22c55e",marginRight:4,verticalAlign:-1}}/>работал по смене</span></div>
+    {view==="month"&&<div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4}}>
+      {CAL_WD.map((w,i)=><div key={w} style={{textAlign:"center",fontSize:11,fontWeight:900,color:i===6?C.red:C.muted,padding:"2px 0"}}>{w}</div>)}
+      {days.map(d=>{const inM=d.slice(0,7)===anchor.slice(0,7);const sun=new Date(d+"T12:00").getDay()===0;const L=dayItems(d);const A=dayAbs(d);
+        return <div key={d} onClick={()=>newAt(d)} onDragOver={e=>e.preventDefault()} onDrop={()=>onDrop(d)} style={{minHeight:110,background:sun?"rgba(239,68,68,0.07)":C.card,border:`1px solid ${d===today?C.accent:C.border}`,borderRadius:10,padding:5,opacity:inM?1:0.45,display:"flex",flexDirection:"column",gap:3,cursor:can?"copy":"default",minWidth:0}}>
+          <div style={{display:"flex",alignItems:"center",gap:4}}><b style={{fontSize:12,color:d===today?C.accent:sun?C.red:C.text}}>{+d.slice(8)}</b><div style={{flex:1}}/>{A.length>0&&<span title={A.map(a=>name(a.emp)).join(", ")} style={{fontSize:10,color:C.red,fontWeight:800}}>⛔{A.length}</span>}</div>
+          {A.length>0&&<div style={{fontSize:10,color:C.red,lineHeight:1.2}}>{A.map(a=><span key={a.id} onClick={e=>{e.stopPropagation();can&&window.confirm(`Убрать отсутствие: ${name(a.emp)} ${fDot(a.date)}?`)&&K.op(KX.absDel(a.id));}}>{name(a.emp).split(" ")[0]} нет; </span>)}</div>}
+          {L.map(it=><Chip key={it.id} it={it}/>)}</div>;})}</div>}
+    {view==="week"&&<div style={{display:"grid",gridTemplateColumns:mob?"1fr":"repeat(7,minmax(0,1fr))",gap:8}}>
+      {days.map(d=>{const sun=new Date(d+"T12:00").getDay()===0;const L=dayItems(d);const A=dayAbs(d);const fr=free(d);
+        return <div key={d} onDragOver={e=>e.preventDefault()} onDrop={()=>onDrop(d)} style={fCard({padding:8,borderColor:d===today?C.accent:C.border,background:sun?"rgba(239,68,68,0.06)":C.card,minWidth:0})}>
+          <div style={{display:"flex",alignItems:"center",marginBottom:6}}><b style={{color:d===today?C.accent:sun?C.red:C.text,fontSize:13.5,textTransform:"capitalize"}}>{cDayLbl(d)}</b><div style={{flex:1}}/>{can&&<button onClick={()=>newAt(d)} style={fBtn(C.accent,false,{padding:"1px 9px",minHeight:0})}>＋</button>}</div>
+          <div style={{display:"flex",flexDirection:"column",gap:5}}>{L.map(it=><Chip key={it.id} it={it} big/>)}</div>
+          {A.length>0&&<div style={{fontSize:11.5,color:C.red,marginTop:6,fontWeight:700}}>⛔ {A.map(a=>`${name(a.emp)} — ${(ABS_TYPES.find(x=>x[0]===a.type)||ABS_TYPES[2])[1].toLowerCase()}`).join(", ")}</div>}
+          {!sun&&fr.length>0&&<div style={{fontSize:11,color:C.dim,marginTop:6}}>свободны: {fr.map(e=>e.name.split(" ")[0]).join(", ")}</div>}
+          {!L.length&&!A.length&&<div style={{fontSize:11.5,color:C.dim}}>—</div>}</div>;})}</div>}
+    {view==="crew"&&<div style={fCard({padding:0,overflowX:"auto"})}><table className="fin-tbl" style={{minWidth:900,tableLayout:"fixed"}}><thead><tr><th style={{width:130}}>Сборщик</th>{days.map(d=><th key={d} style={{color:d===today?C.accent:new Date(d+"T12:00").getDay()===0?C.red:C.muted,textTransform:"capitalize"}}>{cDayLbl(d)}</th>)}</tr></thead>
+      <tbody>{emps.filter(e=>fEmp==="all"||e.id===fEmp).map(e=><tr key={e.id}><td style={{fontWeight:800,color:C.text,whiteSpace:"nowrap"}}><CrewAva name={e.name} color={col(e.id)} size={20}/> {e.name}</td>
+        {days.map(d=>{const a=isAbs(d,e.id);const L=items.filter(i=>i.date===d&&(i.crew||[]).includes(e.id)&&vis(i));
+          return <td key={d} onClick={()=>!a&&newAt(d,e.id)} onDragOver={ev=>ev.preventDefault()} onDrop={()=>onDrop(d)} style={{verticalAlign:"top",background:a?"rgba(239,68,68,0.12)":L.length>1?"rgba(245,158,11,0.08)":"transparent",cursor:can?"copy":"default",padding:4}}>
+            {a&&<div onClick={ev=>{ev.stopPropagation();can&&window.confirm(`Убрать отсутствие ${e.name} ${fDot(d)}?`)&&K.op(KX.absDel(a.id));}} style={{fontSize:11,color:C.red,fontWeight:800}}>⛔ {(ABS_TYPES.find(x=>x[0]===a.type)||ABS_TYPES[2])[1]}</div>}
+            <div style={{display:"flex",flexDirection:"column",gap:3}}>{L.map(it=><Chip key={it.id} it={it}/>)}</div></td>;})}</tr>)}</tbody></table></div>}
+    {ed&&<MontEdit ed={ed} setEd={setEd} K={K} emps={emps} opts={opts} can={can} busy={busy} isAbs={isAbs} name={name} col={col}/>}
+    {absEd&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setAbsEd(null)}><div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(420px,100%)",padding:18})}>
+      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>⛔ Отсутствие</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><div style={{gridColumn:"1/-1"}}><div style={fLbl}>Сборщик</div><select value={absEd.emp} onChange={e=>setAbsEd({...absEd,emp:e.target.value})} style={fIn()}>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
+        <div><div style={fLbl}>С</div><input type="date" value={absEd.from} onChange={e=>setAbsEd({...absEd,from:e.target.value,to:absEd.to<e.target.value?e.target.value:absEd.to})} style={fIn()}/></div><div><div style={fLbl}>По</div><input type="date" value={absEd.to} min={absEd.from} onChange={e=>setAbsEd({...absEd,to:e.target.value})} style={fIn()}/></div>
+        <div style={{gridColumn:"1/-1"}}><FinSeg value={absEd.type} onChange={v=>setAbsEd({...absEd,type:v})} opts={ABS_TYPES}/></div></div>
+      <div style={{display:"flex",gap:8,marginTop:14}}><button onClick={()=>{const L=[];for(let d=absEd.from;d<=absEd.to&&L.length<62;d=calAdd(d,1))L.push({emp:absEd.emp,date:d,type:absEd.type});K.op(KX.absAdd(L));setAbsEd(null);}} style={fBtn(C.red,true,{flex:1,padding:11})}>✓ Сохранить</button><button onClick={()=>setAbsEd(null)} style={fBtn(C.muted,false)}>Отмена</button></div></div></div>}
+  </div>;}
+function MontEdit({ed,setEd,K,emps,opts,can,busy,isAbs,name,col}){const isNew=!ed.id;const set=p=>setEd({...ed,...p});
+  const save=()=>{if(!ed.order&&!ed.note.trim()&&ed.type!=="store"){window.alert("Укажите заказ или описание");return;}const base={date:ed.date,type:ed.type,order:ed.order||null,crew:ed.crew||[],time:(ed.time||"").trim(),note:(ed.note||"").trim()};
+    if(isNew){const L=[];let d=ed.date;for(let i=0;L.length<Math.max(1,+ed.days||1)&&i<40;i++){if(new Date(d+"T12:00").getDay()!==0)L.push({...base,date:d});d=calAdd(d,1);}K.op(KX.planAdd(L));}
+    else K.op(KX.planSet({id:ed.id,...base}));setEd(null);};
+  const tog=e=>set({crew:(ed.crew||[]).includes(e)?ed.crew.filter(x=>x!==e):[...(ed.crew||[]),e]});
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:10}} onClick={()=>setEd(null)}>
+    <div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(560px,100%)",padding:18,maxHeight:"94vh",overflowY:"auto"})}>
+      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>{isNew?"＋ Новая запись":"Запись"} · {cDayLbl(ed.date)}</div>
+      <fieldset disabled={!can} style={{border:"none",padding:0,margin:0,display:"grid",gap:10}}>
+        <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{MONT_TYPES.map(t=><button key={t[0]} onClick={()=>set({type:t[0]})} style={{background:ed.type===t[0]?t[2]:`${t[2]}1a`,color:ed.type===t[0]?"#00132f":t[2],border:`1px solid ${t[2]}88`,borderRadius:9,padding:"6px 11px",fontWeight:800,fontSize:12.5,cursor:"pointer"}}>{t[1]}</button>)}</div>
+        <div style={{display:"grid",gridTemplateColumns:isNew?"1fr 1fr 90px":"1fr 1fr",gap:8}}>
+          <div><div style={fLbl}>Дата</div><input type="date" value={ed.date} onChange={e=>set({date:e.target.value})} style={fIn()}/></div>
+          <div><div style={fLbl}>Время</div><input value={ed.time||""} onChange={e=>set({time:e.target.value})} placeholder="13:00 / после обеда" style={fIn()}/></div>
+          {isNew&&<div><div style={fLbl}>Дней</div><input type="number" min={1} max={20} value={ed.days} onChange={e=>set({days:e.target.value})} style={fIn({textAlign:"center"})}/></div>}</div>
+        <div><div style={fLbl}>Заказ</div><FinOrderPick value={ed.order} onChange={v=>set({order:v})} opts={opts} placeholder="№ заказа или пусто (склад, Вияр…)"/></div>
+        <div><div style={fLbl}>Бригада</div><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{emps.map(e=>{const on=(ed.crew||[]).includes(e.id);const a=isAbs(ed.date,e.id);const b=busy(ed.date,e.id,ed.id);
+          return <button key={e.id} onClick={()=>tog(e.id)} title={a?"отсутствует":b.length?"уже занят: "+b.map(x=>(x.order?"№"+x.order+" ":"")+montType(x.type)[1]).join(", "):""} style={{display:"inline-flex",alignItems:"center",gap:6,background:on?`${col(e.id)}33`:"transparent",border:`1.5px solid ${on?col(e.id):a?C.red:b.length?"#f59e0b":C.border}`,color:a?C.red:C.text,borderRadius:20,padding:"4px 10px 4px 4px",fontSize:12.5,fontWeight:on?800:600,cursor:"pointer",textDecoration:a?"line-through":"none"}}>
+            <CrewAva name={e.name} color={col(e.id)} size={22}/>{e.name}{b.length>0&&!a&&<span style={{color:"#f59e0b",fontSize:10.5}}>● {b.map(x=>x.order?"№"+x.order:montType(x.type)[1]).join(",")}</span>}</button>;})}</div></div>
+        <div><div style={fLbl}>Примечание</div><input value={ed.note||""} onChange={e=>set({note:e.target.value})} placeholder="Вияр 14–17, столешница, регулировка карго…" style={fIn()}/></div>
+      </fieldset>
+      {can?<div style={{display:"flex",gap:8,marginTop:14,flexWrap:"wrap"}}><button onClick={save} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Сохранить</button>
+        {!isNew&&<button onClick={()=>{K.op(KX.planAdd([{date:calAdd(ed.date,new Date(calAdd(ed.date,1)+"T12:00").getDay()===0?2:1),type:ed.type,order:ed.order,crew:ed.crew,time:ed.time,note:ed.note}]));setEd(null);}} style={fBtn(C.blue,false)}>⧉ На след. день</button>}
+        {!isNew&&<button onClick={()=>{if(window.confirm("Удалить запись?")){K.op(KX.planDel(ed.id));setEd(null);}}} style={fBtn(C.red,false)}>Удалить</button>}
+        <button onClick={()=>setEd(null)} style={fBtn(C.muted,false)}>Отмена</button></div>
+      :<div style={{marginTop:12,display:"flex",justifyContent:"flex-end"}}><button onClick={()=>setEd(null)} style={fBtn(C.muted,false)}>Закрыть</button></div>}
+    </div></div>;}
+
+// ═══ ПРИЛОЖЕНИЕ СБОРЩИКА (#smena) — без входа в CRM, вход по личному PIN ═══
+async function crewRpc(fn,body){const r=await fetchT(`${SB_URL}/rest/v1/rpc/${fn}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`},body:JSON.stringify(body||{})},20000);
+  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||`HTTP ${r.status}`);if(j&&j.err)throw Object.assign(new Error(j.err),{auth:true});return j;}
+const CREW_LS="garno_crew_me",CREW_Q="garno_crew_q";
+function CrewApp(){
+  const [me,setMe]=useState(()=>{try{return JSON.parse(localStorage.getItem(CREW_LS)||"null");}catch{return null;}});
+  useEffect(()=>{C=DARK;document.body.style.background="#00132f";},[]);
+  const out=()=>{try{localStorage.removeItem(CREW_LS);}catch{}setMe(null);};
+  return <div className="fin-g crew-app" style={{minHeight:"100dvh",background:"radial-gradient(120% 60% at 50% 0%,#0b2a5c 0%,#00132f 60%)",color:"#fff",fontFamily:"'DM Sans','Segoe UI',sans-serif",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
+    <FinStyle/><style>{`.crew-app *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}.crew-app input,.crew-app select{font-size:16px!important}@keyframes crewPulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.45)}50%{box-shadow:0 0 0 18px rgba(34,197,94,0)}}`}</style>
+    {me?<CrewHome me={me} onOut={out}/>:<CrewLogin onIn={m=>{try{localStorage.setItem(CREW_LS,JSON.stringify(m));}catch{}setMe(m);}}/>}
+  </div>;}
+function CrewLogin({onIn}){const [list,setList]=useState(null);const [err,setErr]=useState("");const [pick,setPick]=useState(null);const [pin,setPin]=useState("");const [busy,setBusy]=useState(false);
+  useEffect(()=>{crewRpc("garno_crew_emps",{}).then(setList).catch(e=>setErr(e.message));},[]);
+  const go=async()=>{if(!pin||busy)return;setBusy(true);setErr("");try{const s=await crewRpc("garno_crew",{p_emp:pick.id,p_pin:pin,p_op:"state",p_arg:{}});onIn({id:pick.id,name:pick.name,pin,emps:list});}catch(e){setErr(e.message);}finally{setBusy(false);}};
+  return <div style={{maxWidth:460,margin:"0 auto",padding:"30px 16px"}}>
+    <div style={{textAlign:"center",marginBottom:22}}><div style={{fontFamily:"'Russo One',sans-serif",fontSize:30,color:"#e3b860",letterSpacing:2}}>GARNO</div><div style={{fontSize:15,color:"#cbd5e1"}}>Смены бригады</div></div>
+    {err&&<div style={{background:"rgba(239,68,68,0.15)",border:"1px solid rgba(239,68,68,0.5)",color:"#fca5a5",borderRadius:12,padding:"10px 12px",marginBottom:12,fontSize:14}}>⚠ {err}</div>}
+    {!pick?<>{!list&&!err&&<div style={{textAlign:"center",color:"#94a3b8"}}>Загрузка…</div>}
+      <div style={{fontSize:13,color:"#94a3b8",marginBottom:8}}>Кто вы?</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>{(list||[]).map((e,i)=><button key={e.id} onClick={()=>{setPick(e);setPin("");setErr("");}} style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.3)",borderRadius:16,padding:"16px 10px",color:"#fff",display:"flex",flexDirection:"column",alignItems:"center",gap:8,cursor:"pointer"}}>
+        <CrewAva name={e.name} color={CREW_COLORS[i%CREW_COLORS.length]} size={44}/><span style={{fontWeight:800,fontSize:15}}>{e.name}</span>{!e.pin&&<span style={{fontSize:10.5,color:"#f59e0b"}}>PIN не задан</span>}</button>)}</div></>
+    :<div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.3)",borderRadius:20,padding:22,textAlign:"center"}}>
+      <div style={{fontSize:20,fontWeight:900,marginBottom:14}}>{pick.name}</div>
+      <input autoFocus type="text" inputMode="numeric" className="g-pin" autoComplete="off" name="garno-crew-pin" data-lpignore="true" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="PIN" style={{width:"100%",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(191,164,126,0.5)",borderRadius:14,padding:14,color:"#fff",fontSize:28,textAlign:"center",letterSpacing:10,outline:"none"}}/>
+      <button onClick={go} disabled={busy} style={{width:"100%",marginTop:12,background:"linear-gradient(135deg,#bfa47e,#e3b860)",color:"#00132f",border:"none",borderRadius:14,padding:15,fontSize:17,fontWeight:900,cursor:"pointer"}}>{busy?"Проверяю…":"Войти"}</button>
+      <button onClick={()=>setPick(null)} style={{marginTop:10,background:"none",border:"none",color:"#94a3b8",fontSize:14,cursor:"pointer"}}>← другой сотрудник</button></div>}
+    <div style={{fontSize:12,color:"#64748b",textAlign:"center",marginTop:22,lineHeight:1.5}}>PIN выдаёт администратор. Чтобы открыть как приложение: Safari → «Поделиться» → «На экран Домой».</div>
+  </div>;}
+function CrewHome({me,onOut}){
+  const [S,setS]=useState(null);const [err,setErr]=useState("");const [now,setNow]=useState(Date.now());const [tab,setTab]=useState("shift");const [sheet,setSheet]=useState(null);const [ask,setAsk]=useState(null);const [busy,setBusy]=useState(false);const [toast,setToast]=useState("");
+  const [q,setQ]=useState(()=>{try{return JSON.parse(localStorage.getItem(CREW_Q)||"[]");}catch{return [];}});
+  const [consent,setConsent]=useState(()=>{try{return localStorage.getItem("garno_geo_ok")||"";}catch{return "";}});
+  const off=useRef(0);const call=(op,arg)=>crewRpc("garno_crew",{p_emp:me.id,p_pin:me.pin,p_op:op,p_arg:arg||{}});
+  const load=async()=>{try{const s=await call("state");off.current=s.now-Date.now();setS(s);setErr("");}catch(e){if(e.auth){window.alert(e.message);onOut();}else setErr(e.message);}};
+  const saveQ=L=>{setQ(L);try{localStorage.setItem(CREW_Q,JSON.stringify(L));}catch{}};
+  const flushQ=async()=>{let L=[];try{L=JSON.parse(localStorage.getItem(CREW_Q)||"[]");}catch{}if(!L.length)return;const rest=[];for(const e of L){try{await call("ev",e);}catch(x){if(x.auth)continue;rest.push(e);}}saveQ(rest);if(rest.length<L.length)load();};
+  useEffect(()=>{load();flushQ();const id=setInterval(()=>setNow(Date.now()),1000);const r=setInterval(()=>{if(document.visibilityState==="visible"){load();flushQ();}},60000);
+    const vis=()=>{if(document.visibilityState==="visible"){load();flushQ();}};document.addEventListener("visibilitychange",vis);return()=>{clearInterval(id);clearInterval(r);document.removeEventListener("visibilitychange",vis);};},[]);
+  const tnow=now+off.current;
+  const evs=useMemo(()=>{const srv=(S&&S.ev)||[];const ids=new Set(srv.map(e=>e.id));return [...srv,...q.filter(e=>!ids.has(e.id)).map(e=>({...e,emp:me.id,pending:true}))];},[S,q]);
+  const shifts=useMemo(()=>crewShifts(evs,tnow),[evs,Math.floor(tnow/15000)]);
+  const open=shifts.find(s=>s.open);const cur=open?crewCalc(open,tnow):null;const today=fIso(new Date(tnow));
+  const todayMs=shifts.filter(s=>s.day===today).reduce((a,s)=>a+(s.open?crewCalc(s,tnow).work:s.work),0);
+  const lastAuto=shifts.filter(s=>s.auto&&tnow-s.endAt<3*86400000).slice(-1)[0];
+  // позиция раз в 5 минут, пока открыто приложение и идёт смена
+  useEffect(()=>{if(!open||consent!=="yes")return;const ping=async()=>{if(document.visibilityState!=="visible")return;const g=await crewGeo(10000);if(g.g)call("pos",{g:g.g,dev:crewDev()}).catch(()=>{});};ping();const id=setInterval(ping,CREW_PING);return()=>clearInterval(id);},[!!open,consent]);
+  const flash=m=>{setToast(m);setTimeout(()=>setToast(""),2500);};
+  const send=async(kind,extra)=>{setBusy(true);const g=consent==="yes"||kind==="start"||kind==="close"?await crewGeo():{ge:"без геопозиции"};
+    const e={id:fid(),kind,at:Date.now()+off.current,dev:crewDev(),...(g.g?{g:g.g}:{ge:g.ge}),...(extra||{})};
+    if(g.g&&consent!=="yes"){setConsent("yes");try{localStorage.setItem("garno_geo_ok","yes");}catch{}}
+    try{await call("ev",e);await load();flash(kind==="start"?"✓ Смена начата":kind==="close"?"✓ Смена закрыта":kind==="lunch"?"🍽 Приятного аппетита":"✓ Заказ сменён");}
+    catch(x){if(x.auth){window.alert(x.message);onOut();return;}saveQ([...q,e]);flash("⏳ Нет связи — отправлю, когда появится интернет");}
+    finally{setBusy(false);setAsk(null);setSheet(null);}};
+  const orders=(S&&S.orders)||[];const plan=((S&&S.plan)||[]).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.time||"").localeCompare(String(b.time||"")));
+  const ename=id=>((me.emps||[]).find(e=>e.id===id)||{name:"?"}).name;
+  const B=(bg,x={})=>({width:"100%",border:"none",borderRadius:18,padding:"16px",fontSize:17,fontWeight:900,cursor:"pointer",color:"#00132f",background:bg,...x});
+  const card={background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14};
+  if(!S&&!err)return <div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>Загрузка…</div>;
+  return <div style={{maxWidth:520,margin:"0 auto",padding:"12px 14px 96px"}}>
+    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}><CrewAva name={me.name} color="#e3b860" size={38}/><div style={{flex:1}}><div style={{fontWeight:900,fontSize:17}}>{me.name}</div><div style={{fontSize:12,color:"#94a3b8"}}>{new Date(tnow).toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}</div></div>
+      <button onClick={()=>{load();flushQ();}} style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",borderRadius:12,width:40,height:40,fontSize:16}}>↻</button>
+      <button onClick={()=>window.confirm("Выйти из аккаунта на этом телефоне?")&&onOut()} style={{background:"none",border:"none",color:"#64748b",fontSize:13}}>выйти</button></div>
+    {err&&<div style={{...card,borderColor:"rgba(239,68,68,0.5)",color:"#fca5a5",marginBottom:10,fontSize:13}}>⚠ Нет связи с сервером: {err}</div>}
+    {q.length>0&&<div style={{...card,borderColor:"rgba(245,158,11,0.5)",color:"#fbbf24",marginBottom:10,fontSize:13}}>⏳ {q.length} действ. ждут отправки — нужен интернет</div>}
+    {lastAuto&&!open&&<div style={{...card,background:"rgba(239,68,68,0.12)",borderColor:"rgba(239,68,68,0.55)",marginBottom:10,fontSize:13.5}}><b style={{color:"#f87171"}}>! Смена {fDot(lastAuto.day)} не была закрыта</b><br/>Она закрыта автоматически на 19:00. Если работали дольше — скажите администратору.</div>}
+    {tab==="shift"&&<>
+      {consent!=="yes"&&<div style={{...card,marginBottom:12,borderColor:"rgba(56,189,248,0.5)"}}><div style={{fontWeight:900,marginBottom:6}}>📍 Геопозиция</div><div style={{fontSize:13.5,color:"#cbd5e1",lineHeight:1.5}}>Приложение передаёт место только когда вы нажимаете «Начать / Обед / Закрыть смену» и пока оно открыто во время смены. В фоне и после смены — нет.</div>
+        <button onClick={async()=>{const g=await crewGeo();if(g.g){setConsent("yes");try{localStorage.setItem("garno_geo_ok","yes");}catch{}flash("✓ Доступ к геопозиции есть");}else{setConsent("no");window.alert("Геопозиция: "+g.ge+".\nВключите: Настройки → Конфиденциальность → Службы геолокации → Safari (или это приложение) → «При использовании».");}}} style={B("#38bdf8",{marginTop:10,padding:12,fontSize:15})}>Разрешить геопозицию</button></div>}
+      <div style={{...card,textAlign:"center",padding:"22px 14px",marginBottom:12,borderColor:open?(cur.onLunch?"rgba(245,158,11,0.6)":"rgba(34,197,94,0.6)"):"rgba(191,164,126,0.25)"}}>
+        <div style={{fontSize:13,color:"#94a3b8",fontWeight:800,textTransform:"uppercase",letterSpacing:1}}>Отработано сегодня</div>
+        <div style={{fontSize:52,fontWeight:900,fontVariantNumeric:"tabular-nums",letterSpacing:1,color:open?(cur.onLunch?"#f59e0b":"#4ade80"):"#fff",lineHeight:1.15}}>{cHMS(todayMs)}</div>
+        {open?<div style={{marginTop:6,fontSize:15}}>{cur.onLunch?<span style={{color:"#f59e0b",fontWeight:900}}>🍽 Обед до {cT(open.lunch.to)} · ещё {cAgo(open.lunch.to-tnow)}</span>
+          :<><span style={{color:"#4ade80",fontWeight:900}}>● На смене</span> с {cT(open.start)}<div style={{marginTop:6,fontSize:16}}><b style={{color:"#e3b860"}}>{cur.cur.order?"№"+cur.cur.order:"Без заказа"}</b> · {crewStage(cur.cur.stage)[1]}{(orders.find(o=>o.num===cur.cur.order)||{}).client?<div style={{fontSize:13,color:"#94a3b8"}}>{(orders.find(o=>o.num===cur.cur.order)||{}).client}</div>:null}</div></>}</div>
+        :<div style={{marginTop:6,fontSize:14,color:"#94a3b8"}}>Смена не начата</div>}</div>
+      {!open&&<button disabled={busy} onClick={()=>setSheet({kind:"start",order:(plan.find(p=>p.date===today&&p.order)||{}).order||null,stage:(()=>{const tp=plan.find(p=>p.date===today);return tp&&montType(tp.type)[3]||"workshop";})()})} style={B("linear-gradient(135deg,#22c55e,#4ade80)",{padding:"24px 16px",fontSize:22,animation:"crewPulse 2.2s infinite"})}>▶ Начать смену</button>}
+      {open&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
+        {!open.lunch&&<button disabled={busy} onClick={()=>setAsk({kind:"lunch",t:"Начать обед?",s:"Обед — 1 час. Время обеда не оплачивается."})} style={B("linear-gradient(135deg,#f59e0b,#fbbf24)")}>🍽 Обед</button>}
+        <button disabled={busy||cur.onLunch} onClick={()=>setSheet({kind:"switch",order:cur.cur.order,stage:cur.cur.stage})} style={B("rgba(56,189,248,0.9)",{gridColumn:open.lunch?"1/-1":"auto",opacity:cur.onLunch?0.4:1})}>🔁 Сменить заказ</button></div>}
+      {open&&cur.lunchDone&&<button disabled={busy} onClick={()=>setAsk({kind:"close",t:"Закрыть смену?",s:`Сегодня отработано ${cHM(todayMs)}. Будет записано время, место и телефон, с которого закрыта смена.`})} style={B("linear-gradient(135deg,#dc2626,#ef4444)",{marginTop:12,padding:"26px 16px",fontSize:22,color:"#fff"})}>■ Закрыть смену</button>}
+      {open&&!cur.lunchDone&&!cur.onLunch&&<button disabled={busy} onClick={()=>setAsk({kind:"close",t:"Закрыть смену без обеда?",s:`Обед не отмечен. Отработано ${cHM(todayMs)}.`})} style={{marginTop:14,width:"100%",background:"none",border:"1px solid rgba(239,68,68,0.5)",color:"#f87171",borderRadius:14,padding:12,fontSize:14,fontWeight:800}}>■ Закрыть смену без обеда</button>}
+      {plan.filter(p=>p.date===today).length>0&&<div style={{...card,marginTop:14}}><div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ПЛАН НА СЕГОДНЯ</div>{plan.filter(p=>p.date===today).map(p=><CrewPlanRow key={p.id} p={p} orders={orders} ename={ename} me={me}/>)}</div>}
+      <div style={{fontSize:11.5,color:"#64748b",textAlign:"center",marginTop:16,lineHeight:1.5}}>Если не закрыть смену до 23:00, она закроется автоматически на 19:00 и будет отмечена для администратора.</div>
+    </>}
+    {tab==="log"&&<CrewMyLog shifts={shifts} evs={evs}/>}
+    {tab==="money"&&<CrewMyMoney S={S} shifts={shifts} tnow={tnow}/>}
+    {tab==="plan"&&<div>{plan.length?plan.map(p=><div key={p.id} style={{...card,marginBottom:8}}><div style={{fontSize:12.5,color:p.date===today?"#e3b860":"#94a3b8",fontWeight:800,textTransform:"capitalize"}}>{cDayLbl(p.date)}{p.date===today?" · сегодня":""}</div><CrewPlanRow p={p} orders={orders} ename={ename} me={me}/></div>):<div style={{...card,color:"#94a3b8",textAlign:"center"}}>В календаре монтажа для вас пока ничего нет</div>}
+      {((S&&S.abs)||[]).length>0&&<div style={{...card,marginTop:8,color:"#f87171",fontSize:13}}>⛔ Отсутствие: {(S.abs||[]).map(a=>fDot(a.date).slice(0,5)).join(", ")}</div>}</div>}
+    {toast&&<div style={{position:"fixed",left:"50%",bottom:"calc(90px + env(safe-area-inset-bottom))",transform:"translateX(-50%)",background:"#0b2a5c",border:"1px solid #e3b860",color:"#fff",borderRadius:14,padding:"10px 16px",fontWeight:800,zIndex:50,whiteSpace:"nowrap"}}>{toast}</div>}
+    <div style={{position:"fixed",left:0,right:0,bottom:0,background:"rgba(0,10,30,0.96)",borderTop:"1px solid rgba(191,164,126,0.25)",display:"flex",paddingBottom:"env(safe-area-inset-bottom)",zIndex:40}}>
+      {[["shift","⏱","Смена"],["log","📒","Журнал"],["money","💰","Часы и деньги"],["plan","📅","План"]].map(([k,i,l])=><button key={k} onClick={()=>setTab(k)} style={{flex:1,background:"none",border:"none",color:tab===k?"#e3b860":"#94a3b8",padding:"9px 2px 8px",display:"flex",flexDirection:"column",alignItems:"center",gap:2,fontSize:11,fontWeight:tab===k?900:600}}><span style={{fontSize:20}}>{i}</span>{l}</button>)}</div>
+    {sheet&&<CrewPick sheet={sheet} setSheet={setSheet} orders={orders} plan={plan.filter(p=>p.date===today)} busy={busy} onGo={(o,st)=>setAsk({kind:sheet.kind,t:sheet.kind==="start"?"Действительно начать смену?":"Сменить заказ?",s:`${o?"№"+o+((orders.find(x=>x.num===o)||{}).client?" · "+(orders.find(x=>x.num===o)||{}).client:""):"Без заказа"} · ${crewStage(st)[1]}`,extra:{order:o||null,stage:st}})}/>}
+    {ask&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:60,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>!busy&&setAsk(null)}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"20px 16px calc(20px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520}}>
+        <div style={{fontSize:20,fontWeight:900,marginBottom:6}}>{ask.t}</div><div style={{fontSize:14.5,color:"#cbd5e1",marginBottom:16,lineHeight:1.45}}>{ask.s}</div>
+        <button disabled={busy} onClick={()=>send(ask.kind,ask.extra)} style={B(ask.kind==="close"?"linear-gradient(135deg,#dc2626,#ef4444)":ask.kind==="lunch"?"linear-gradient(135deg,#f59e0b,#fbbf24)":"linear-gradient(135deg,#22c55e,#4ade80)",{color:ask.kind==="close"?"#fff":"#00132f"})}>{busy?"📍 Определяю место…":"Да, подтверждаю"}</button>
+        <button disabled={busy} onClick={()=>setAsk(null)} style={{width:"100%",marginTop:8,background:"none",border:"none",color:"#94a3b8",fontSize:15,padding:10}}>Отмена</button></div></div>}
+  </div>;}
+function CrewPlanRow({p,orders,ename,me}){const T=montType(p.type);const o=orders.find(x=>x.num===p.order);
+  return <div style={{display:"flex",gap:8,alignItems:"flex-start",padding:"5px 0"}}><span style={{width:5,alignSelf:"stretch",borderRadius:3,background:T[2]}}/><div style={{flex:1}}>
+    <div style={{fontWeight:900,fontSize:15}}>{p.order&&<span style={{color:"#e3b860"}}>№{p.order} </span>}<span style={{color:T[2]}}>{T[1]}</span>{p.time&&<span style={{color:"#94a3b8",fontWeight:600}}> · {p.time}</span>}</div>
+    {o&&o.client&&<div style={{fontSize:13,color:"#cbd5e1"}}>{o.client}</div>}{p.note&&<div style={{fontSize:13,color:"#94a3b8"}}>{p.note}</div>}
+    {(p.crew||[]).length>1&&<div style={{fontSize:12,color:"#94a3b8",marginTop:2}}>с вами: {(p.crew||[]).filter(x=>x!==me.id).map(ename).join(", ")}</div>}</div></div>;}
+function CrewPick({sheet,setSheet,orders,plan,onGo,busy}){const [q,setQ]=useState("");const [o,setO]=useState(sheet.order||null);const [st,setSt]=useState(sheet.stage||"workshop");const ql=q.trim().toLowerCase();
+  const L=orders.filter(x=>!ql||x.num.includes(ql)||String(x.client||"").toLowerCase().includes(ql)).slice(0,ql?40:12);
+  const row=(num,label,sub,onClick,on)=><button key={num+label} onClick={onClick} style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",background:on?"rgba(227,184,96,0.18)":"rgba(255,255,255,0.04)",border:`1.5px solid ${on?"#e3b860":"rgba(255,255,255,0.1)"}`,borderRadius:13,padding:"11px 12px",color:"#fff",marginBottom:6}}>
+    <b style={{color:"#e3b860",fontSize:16,minWidth:58}}>{num}</b><span style={{flex:1,fontSize:14}}>{label}{sub&&<div style={{fontSize:12,color:"#94a3b8"}}>{sub}</div>}</span>{on&&<span style={{color:"#e3b860",fontSize:18}}>✓</span>}</button>;
+  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:55,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>setSheet(null)}>
+    <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"16px 14px calc(16px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520,maxHeight:"90dvh",display:"flex",flexDirection:"column"}}>
+      <div style={{fontSize:19,fontWeight:900,marginBottom:10}}>{sheet.kind==="start"?"Начать смену":"Сменить заказ"}</div>
+      <div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ТИП РАБОТЫ</div>
+      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>{CREW_STAGES.map(s=><button key={s[0]} onClick={()=>setSt(s[0])} style={{background:st===s[0]?s[3]:"rgba(255,255,255,0.05)",color:st===s[0]?"#00132f":"#fff",border:`1.5px solid ${s[3]}`,borderRadius:13,padding:"12px",fontSize:16,fontWeight:900}}>{s[0]==="install"?"🔧 ":"🏭 "}{s[1]}</button>)}</div>
+      <div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЗАКАЗ</div>
+      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 № заказа или фамилия клиента" style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:12,padding:"11px 12px",color:"#fff",outline:"none",marginBottom:8}}/>
+      <div style={{overflowY:"auto",flex:1,minHeight:120}}>
+        {!ql&&plan.filter(p=>p.order).map(p=>row("№"+p.order,"по плану: "+montType(p.type)[1]+(p.time?" · "+p.time:""),(orders.find(x=>x.num===p.order)||{}).client,()=>{setO(p.order);if(montType(p.type)[3])setSt(montType(p.type)[3]);},o===p.order))}
+        {row("—","Без заказа (цех, склад)",null,()=>setO(null),o===null)}
+        {L.map(x=>row("№"+x.num,x.client||"",null,()=>setO(x.num),o===x.num))}</div>
+      <button disabled={busy} onClick={()=>onGo(o,st)} style={{marginTop:10,width:"100%",border:"none",borderRadius:16,padding:16,fontSize:17,fontWeight:900,color:"#00132f",background:"linear-gradient(135deg,#22c55e,#4ade80)"}}>Далее →</button></div></div>;}
+function CrewMyLog({shifts,evs}){const list=[...shifts].reverse().slice(0,45);
+  return <div>{list.map(s=><div key={s.id} style={{background:s.auto?"rgba(239,68,68,0.1)":"rgba(255,255,255,0.05)",border:`1px solid ${s.auto?"rgba(239,68,68,0.5)":"rgba(191,164,126,0.2)"}`,borderRadius:16,padding:12,marginBottom:8}}>
+    <div style={{display:"flex",alignItems:"center"}}><b style={{textTransform:"capitalize",fontSize:15}}>{cDayLbl(s.day)}</b><div style={{flex:1}}/><b style={{fontSize:17,color:s.open?"#4ade80":"#fff",fontVariantNumeric:"tabular-nums"}}>{cHM(s.work)}</b></div>
+    {s.auto&&<div style={{color:"#f87171",fontWeight:800,fontSize:13,marginTop:4}}>! Не закрыта до 23:00 — засчитано до 19:00</div>}
+    <div style={{marginTop:6,display:"flex",flexDirection:"column",gap:3}}>{s.evs.map(e=>{const K=CREW_KIND[e.kind]||["•",e.kind,"#94a3b8"];return <div key={e.id} style={{display:"flex",gap:8,fontSize:13,color:"#cbd5e1"}}><span style={{minWidth:42,fontVariantNumeric:"tabular-nums",color:"#fff"}}>{cT(e.at)}</span><span style={{color:K[2],fontWeight:800}}>{K[0]} {K[1]}</span>{e.order&&<span style={{color:"#e3b860"}}>№{e.order}</span>}{e.stage&&<span>{crewStage(e.stage)[1]}</span>}{e.pending&&<span style={{color:"#fbbf24"}}>⏳</span>}{(e.kind==="start"||e.kind==="close")&&<span style={{color:e.g?"#4ade80":"#f87171"}}>{e.g?"📍":"📍✕"}</span>}</div>;})}
+      {s.auto&&<div style={{fontSize:13,color:"#f87171"}}><span style={{minWidth:42,display:"inline-block"}}>19:00</span> ! закрыта автоматически</div>}</div></div>)}
+    {!list.length&&<div style={{textAlign:"center",color:"#94a3b8",padding:30}}>Смен пока нет</div>}</div>;}
+function CrewMyMoney({S,shifts,tnow}){if(!S)return null;const emp=S.emp;const pw=S.pw||[];const d=fIso(new Date(tnow));const h=fHalf(d);const [y,m]=d.split("-").map(Number);const cm=fMonthRange(d.slice(0,7));const pm=fMonthRange(fIso(new Date(y,m-2,1)).slice(0,7));
+  const mn=d=>new Date(d+"T12:00").toLocaleDateString("ru-RU",{month:"long"});const blocks=[[`Эта половина месяца · ${fDot(h.start).slice(0,5)}–${fDot(h.end).slice(0,5)}`,h.start,h.end],[`Этот месяц · ${mn(cm.from)}`,cm.from,cm.to],[`Прошлый месяц · ${mn(pm.from)}`,pm.from,pm.to]];
+  const st=(from,to)=>{const ps=(S.periods||[]).filter(p=>p.start>=from&&p.end<=to);if(!ps.length)return null;return ps.map(p=>{const T=FIN_TS_ST[p.status]||FIN_TS_ST.draft;return <span key={p.id} style={{color:p.status==="paid"?"#4ade80":"#fbbf24",fontWeight:800,marginRight:8}}>{fDot(p.start).slice(0,5)}–{fDot(p.end).slice(0,5)}: {p.status==="paid"?"выплачено ✓":p.status==="approved"?"утверждено, ждёт выплаты":"не выплачено"}</span>;});};
+  const cm2=crewStats(shifts,emp,cm.from,cm.to,pw);
+  return <div>
+    <div style={{fontSize:13,color:"#94a3b8",marginBottom:8}}>Ставка сейчас: <b style={{color:"#e3b860"}}>{finRateAt(emp,d)} zł/ч</b></div>
+    {blocks.map(([t,a,b])=>{const X=crewStats(shifts,emp,a,b,pw);return <div key={t} style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}>
+      <div style={{fontSize:13,color:"#94a3b8",fontWeight:800}}>{t}</div>
+      <div style={{display:"flex",alignItems:"baseline",gap:14,marginTop:4}}><div><span style={{fontSize:30,fontWeight:900}}>{cHM(X.ms)}</span> <span style={{color:"#94a3b8"}}>ч</span></div><div style={{flex:1}}/><div style={{fontSize:24,fontWeight:900,color:"#e3b860"}}>{fmtZ(X.total)}</div></div>
+      {X.extra>0&&<div style={{fontSize:12.5,color:"#94a3b8"}}>по ставке {fmtZ(X.money)} + доплаты {fmtZ(X.extra)}</div>}
+      <div style={{fontSize:12.5,marginTop:4}}>{st(a,b)}</div></div>;})}
+    <div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЭТОТ МЕСЯЦ ПО ТИПАМ РАБОТ</div>
+      {CREW_STAGES.map(s=><div key={s[0]} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:s[3],fontWeight:800}}>{s[1]}</span><b>{cHM(cm2.bySt[s[0]]||0)}</b></div>)}</div>
+    <div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЭТОТ МЕСЯЦ ПО ЗАКАЗАМ</div>
+      {Object.entries(cm2.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,v])=><div key={k} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:k?"#e3b860":"#94a3b8",fontWeight:800}}>{k?"№"+k:"Без заказа"}</span><b>{cHM(v)}</b></div>)}
+      {!Object.keys(cm2.byOrd).length&&<div style={{color:"#64748b"}}>—</div>}</div>
+    {pw.filter(x=>x.date>=pm.from).length>0&&<div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ДОПЛАТЫ</div>
+      {pw.filter(x=>x.date>=pm.from).sort((a,b)=>a.date<b.date?1:-1).map((x,i)=><div key={i} style={{display:"flex",gap:8,fontSize:14,padding:"3px 0"}}><span style={{color:"#94a3b8",minWidth:46}}>{fDot(x.date).slice(0,5)}</span><span style={{flex:1}}>{x.order?<b style={{color:"#e3b860"}}>№{x.order} </b>:null}{x.note}</span><b>{fmtZ(+x.amount)}</b></div>)}</div>}
+  </div>;}
 
 
 function SettingsPage({db,updateDb,lang,t,srcList,setDomains,currentUser}){
@@ -11176,6 +11737,9 @@ function SalesPage({sales,setSales,setSalesNow,updateDb,t,lang,leads,onOpenLead,
 
 // ─── MAIN APP ─────────────────────────────────────────────────────────────────
 export default function App(){
+  const [crew,setCrew]=useState(isCrewHash);
+  useEffect(()=>{const h=()=>setCrew(isCrewHash());window.addEventListener("hashchange",h);return()=>window.removeEventListener("hashchange",h);},[]);
+  if(crew)return <ErrorBoundary><CrewApp/></ErrorBoundary>; // приложение сборщика: вход по личному PIN, CRM не загружается
   return <ErrorBoundary><AuthGate/></ErrorBoundary>;
 }
 
@@ -11386,6 +11950,8 @@ function GarnoCRM(){
   const {db,status,syncLabel,syncError,refresh,updateDb,setDomains,domainsState}=useDatabase();
   useAurumSheen();
   const F=useFin(!!db); // финансы: отдельная строка базы (id=3), грузятся после основной
+  const K=useCrewStore(!!db); // смены бригады и календарь монтажа: строка id=4
+  useCrewSync(F,K); // закрытые смены → табели
   const [orderFocus,setOrderFocus]=useState(null);
   const [jrOpen,setJrOpen]=useState(false);const [jrNote,setJrNote]=useState("");const [vaNow,setVaNow]=useState(Date.now());
   useEffect(()=>{const id=setInterval(()=>setVaNow(Date.now()),60000);return()=>clearInterval(id);},[]);
@@ -11740,7 +12306,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 мобильная версия v3 · 02.12</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v4 · бригада · 02.12</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
@@ -11759,6 +12325,8 @@ function GarnoCRM(){
           {page==="orders"     && <OrdersPage db={db} updateDb={updateDb} leads={leads} sales={sales} tasks={tasks} currentUser={currentUser} lang={lang} t={t} onOpenLead={setSelLead} mgr={mgr} F={F} focusNum={orderFocus} onFocused={()=>setOrderFocus(null)}/>}
           {page==="finance"    && <FinancePage db={db} F={F} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
           {page==="timesheets" && <TimesheetsPage db={db} F={F} currentUser={currentUser} lang={lang} updateDb={updateDb} onOpenLead={setSelLead}/>}
+          {page==="crew"       && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
+          {page==="montage"    && <MontagePage db={db} F={F} K={K} currentUser={currentUser}/>}
           
           {ALERTS_PAGE_ON&&page==="alerts"     && <AlertsPage chatHistory={chatHist} setChatHistory={setChatHistory} tasks={tasks} updateDb={updateDb} currentUser={currentUser} t={t} lang={lang} leads={leads} onOpenLead={setSelLead} onGoTasks={()=>setPage("tasks")}/>}
           {(page==="salescenter"||page==="funnel"||page==="analytics")&& <SalesCenterTabs goals={db.goals||[]} initialTab={page==="salescenter"?"center":"funnel"} srcList={srcList} funnels={db.funnels||[]} leads={mLeads} sales={mSales} tasks={tasks} chatHistory={chatHist} currentUser={currentUser} t={t} lang={lang} onOpenLead={setSelLead} updateDb={updateDb} setPage={setPage} setSales={setSales} setSalesNow={setSalesNow}/>}
