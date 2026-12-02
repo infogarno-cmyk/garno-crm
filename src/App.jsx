@@ -10538,7 +10538,8 @@ function loadLeaflet(){if(window.L&&window.L.map)return Promise.resolve(window.L
     const s=document.createElement("script");s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";s.onload=()=>res(window.L);s.onerror=()=>{_leafP=null;rej(new Error("map"));};document.head.appendChild(s);});return _leafP;}
 function CrewMap({points,height=380,focus}){const el=useRef(null);const mp=useRef(null);const lay=useRef(null);const [err,setErr]=useState(false);const fitted=useRef(false);
   useEffect(()=>{let dead=false;loadLeaflet().then(L=>{if(dead||!el.current||mp.current)return;const m=L.map(el.current,{zoomControl:true,attributionControl:true}).setView([52.2297,21.0122],11);
-    L.tileLayer(C===DARK?"https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png":"https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",{maxZoom:19,attribution:"© OpenStreetMap · © CARTO"}).addTo(m);
+    // OpenStreetMap без ключа; в тёмной теме — тот же слой, затемнённый фильтром (CARTO теперь требует API-ключ)
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap",className:C===DARK?"crew-tiles-dk":""}).addTo(m);
     lay.current=L.layerGroup().addTo(m);mp.current=m;setTimeout(()=>m.invalidateSize(),200);draw();}).catch(()=>setErr(true));return()=>{dead=true;if(mp.current){mp.current.remove();mp.current=null;}};},[]);
   const draw=()=>{const L=window.L;if(!L||!mp.current||!lay.current)return;lay.current.clearLayers();const b=[];
     (points||[]).forEach(p=>{if(!p.g)return;const ll=[p.g[0],p.g[1]];b.push(ll);
@@ -10549,7 +10550,7 @@ function CrewMap({points,height=380,focus}){const el=useRef(null);const mp=useRe
   useEffect(draw,[points]);
   useEffect(()=>{if(focus&&mp.current)mp.current.setView([focus[0],focus[1]],15);},[focus]);
   if(err)return <div style={fCard({height,display:"grid",placeItems:"center",color:C.muted})}>Карта не загрузилась (нет интернета?)</div>;
-  return <div ref={el} style={{height,borderRadius:14,overflow:"hidden",border:`1px solid ${C.border}`,background:"#0b1a33",zIndex:0,position:"relative"}}/>;}
+  return <><style>{`.crew-tiles-dk{filter:invert(1) hue-rotate(185deg) brightness(.92) contrast(.88) saturate(.7)}`}</style><div ref={el} style={{height,borderRadius:14,overflow:"hidden",border:`1px solid ${C.border}`,background:"#0b1a33",zIndex:0,position:"relative"}}/></>;}
 
 function CrewAva({name,color,size=30,ring}){return <span style={{width:size,height:size,borderRadius:"50%",background:color,color:"#00132f",fontWeight:900,fontSize:size*0.38,display:"inline-grid",placeItems:"center",flexShrink:0,border:ring?`2px solid ${ring}`:"none"}}>{crewInit(name)}</span>;}
 const crewStatus=(shifts,now)=>{const L=shifts||[];const open=L.find(s=>s.open);if(open)return open.onLunch?"lunch":"work";return "off";};
@@ -12306,7 +12307,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v4 · бригада · 02.12</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v5 · карта OSM · 02.12</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
