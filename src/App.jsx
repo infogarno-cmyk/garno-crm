@@ -882,6 +882,11 @@ function useDatabase(){
   const editSeqRef=useRef(0); // растёт при каждой локальной правке — чтобы не затирать правки, сделанные во время записи
   const provisionalRef=useRef(false); // true = база не прочитана при старте → запись заблокирована (защита от подмешивания демо-данных в реальную базу)
   const LS_BACKUP="garno_backup";
+  // Локальный кэш помечен страной: чужой (или старый без метки) НИКОГДА не подмешиваем в базу.
+  // 03.12 чешская сборка на польском домене оставила в кэше чешские данные → они слились в польскую базу.
+  const CRM_INST="pl";
+  const lsBackup=()=>{const b=lsGet(LS_BACKUP);if(b&&b._inst===CRM_INST)return b;if(b){try{localStorage.removeItem(LS_BACKUP);}catch{}}return null;};
+  const lsBackupSet=d=>lsSet(LS_BACKUP,{...d,_inst:CRM_INST});
 
   // ── Helpers ───────────────────────────────────────────────────────────────
   const migrateData=(data)=>{
@@ -1027,8 +1032,9 @@ function useDatabase(){
     const mergedEventsFinal=mergedEvents.filter(e=>!deletedEventIds.has(e.id));
 
     // Domains are stored in a separate Supabase row (id=2) — not merged here
+    const {_inst:_drop,...localClean}=local;
     return{
-      ...local,
+      ...localClean,
       leads:sortLeads(mergedLeads),
       events:mergedEventsFinal.sort((a,b)=>a.date.localeCompare(b.date)||a.time.localeCompare(b.time)),
       sales:mergedSales.map(s=>s.source&&/^kalkulator\d*$/i.test(s.source)?{...s,source:"D"+s.source}:s),
@@ -1040,7 +1046,7 @@ function useDatabase(){
       // Напоминания объединяем по ключу с обеих сторон; «принято» (ackBy) побеждает.
       // Раньше тут был chat:local.chat — запись любого другого менеджера затирала чужие «Принять»,
       // и принятые аллерты всплывали снова после перезагрузки.
-      chat:mergeChat(local.chat,remote.chat,[...new Set([...(local.purgedReminderKeys||[]),...(remote.purgedReminderKeys||[])])]),
+      chat:mergeChat(local.chat,remote.chat,[...new Set([...(local.purgedReminderKeys||[]),...(remote.purgedReminderKeys||[])])]).filter(c=>{const li=c&&c.data&&c.data.leadId;return !(li!=null&&(deletedIds.has(li)||deletedIds.has(+li)));}),
       purgedReminderKeys:pruneDatedKeys([...new Set([...(local.purgedReminderKeys||[]),...(remote.purgedReminderKeys||[])])]),
       // Ключи «напоминание уже отправлено» — ОБЪЕДИНЯЕМ с обеих сторон, иначе запись
       // одного менеджера затирает ключи другого и ассистент шлёт пуши повторно.
@@ -1054,12 +1060,14 @@ function useDatabase(){
       deletedOrderIds:[...new Set([...(local.deletedOrderIds||[]),...(remote?.deletedOrderIds||[])])],
       // 🎯 Цели: по id, побеждает более свежая правка; удалённые не возвращаются
       goals:(()=>{const dead=new Set([...(local.deletedGoalIds||[]),...(remote?.deletedGoalIds||[])]);const m=new Map();(remote?.goals||[]).forEach(x=>m.set(x.id,x));(local.goals||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
-      penalties:(()=>{const m=new Map();(remote?.penalties||[]).forEach(x=>m.set(x.id,x));(local.penalties||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
+      penalties:(()=>{const m=new Map();(remote?.penalties||[]).forEach(x=>m.set(x.id,x));(local.penalties||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});
+        return [...m.values()].filter(x=>{const mm=/:L(\d+)$/.exec(String(x.id||""));return !(mm&&(deletedIds.has(+mm[1])||deletedIds.has(mm[1])));});})(),
       penStartAt:(()=>{const a=local.penStartAt,b=remote?.penStartAt;return a&&b?Math.min(a,b):(b||a||undefined);})(),
       updates:(()=>{const m=new Map();(remote?.updates||[]).forEach(x=>m.set(x.id,x));(local.updates||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
       notes:(()=>{const dead=new Set([...(local.deletedNoteIds||[]),...(remote?.deletedNoteIds||[])]);const m=new Map();(remote?.notes||[]).forEach(x=>m.set(x.id,x));(local.notes||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
       deletedNoteIds:[...new Set([...(local.deletedNoteIds||[]),...(remote?.deletedNoteIds||[])])],
-      abTests:(()=>{const m=new Map();(remote?.abTests||[]).forEach(x=>m.set(x.id,x));(local.abTests||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
+      abTests:(()=>{const dead=new Set([...(local.deletedAbTestIds||[]),...(remote?.deletedAbTestIds||[])]);const m=new Map();(remote?.abTests||[]).forEach(x=>m.set(x.id,x));(local.abTests||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
+      deletedAbTestIds:[...new Set([...(local.deletedAbTestIds||[]),...(remote?.deletedAbTestIds||[])])],
       deletedGoalIds:[...new Set([...(local.deletedGoalIds||[]),...(remote?.deletedGoalIds||[])])],
       // Журнал выполненных задач (чтобы KPI «выполнено задач» не обнулялся после «Очистить DONE»)
       taskDoneLog:(()=>{const m=new Map();[...(remote?.taskDoneLog||[]),...(local.taskDoneLog||[])].forEach(x=>x&&m.set(x.id,x));const cut=Date.now()-400*86400000;return [...m.values()].filter(x=>(x.doneAt||0)>cut);})(),
@@ -1112,7 +1120,7 @@ function useDatabase(){
       const final=await casCommit((remote)=>{
         seqUsed=editSeqRef.current;
         const localData=JSON.parse(localRef.current||"{}");
-        try{lsSet(LS_BACKUP,localData);}catch{}
+        try{lsBackupSet(localData);}catch{}
         return mergeData(localData,remote);
       });
       if(final){
@@ -1245,7 +1253,7 @@ function useDatabase(){
         // подмешать демо-лиды в реальную базу). Показываем реальный кэш для просмотра,
         // блокируем запись, и в фоне пробуем перечитать, чтобы разблокировать.
         if(!readOk){
-          const bk=lsGet(LS_BACKUP);
+          const bk=lsBackup();
           const view=(bk&&bk.leads&&bk.leads.length>0)?migrateData(bk):INIT_DB();
           localRef.current=JSON.stringify(view);
           setDbState(view);
@@ -1270,7 +1278,7 @@ function useDatabase(){
           },8000);
           return; // дальше нормальную логику не выполняем
         }
-        const backup=lsGet(LS_BACKUP);
+        const backup=lsBackup();
         // Если remote пустой ({}) — это первый запуск, грузим seed
         const isFirstRun=!remote||!remote.leads||remote.leads.length===0;
         let data;
@@ -1339,7 +1347,7 @@ function useDatabase(){
         startBgSync();
       }catch(e){
         console.error("Supabase unavailable:",e);
-        const backup=lsGet(LS_BACKUP);
+        const backup=lsBackup();
         if(backup&&backup.leads&&backup.leads.length>0){
           const data=migrateData(backup);
           localRef.current=JSON.stringify(data);
@@ -1384,7 +1392,7 @@ function useDatabase(){
       const next=typeof upd==="function"?upd(prev):upd;
       editSeqRef.current++;
       localRef.current=JSON.stringify(next);
-      try{lsSet(LS_BACKUP,next);}catch{}
+      try{lsBackupSet(next);}catch{}
       if(immediate){
         if(saveTimer.current){clearTimeout(saveTimer.current);saveTimer.current=null;}
         mergeWrite();
@@ -12679,7 +12687,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.1 · правки 03.12</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.2 · защита от смешивания баз</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
