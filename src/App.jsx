@@ -1,11 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
-// 🤖 Dawid — автопросчёт кухни (src/dawid)
-import { buildDawidCalc, paramsFromNotes } from "./dawid/engine.js";
-import { askDawid } from "./dawid/client.js";
-import DawidTab from "./dawid/DawidTab.jsx";
-import DawidChatTest from "./dawid/ChatTest.jsx";
-import { renderKitchen3D } from "./dawid/kitchen3d.js";
 // Фото для КП. Импорт «целиком»: если в kpPhotos.js какого-то фото нет — сборка не падает, просто без этого фото.
 import * as KP_PHOTOS from "./kpPhotos.js";
 const IMG_KRONOSPAN=KP_PHOTOS.IMG_KRONOSPAN||"",IMG_FRONTY=KP_PHOTOS.IMG_FRONTY||"",IMG_HETTICH=KP_PHOTOS.IMG_HETTICH||"",IMG_HANDSHAKE=KP_PHOTOS.IMG_HANDSHAKE||"",IMG_SHOWROOM1=KP_PHOTOS.IMG_SHOWROOM1||"",IMG_TEAM=KP_PHOTOS.IMG_TEAM||"",IMG_RODA=KP_PHOTOS.IMG_RODA||"",IMG_MAP=KP_PHOTOS.IMG_MAP||"",IMG_OLEH=KP_PHOTOS.IMG_OLEH||"",IMG_DMYTRO=KP_PHOTOS.IMG_DMYTRO||"",IMG_PATRYK=KP_PHOTOS.IMG_PATRYK||"";
@@ -60,7 +54,7 @@ const LIGHT = {
 };
 let C = DARK; // mutable — updated by theme
 function syncColorMaps(){
-  MGR_COLOR.Oleh=C.blue;MGR_COLOR.Dmytro=C.green;MGR_COLOR.Mateusz=C.purple;MGR_COLOR.Danya=C.cyan;MGR_COLOR.Taras=C.yellow;
+  MGR_COLOR.Oleg=C.blue;MGR_COLOR.Ivan=C.green;MGR_COLOR.Danya=C.purple;
   QUAL_COLOR.unqualified=C.red;QUAL_COLOR.prequalified=C.yellow;QUAL_COLOR.qualified=C.green;QUAL_COLOR.salon=C.blue;QUAL_COLOR.sale=C.accent;
   ACT_COLOR.thinking=C.blue;ACT_COLOR.missedCall=C.yellow;ACT_COLOR.cancelled=C.red;ACT_COLOR.callback=C.green;ACT_COLOR.quote=C.purple;ACT_COLOR.waitPrice="#f59e0b";ACT_COLOR.push=PUSH_C;ACT_COLOR.waitingInfo="#38bdf8";ACT_COLOR.visit="#f0c040";ACT_COLOR.sale="#22c55e";ACT_COLOR.inWork="#a3e635";
   BUD_COLOR.withinMonth=C.green;BUD_COLOR.within3m=C.cyan;BUD_COLOR.within6m=C.yellow;BUD_COLOR.year=C.purple;BUD_COLOR.justPrice=C.muted;
@@ -127,7 +121,7 @@ const T = {
     total:"ИТОГО",
     // KP wizard
     genKP:"Сгенерировать КП",pickLead:"Выбери лида",searchLead:"Поиск по имени, телефону, ID...",
-    furnAmount:"Сумма мебели (zł)",stoneTop:"Каменная столешница (Blat premium)",stoneAmount:"Сумма столешницы (zł)",
+    furnAmount:"Сумма мебели (Kč)",stoneTop:"Каменная столешница (Blat premium)",stoneAmount:"Сумма столешницы (Kč)",
     fillAll:"Заполни все поля ↑",selected:"Выбран",kpLangLabel:"КП на языке",leadsNotFound:"Лиды не найдены",
     stoneHint:"Будет показана как скидка 50% (цена × 2 → ваша сумма)",
     // AI
@@ -192,7 +186,7 @@ const T = {
     pickColor:"Wybierz kolor domeny",changeColor:"Zmień kolor",saving:"Zapisywanie...",addBtn:"Dodaj",
     total:"RAZEM",
     genKP:"Wygeneruj ofertę",pickLead:"Wybierz leada",searchLead:"Szukaj po imieniu, telefonie, ID...",
-    furnAmount:"Kwota mebli (zł)",stoneTop:"Blat kamienny (Blat premium)",stoneAmount:"Kwota blatu (zł)",
+    furnAmount:"Kwota mebli (Kč)",stoneTop:"Blat kamienny (Blat premium)",stoneAmount:"Kwota blatu (Kč)",
     fillAll:"Wypełnij wszystkie pola ↑",selected:"Wybrano",kpLangLabel:"Oferta w języku",leadsNotFound:"Nie znaleziono leadów",
     stoneHint:"Zostanie pokazany jako rabat 50% (cena × 2 → twoja kwota)",
     clear:"Wyczyść",
@@ -207,11 +201,10 @@ const T = {
 };
 
 // ─── CONSTANTS ────────────────────────────────────────────────────────────────
-const MANAGERS = ["Oleh","Dmytro","Mateusz","Danya","Taras","Ilya"];
-const USERS = [...MANAGERS,"Erika","Robert"]; // Эрика — предоценка, не менеджер (нет в KPI/пьедестале); Robert — дожимщик
-const MGR_COLOR = {Oleh:C.blue,Dmytro:C.green,Mateusz:C.purple,Danya:C.cyan,Taras:C.yellow,Erika:"#f472b6"};
+const MANAGERS = ["Oleg","Ivan","Danya"];
+const USERS = [...MANAGERS,"Erika"]; // Эрика — предоценка, не менеджер (нет в KPI/пьедестале); Robert — дожимщик
+const MGR_COLOR = {Oleg:C.blue,Ivan:C.green,Danya:C.purple,Erika:"#f472b6"};
 MGR_COLOR.Robert="#fb923c"; // дожимщик
-MGR_COLOR.Ilya="#2dd4bf";
 // Лидер продаж — обновляется в GarnoCRM на каждом рендере (как тема C).
 // Аватар этого менеджера получает медаль везде, где он отрисован.
 let SALES_LEADER = null;
@@ -396,7 +389,7 @@ function detectLang(l){
   if(/[а-яА-ЯёЁіїєґІЇЄҐ]/.test(String((l&&l.name)||"")))return "ua"; // 3) имя кириллицей
   return null;
 }
-const LANG_OPTS=[["pl","🇵🇱"],["ua","🇺🇦"],["en","🇬🇧"]];
+const LANG_OPTS=[["cz","🇨🇿"],["ua","🇺🇦"],["en","🇬🇧"]];
 // Коды языка из разных источников (сайт пишет cs/uk, старые лиды — pl в чешской CRM и т.п.) → коды CRM
 function normLang(v){
   const x=String(v||"").trim().toLowerCase();if(!x)return null;
@@ -567,9 +560,9 @@ function getToday(){return isoLocal(new Date());}
 const TODAY = getToday(); // module-level default; use getToday() for runtime-critical checks
 
 // ─── HELPERS ─────────────────────────────────────────────────────────────────
-function fmtM(n){if(!n&&n!==0)return"—";return new Intl.NumberFormat("pl-PL").format(n)+" zł";}
+function fmtM(n){if(!n&&n!==0)return"—";return new Intl.NumberFormat("cs-CZ").format(n)+" Kč";}
 // НДС: менеджер вписывает ИТОГ (брутто, Z). X = нетто = Z/(1+ставка), Y = НДС = Z − X → X+Y=Z всегда сходится.
-const VAT_RATE=0.08, VAT_LABEL="VAT";
+const VAT_RATE=0.12, VAT_LABEL="DPH";
 function vatSplit(gross){const z=Math.round(+gross||0);const x=Math.round(z/(1+VAT_RATE));return {gross:z,net:x,vat:z-x,rate:Math.round(VAT_RATE*100)};}
 function daysAgoFn(str){if(!str)return 9999;const p=str.split(".");if(p.length!==3)return 9999;const d=new Date(`${p[2]}-${p[1].padStart(2,"0")}-${p[0].padStart(2,"0")}`);return Math.floor((Date.now()-d.getTime())/86400000);}
 function parseCreatedAt(str){if(!str)return null;const p=str.split(".");if(p.length===3){const yr=p[2].length===4?p[2]:`20${p[2]}`;const d=new Date(`${yr}-${p[1].padStart(2,"0")}-${p[0].padStart(2,"0")}`);return isNaN(d)?null:d;}return null;}
@@ -681,8 +674,9 @@ const SEED_EVENTS=[
 const SEED_SALES=[{id:1,leadId:"502.05",name:"Grzegorz",phone:"48 530 399 395",manager:"Dmytro",source:"fast.calculatorkuchni.online",createdAt:"2.5.2026",saleAmount:23250,notes:"kuchnia 23250 zł standardowy blat"}];
 
 // ─── SUPABASE DATABASE ────────────────────────────────────────────────────────
-const SB_URL="https://bnyjwjuejrfalbubdbcv.supabase.co";
-const SB_KEY="sb_publishable_frwr6x08dbBL1tfFlkb9iw_-egAa2Cm";
+// Чешская база (отдельный Supabase-проект)
+const SB_URL="https://pdyzzztwoinepyjprrse.supabase.co";
+const SB_KEY="sb_publishable_TlOfq2xdIytwVDYLCGMcMA_30cMUc_c";
 const SB_HDR={"Content-Type":"application/json","apikey":SB_KEY,"Authorization":`Bearer ${SB_KEY}`};
 
 // ─── AUTH (Supabase Auth, email+password) ─────────────────────────────────
@@ -773,8 +767,8 @@ async function compressImage(file,max=1920,q=0.85){
     return b&&b.size<file.size?new File([b],(file.name||"foto").replace(/\.\w+$/,"")+".jpg",{type:"image/jpeg"}):file;
   }catch{return file;}
 }
-async function uploadLeadFile(leadId,file){
-  const f=await compressImage(file);
+async function uploadLeadFile(leadId,file,opt){
+  const f=opt&&opt.raw?file:await compressImage(file);
   const safe=(f.name||"plik").normalize("NFKD").replace(/[^\w.\-]+/g,"_").slice(-80)||"plik";
   const path=`${String(leadId).replace(/[^\w.-]/g,"_")}/${Date.now()}_${Math.random().toString(36).slice(2,6)}_${safe}`;
   const r=await sbFetch(`${SB_URL}/storage/v1/object/${LEAD_BUCKET}/${path}`,{method:"POST",timeout:180000,headers:{apikey:SB_KEY,Authorization:SB_HDR.Authorization,"Content-Type":f.type||"application/octet-stream","x-upsert":"false"},body:f});
@@ -871,7 +865,7 @@ async function sbWriteDomains(domains){
   });
   if(!r.ok){const t=await r.text();throw new Error(`HTTP ${r.status}: ${t.slice(0,100)}`);}
 }
-const INIT_DB=()=>({leads:SEED_LEADS,events:SEED_EVENTS,sales:SEED_SALES,nextNum:SEED_LEADS.length+1,/* domains in row id=2 */tasks:[],chat:[]});
+const INIT_DB=()=>({leads:[],events:[],sales:[],nextNum:1,/* domains in row id=2 */tasks:[],chat:[]});
 
 function useDatabase(){
   const [db,setDbState]=useState(null);
@@ -1063,6 +1057,8 @@ function useDatabase(){
       penalties:(()=>{const m=new Map();(remote?.penalties||[]).forEach(x=>m.set(x.id,x));(local.penalties||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
       penStartAt:(()=>{const a=local.penStartAt,b=remote?.penStartAt;return a&&b?Math.min(a,b):(b||a||undefined);})(),
       updates:(()=>{const m=new Map();(remote?.updates||[]).forEach(x=>m.set(x.id,x));(local.updates||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
+      notes:(()=>{const dead=new Set([...(local.deletedNoteIds||[]),...(remote?.deletedNoteIds||[])]);const m=new Map();(remote?.notes||[]).forEach(x=>m.set(x.id,x));(local.notes||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
+      deletedNoteIds:[...new Set([...(local.deletedNoteIds||[]),...(remote?.deletedNoteIds||[])])],
       abTests:(()=>{const m=new Map();(remote?.abTests||[]).forEach(x=>m.set(x.id,x));(local.abTests||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
       deletedGoalIds:[...new Set([...(local.deletedGoalIds||[]),...(remote?.deletedGoalIds||[])])],
       // Журнал выполненных задач (чтобы KPI «выполнено задач» не обнулялся после «Очистить DONE»)
@@ -1725,9 +1721,9 @@ function Badge({label,color=C.blue,small,action}){
   );
 }
 // Фото-аватарки менеджеров (по всей CRM и в КП). Клиентские аватарки (noMedal) — всегда инициалы.
-const IMG_TARAS="data:image/jpeg;base64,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";
-const IMG_MATEUSZ="data:image/jpeg;base64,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";
-const MGR_AVATAR={Mateusz:IMG_MATEUSZ,Taras:IMG_TARAS};
+const IMG_TARAS="";
+const IMG_MATEUSZ="";
+const MGR_AVATAR={};
 function Avatar({name,color,size=32,noMedal}){
   const ini=(name||"?").split(" ").map(w=>w[0]).slice(0,2).join("").toUpperCase();
   const ph=!noMedal&&name&&MGR_AVATAR[name];
@@ -1861,36 +1857,28 @@ function CalPopup({initDate,initEvent,onSave,onDelete,onClose,t,lang}){
 }
 
 // ─── KP MODAL ─────────────────────────────────────────────────────────────────
-// Блок доверия в КП: отзывы и запись фирмы в реестре. Ссылки меняются здесь.
-const KP_TRUST_REVIEWS="https://www.google.com/maps/place/Garno+Furniture+-+meble+na+wymiar/@52.1824998,21.0026176,580m/data=!3m1!1e3!4m8!3m7!1s0x47193338e2428b81:0x5e5b34424309721f!8m2!3d52.1819041!4d21.0067713!9m1!1b1!16s%2Fg%2F11vst5fdf0"; // сразу вкладка отзывов
-const KP_TRUST_KRS="https://wyszukiwarka-krs.ms.gov.pl/dane-szczegolowe-podmiotu;numerKRS=Lo0mL87bP1ReBoGLXAUr%2BQ%3D%3D;typ=P"; // юрлица: GARNO FURNITURE sp. z o.o., KRS 0001262834
-const KP_TRUST_CEIDG="https://www.biznes.gov.pl/pl/wyszukiwarka-firm/wpis/ceidg/3E2A1C29-F4AF-479E-98B0-A252914D7B86"; // прямая запись RODA-PL Oleh Stukanov
-// ✏️ правка КП прямо на странице перед печатью/отправкой (меняется только этот экземпляр КП)
-function KPEditToggle({lang}){const [on,setOn]=useState(false);const pl=lang==="pl";
-  const flip=()=>{const d=document.getElementById("kp-doc");if(!d)return;const v=!on;d.contentEditable=v?"true":"false";d.style.outline=v?"3px dashed #e3b860":"";d.style.outlineOffset=v?"6px":"";setOn(v);};
-  return <button onClick={flip} title={pl?"Kliknij w tekst i popraw":"Нажмите на текст и исправьте"} style={{background:on?"#e3b860":"#fff",color:"#00132f",border:"none",borderRadius:10,padding:"10px 16px",fontWeight:800,fontSize:13,cursor:"pointer",boxShadow:"0 6px 18px rgba(0,0,0,.35)"}}>{on?"✓ ":"✏️ "}{pl?(on?"Gotowe":"Edytuj"):(on?"Готово":"Редактировать")}</button>;}
-function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true,calc=null}){
-  // 📐 План и развёртка кухни из просчёта — отдельная страница КП (точь-в-точь как в конструкторе просчёта)
-  const kpPlan=!!(calc&&calc.plan&&(calc.items||[]).some(x=>x.wall!=null));
+function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true}){
   const isUa = kpLang==="ua";
   const isEn = kpLang==="en";
+  const isCz = kpLang==="cz";
   // L(pl, ua, en) — picks string by KP language
-  const L=(pl,ua,en)=>isEn?(en!==undefined?en:pl):(isUa?ua:pl);
+  const L=(pl,ua,en,cz)=>isCz?(cz!==undefined?cz:pl):isEn?(en!==undefined?en:pl):(isUa?ua:pl);
   // Срок акции: своя дата из мастера КП, иначе +14 дней от сегодня
-  const freeDeadline=()=>{const d=promoDate?new Date(promoDate+"T00:00:00"):(()=>{const x=new Date();x.setDate(x.getDate()+14);return x;})();return d.toLocaleDateString("pl-PL",{day:"2-digit",month:"2-digit",year:"numeric"});};
+  const freeDeadline=()=>{const d=promoDate?new Date(promoDate+"T00:00:00"):(()=>{const x=new Date();x.setDate(x.getDate()+14);return x;})();return d.toLocaleDateString("cs-CZ",{day:"2-digit",month:"2-digit",year:"numeric"});};
   const today=new Date().toLocaleDateString("pl-PL",{day:"2-digit",month:"long",year:"numeric"});
   const todayUa=new Date().toLocaleDateString("uk-UA",{day:"2-digit",month:"long",year:"numeric"});
   const todayEn=new Date().toLocaleDateString("en-GB",{day:"2-digit",month:"long",year:"numeric"});
+  const todayCz=new Date().toLocaleDateString("cs-CZ",{day:"2-digit",month:"long",year:"numeric"});
 
   // Manager info
-  const mgrPhotos={Oleh:IMG_OLEH,Dmytro:IMG_DMYTRO,Mateusz:IMG_MATEUSZ,Taras:IMG_TARAS};
+  const mgrPhotos={Oleg:IMG_OLEH,Ivan:IMG_DMYTRO};
   const mgr=lead?.manager||"";
   const mgrPhoto=mgrPhotos[mgr]||"";
 
   // Determine Pan/Pani based on name (simple heuristic - last letter а/я = female)
   const name=lead?.name||"";
   const isFemale=name&&/[аяіеєAa]$/i.test(name.trim());
-  const greeting=isEn?(isFemale?"Ms.":"Mr."):(isUa?(isFemale?"Пані":"Пане"):(isFemale?"Pani":"Pan"));
+  const greeting=isCz?(isFemale?"Paní":"Pan"):isEn?(isFemale?"Ms.":"Mr."):(isUa?(isFemale?"Пані":"Пане"):(isFemale?"Pani":"Pan"));
 
   // Steps
   const CO_PL=[
@@ -1923,7 +1911,17 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
     {n:"07",t:"DETAILS REVIEW",d:"Showroom meeting to approve the final project"},
     {n:"08",t:"INSTALLATION",d:"We deliver and install your order"},
   ];
-  const CO = isEn ? CO_EN : (isUa ? CO_UA : CO_PL);
+  const CO_CZ=[
+    {n:"01",t:"POPTÁVKA",d:"Shromáždíme od vás informace potřebné pro kalkulaci"},
+    {n:"02",t:"KONTAKT S KLIENTEM",d:"Spojíme se s vámi preferovaným kanálem (e-mail, WhatsApp apod.)"},
+    {n:"03",t:"KALKULACE",d:"Připravíme podrobnou kalkulaci vaší objednávky"},
+    {n:"04",t:"🏠 SCHŮZKA VE SHOWROOMU",d:"Zveme vás do showroomu na bezplatnou konzultaci, ukázku projektu a výběr materiálů",big:true},
+    {n:"05",t:"PŘEDBĚŽNÁ SMLOUVA",d:"Podpis předběžné smlouvy a záloha 25 000 Kč pro fixaci ceny"},
+    {n:"06",t:"ZAMĚŘENÍ",d:"Přijedeme k vám pro přesné zaměření"},
+    {n:"07",t:"PROJEDNÁNÍ DETAILŮ",d:"Schůzka ve showroomu ke schválení finálního projektu"},
+    {n:"08",t:"MONTÁŽ",d:"Dovezeme a nainstalujeme vaši objednávku"},
+  ];
+  const CO = isCz ? CO_CZ : (isEn ? CO_EN : (isUa ? CO_UA : CO_PL));
 
   const IMG = (src,alt,h=120)=>src?<img src={src} alt={alt} style={{width:"100%",height:h,objectFit:"cover",borderRadius:8,marginTop:8}} onError={e=>e.target.style.display="none"}/>:null;
 
@@ -1932,14 +1930,13 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
   return(
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.92)",zIndex:5000,overflowY:"auto"}} onClick={onClose}>
       <div className="no-print" onClick={e=>e.stopPropagation()} style={{position:"fixed",top:14,right:14,display:"flex",gap:8,zIndex:5001}}>
-        <KPEditToggle lang={kpLang}/>
         <button onClick={()=>{
           const doc=document.getElementById("kp-doc");
           if(!doc)return;
           const w=window.open("","_blank","width=900,height=800");
           if(!w){alert(kpLang==="pl"?"Zezwól na wyskakujące okna dla tej strony":"Разрешите всплывающие окна для этого сайта");return;}
           const safeHtml=doc.outerHTML.replace(/<script[\s\S]*?<\/script>/gi,"");
-          w.document.write("<!DOCTYPE html><html><head><meta charset=utf-8><style>.no-print{display:none!important;}*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'DM Sans','Segoe UI',sans-serif;background:#fff;font-size:12px;}@media print{@page{margin:0;size:A4 portrait;}body{margin:0;padding:0;}#kp-page1{page-break-after:always;break-after:page;height:297mm;overflow:hidden;}#kp-page3{page-break-before:always;break-before:page;page-break-after:always;break-after:page;height:297mm;overflow:hidden;}#kp-page2{page-break-before:always;break-before:page;height:297mm;overflow:hidden;}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;}}#kp-doc{max-width:210mm!important;margin:0 auto!important;border-radius:0!important;box-shadow:none!important;}/* PAGE 1 compact */#kp-page1{display:flex;flex-direction:column;}/* Banner */#kp-page1>div:first-child{padding:10px 32px!important;}#kp-page1>div:first-child img{width:72px!important;height:72px!important;}#kp-page1>div:first-child>div>div:first-child{font-size:18px!important;margin-bottom:2px!important;}#kp-page1>div:first-child>div>div:nth-child(2){font-size:13px!important;}/* Header dark */#kp-page1>div:nth-child(2){padding:18px 36px!important;}#kp-page1>div:nth-child(2) div:first-child{font-size:24px!important;}/* Client info */#kp-page1 div[style*='grid-template-columns: 1fr 1fr']{padding:14px 36px!important;gap:16px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:first-child{font-size:9px!important;margin-bottom:4px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:nth-child(2){font-size:16px!important;}/* Pricing */#kp-page1 div[style*='SZCZEG']{padding:14px 36px 10px!important;}#kp-page1 div[style*='SZCZEG']>div:first-child{margin-bottom:8px!important;}/* Pricing rows */div[style*='border-bottom: 1px solid #f0ebe2']{padding:7px 0!important;}/* Total block */div[style*='background: #00132f'][style*='border-radius: 12px']{margin-top:10px!important;padding:14px 22px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:first-child{font-size:17px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:last-child{font-size:30px!important;}/* Stone block */div[style*='gradient(135deg,#7f1d1d']{margin-top:8px!important;padding:10px 16px!important;}/* Materials */div[style*='MATERI']{padding:10px 36px 14px!important;}div[style*='MATERI']>div:first-child{margin-bottom:8px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] > div,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] > div{padding:10px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] img,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] img{height:60px!important;margin-top:4px!important;}/* PAGE 2 compact */#kp-page2{display:flex;flex-direction:column;}/* Co dalej */#kp-page2>div:first-child{padding:18px 36px!important;flex:1;}#kp-page2>div:first-child>div:first-child{font-size:20px!important;margin-bottom:2px!important;}#kp-page2>div:first-child>div:nth-child(2){font-size:10px!important;margin-bottom:16px!important;}#kp-page2>div:first-child>div:nth-child(3){padding-left:32px!important;}div[style*='position: relative'][style*='padding-bottom: 28px'],div[style*='position:relative'][style*='padding-bottom:28px']{padding-bottom:14px!important;}div[style*='position: relative'][style*='padding-bottom: 20px'],div[style*='position:relative'][style*='padding-bottom:20px']{padding-bottom:10px!important;}div[style*='padding-bottom: 28px']{padding-bottom:14px!important;}div[style*='padding-bottom: 20px']{padding-bottom:10px!important;}/* Showroom block */#kp-page2>div:nth-child(2){padding:14px 36px!important;}#kp-page2>div:nth-child(2)>div:first-child{font-size:14px!important;}#kp-page2>div:nth-child(2)>div:nth-child(2){font-size:11px!important;margin-bottom:8px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3){gap:6px!important;margin-bottom:10px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3)>div{padding:4px 10px!important;font-size:10px!important;}/* Showroom photos 3-in-row */div[style*='grid-template-columns: 1fr 1fr 1fr']{gap:6px!important;margin-bottom:10px!important;}div[style*='grid-template-columns: 1fr 1fr 1fr'] img{height:100px!important;}/* Footer */#kp-page2>div:last-child{padding:10px 36px!important;margin-top:auto;}</style></head><body>"+doc.outerHTML+"</body></html>");
+          w.document.write("<!DOCTYPE html><html><head><meta charset=utf-8><style>*{box-sizing:border-box;margin:0;padding:0;}body{font-family:'DM Sans','Segoe UI',sans-serif;background:#fff;font-size:12px;}@media print{@page{margin:0;size:A4 portrait;}body{margin:0;padding:0;}#kp-page1{page-break-after:always;break-after:page;height:297mm;overflow:hidden;}#kp-page2{page-break-before:always;break-before:page;height:297mm;overflow:hidden;}*{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;color-adjust:exact!important;}}#kp-doc{max-width:210mm!important;margin:0 auto!important;border-radius:0!important;box-shadow:none!important;}/* PAGE 1 compact */#kp-page1{display:flex;flex-direction:column;}/* Banner */#kp-page1>div:first-child{padding:10px 32px!important;}#kp-page1>div:first-child img{width:72px!important;height:72px!important;}#kp-page1>div:first-child>div>div:first-child{font-size:18px!important;margin-bottom:2px!important;}#kp-page1>div:first-child>div>div:nth-child(2){font-size:13px!important;}/* Header dark */#kp-page1>div:nth-child(2){padding:18px 36px!important;}#kp-page1>div:nth-child(2) div:first-child{font-size:24px!important;}/* Client info */#kp-page1 div[style*='grid-template-columns: 1fr 1fr']{padding:14px 36px!important;gap:16px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:first-child{font-size:9px!important;margin-bottom:4px!important;}#kp-page1 div[style*='grid-template-columns: 1fr 1fr']>div>div:nth-child(2){font-size:16px!important;}/* Pricing */#kp-page1 div[style*='SZCZEG']{padding:14px 36px 10px!important;}#kp-page1 div[style*='SZCZEG']>div:first-child{margin-bottom:8px!important;}/* Pricing rows */div[style*='border-bottom: 1px solid #f0ebe2']{padding:7px 0!important;}/* Total block */div[style*='background: #00132f'][style*='border-radius: 12px']{margin-top:10px!important;padding:14px 22px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:first-child{font-size:17px!important;}div[style*='background: #00132f'][style*='border-radius: 12px'] div:last-child{font-size:30px!important;}/* Stone block */div[style*='gradient(135deg,#7f1d1d']{margin-top:8px!important;padding:10px 16px!important;}/* Materials */div[style*='MATERI']{padding:10px 36px 14px!important;}div[style*='MATERI']>div:first-child{margin-bottom:8px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] > div,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] > div{padding:10px!important;}div[style*='grid-template-columns: 1fr 1fr'][style*='gap: 14px'] img,div[style*='grid-template-columns: 1fr 1fr'][style*='gap:14px'] img{height:60px!important;margin-top:4px!important;}/* PAGE 2 compact */#kp-page2{display:flex;flex-direction:column;}/* Co dalej */#kp-page2>div:first-child{padding:18px 36px!important;flex:1;}#kp-page2>div:first-child>div:first-child{font-size:20px!important;margin-bottom:2px!important;}#kp-page2>div:first-child>div:nth-child(2){font-size:10px!important;margin-bottom:16px!important;}#kp-page2>div:first-child>div:nth-child(3){padding-left:32px!important;}div[style*='position: relative'][style*='padding-bottom: 28px'],div[style*='position:relative'][style*='padding-bottom:28px']{padding-bottom:14px!important;}div[style*='position: relative'][style*='padding-bottom: 20px'],div[style*='position:relative'][style*='padding-bottom:20px']{padding-bottom:10px!important;}div[style*='padding-bottom: 28px']{padding-bottom:14px!important;}div[style*='padding-bottom: 20px']{padding-bottom:10px!important;}/* Showroom block */#kp-page2>div:nth-child(2){padding:14px 36px!important;}#kp-page2>div:nth-child(2)>div:first-child{font-size:14px!important;}#kp-page2>div:nth-child(2)>div:nth-child(2){font-size:11px!important;margin-bottom:8px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3){gap:6px!important;margin-bottom:10px!important;}#kp-page2>div:nth-child(2)>div:nth-child(3)>div{padding:4px 10px!important;font-size:10px!important;}/* Showroom photos 3-in-row */div[style*='grid-template-columns: 1fr 1fr 1fr']{gap:6px!important;margin-bottom:10px!important;}div[style*='grid-template-columns: 1fr 1fr 1fr'] img{height:100px!important;}/* Footer */#kp-page2>div:last-child{padding:10px 36px!important;margin-top:auto;}</style></head><body>"+doc.outerHTML+"</body></html>");
           w.document.close();
           setTimeout(()=>{w.focus();w.print();},800);
         }} style={{background:"#bfa47e",color:"#00132f",border:"none",borderRadius:8,padding:"9px 18px",fontSize:13,fontWeight:800,cursor:"pointer"}}>🖨 PDF / Drukuj</button>
@@ -1955,12 +1952,10 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
             <div>
               <div style={{fontSize:26,fontWeight:800,color:"#fff",marginBottom:4}}>
                 {greeting} <b style={{color:"#bfa47e"}}>{name||"Kliencie"}</b>!{" "}
-                {L("Pana/Pani menedżer","Ваш менеджер","Your manager")}: <b style={{color:"#bfa47e"}}>{mgr}</b>
+                {L("Pana/Pani menedżer","Ваш менеджер","Your manager","Váš manažer")}: <b style={{color:"#bfa47e"}}>{mgr}</b>
               </div>
               <div style={{fontSize:18,color:"rgba(255,255,255,0.85)",marginTop:4}}>
-                🎁 {isUa
-                  ?"Вам доступна безкоштовна консультація + демонстрація проекту + вибір матеріалів у шоурумі"
-                  :"Dostępna bezpłatna konsultacja + demonstracja projektu + wybór materiałów w showroomie"}
+                🎁 {L("Dostępna bezpłatna konsultacja + demonstracja projektu + wybór materiałów w showroomie","Вам доступна безкоштовна консультація + демонстрація проекту + вибір матеріалів у шоурумі","Free consultation + project demo + material selection in the showroom","Bezplatná konzultace + ukázka projektu + výběr materiálů ve showroomu")}
               </div>
             </div>
           </div>
@@ -1973,9 +1968,9 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
             <div style={{fontSize:11,color:"rgba(191,164,126,0.7)",letterSpacing:4,textTransform:"uppercase",marginTop:2}}>Custom Furniture</div>
           </div>
           <div style={{textAlign:"right"}}>
-            <div style={{color:"#bfa47e",fontSize:12,letterSpacing:2,textTransform:"uppercase",marginBottom:4}}>{L("OFERTA HANDLOWA","КОМЕРЦІЙНА ПРОПОЗИЦІЯ","COMMERCIAL OFFER")}</div>
+            <div style={{color:"#bfa47e",fontSize:12,letterSpacing:2,textTransform:"uppercase",marginBottom:4}}>{L("OFERTA HANDLOWA","КОМЕРЦІЙНА ПРОПОЗИЦІЯ","COMMERCIAL OFFER","OBCHODNÍ NABÍDKA")}</div>
             <div style={{color:"rgba(255,255,255,0.5)",fontSize:11}}>GARNO/{lead.leadId}/{new Date().getFullYear()}</div>
-            <div style={{color:"rgba(255,255,255,0.5)",fontSize:11}}>{isEn?todayEn:(isUa?todayUa:today)}</div>
+            <div style={{color:"rgba(255,255,255,0.5)",fontSize:11}}>{isCz?todayCz:isEn?todayEn:(isUa?todayUa:today)}</div>
           </div>
         </div>
         <div style={{height:3,background:"linear-gradient(90deg,#bfa47e,#d4b896,#bfa47e)"}}/>
@@ -1983,25 +1978,14 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
         {/* CLIENT INFO */}
         <div style={{padding:"28px 48px",display:"grid",gridTemplateColumns:"1fr 1fr",gap:28}}>
           <div>
-            <div style={{fontSize:10,color:"#aaa",textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>{L("KLIENT","КЛІЄНТ","CLIENT")}</div>
+            <div style={{fontSize:10,color:"#aaa",textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>{L("KLIENT","КЛІЄНТ","CLIENT","KLIENT")}</div>
             <div style={{fontSize:20,fontWeight:700,color:"#00132f",marginBottom:4}}>{lead.name||"—"}</div>
             <div style={{fontSize:13,color:"#555"}}>{lead.phone}</div>
             <div style={{fontSize:11,color:"#999",marginTop:4}}>ID: <b style={{color:"#bfa47e"}}>{lead.leadId}</b></div>
           </div>
           <div>
-            {/* TRUST — справа от клиента: «Можно нам доверять» + отзывы Google + реестры: CEIDG (для физлиц) и KRS (для юрлиц).
-                Высота блока не больше колонки клиента — иначе в PDF первая страница не помещается и обрезаются фото внизу. */}
-            <div style={{fontSize:10,color:"#aaa",textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>GARNO Custom Furniture · garnofurniture.com</div>
-            <div style={{fontSize:15,fontWeight:800,color:"#00132f",marginBottom:6,lineHeight:1.2}}>🛡️ {L("Można nam zaufać","Нам можна довіряти","You can trust us")}</div>
-            <div style={{display:"flex",gap:6,flexWrap:"nowrap"}}>
-              {[[KP_TRUST_REVIEWS,"⭐ "+L("Opinie","Відгуки","Reviews"),"Google →"],
-                [KP_TRUST_CEIDG,"🏛️ "+L("Nasza firma","Наша фірма","Our company"),L("osoby prywatne","фіз. особи","individuals")+" · CEIDG →"],
-                [KP_TRUST_KRS,"🏢 "+L("Nasza firma","Наша фірма","Our company"),L("firmy","юр. особи","companies")+" · KRS →"]].map(([href,ttl,sub])=>
-                <a key={sub} href={href} target="_blank" rel="noopener noreferrer" style={{display:"block",padding:"4px 8px",background:"#fbf6ec",border:"1px solid #bfa47e",borderRadius:7,textDecoration:"none",whiteSpace:"nowrap",lineHeight:1.25}}>
-                  <span style={{display:"block",fontSize:11.5,fontWeight:800,color:"#00132f"}}>{ttl}</span>
-                  <span style={{display:"block",fontSize:9.5,color:"#8a7350",textDecoration:"underline"}}>{sub}</span>
-                </a>)}
-            </div>
+            <div style={{fontSize:10,color:"#aaa",textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>GARNO Custom Furniture</div>
+            <div style={{fontSize:12,color:"#555",lineHeight:2}}>garno.cz<br/>📞 <a href="tel:+420601160789" style={{color:"#555",textDecoration:"none"}}>+420 601 160 789</a><br/>✉ <a href="mailto:info.garno.cz@gmail.com" style={{color:"#555",textDecoration:"none"}}>info.garno.cz@gmail.com</a><br/>Praha, Česko</div>
           </div>
         </div>
         <div style={{margin:"0 48px",height:1,background:"#e8e0d4"}}/>
@@ -2009,45 +1993,45 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
         {/* PRICING TABLE */}
         <div style={{padding:"28px 48px"}}>
           <div style={{fontSize:10,color:"#aaa",textTransform:"uppercase",letterSpacing:1,marginBottom:14}}>
-            {L("SZCZEGÓŁOWA WYCENA","ДЕТАЛЬНИЙ РОЗРАХУНОК","DETAILED QUOTATION")}
+            {L("SZCZEGÓŁOWA WYCENA","ДЕТАЛЬНИЙ РОЗРАХУНОК","DETAILED QUOTATION","PODROBNÁ KALKULACE")}
           </div>
 
           {/* Row 1: Meble */}
           <div style={{display:"flex",justifyContent:"space-between",padding:"10px 0",borderBottom:"1px solid #f0ebe2"}}>
-            <span style={{fontSize:13,color:"#333"}}>{L("Meble na wymiar","Меблі на замір","Custom furniture")}</span>
+            <span style={{fontSize:13,color:"#333"}}>{L("Meble na wymiar","Меблі на замір","Custom furniture","Nábytek na míru")}</span>
             <span style={{fontSize:13,fontWeight:700,color:"#00132f"}}>{fmtM(amount)}</span>
           </div>
 
           {/* Row 2: Montaż - FREE with deadline */}
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:"1px solid #f0ebe2"}}>
             <div>
-              <span style={{fontSize:13,color:"#333"}}>{L("Montaż i instalacja","Монтаж та встановлення","Assembly & installation")}</span>
+              <span style={{fontSize:13,color:"#333"}}>{L("Montaż i instalacja","Монтаж та встановлення","Assembly & installation","Montáž a instalace")}</span>
               <div style={{fontSize:10,color:"#e53e3e",marginTop:2}}>
-                {L(`🎁 BEZPŁATNIE przy zamówieniu do ${freeDeadline()}`,`🎁 БЕЗКОШТОВНО при замовленні до ${freeDeadline()}`,`🎁 FREE for orders placed before ${freeDeadline()}`)}
+                {L(`🎁 BEZPŁATNIE przy zamówieniu do ${freeDeadline()}`,`🎁 БЕЗКОШТОВНО при замовленні до ${freeDeadline()}`,`🎁 FREE for orders placed before ${freeDeadline()}`,`🎁 ZDARMA při objednávce do ${freeDeadline()}`)}
               </div>
             </div>
             <div style={{textAlign:"right"}}>
               <span style={{fontSize:13,color:"#aaa",textDecoration:"line-through"}}>{fmtM(Math.round(amount*0.12))}</span>
-              <div style={{fontSize:13,fontWeight:800,color:"#16a34a"}}>{L("BEZPŁATNIE ✓","БЕЗКОШТОВНО ✓","FREE ✓")}</div>
+              <div style={{fontSize:13,fontWeight:800,color:"#16a34a"}}>{L("BEZPŁATNIE ✓","БЕЗКОШТОВНО ✓","FREE ✓","ZDARMA ✓")}</div>
             </div>
           </div>
 
           {/* Row 3: Blat Standardowy - included */}
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"10px 0",borderBottom:"1px solid #f0ebe2"}}>
-            <span style={{fontSize:13,color:"#333"}}>{L("Blat Standardowy","Стандартна стільниця","Standard countertop")}</span>
-            <span style={{fontSize:13,fontWeight:700,color:"#16a34a"}}>✅ {L("w cenie","В ціні","included")}</span>
+            <span style={{fontSize:13,color:"#333"}}>{L("Blat Standardowy","Стандартна стільниця","Standard countertop","Standardní deska")}</span>
+            <span style={{fontSize:13,fontWeight:700,color:"#16a34a"}}>✅ {L("w cenie","В ціні","included","v ceně")}</span>
           </div>
 
           {/* TOTAL: нетто + НДС = брутто (менеджер вписал брутто) */}
           {!vatOn&&(
           <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginTop:16,padding:"20px 28px",background:"#00132f",borderRadius:12}}>
-            <div style={{color:"#bfa47e",fontSize:22,fontWeight:800,letterSpacing:2,textTransform:"uppercase"}}>{L("Łączna kwota","ЗАГАЛЬНА СУМА","TOTAL AMOUNT")}</div>
+            <div style={{color:"#bfa47e",fontSize:22,fontWeight:800,letterSpacing:2,textTransform:"uppercase"}}>{L("Łączna kwota","ЗАГАЛЬНА СУМА","TOTAL AMOUNT","CELKOVÁ ČÁSTKA")}</div>
             <div style={{color:"#bfa47e",fontSize:38,fontWeight:900}}>{fmtM(amount)}</div>
           </div>)}
           {vatOn&&(()=>{const v=vatSplit(amount);return(
           <div style={{marginTop:16,background:"#00132f",borderRadius:12,overflow:"hidden"}}>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 28px",borderBottom:"1px solid rgba(191,164,126,0.18)"}}>
-              <div style={{color:"rgba(255,255,255,0.65)",fontSize:12,fontWeight:700,letterSpacing:1,textTransform:"uppercase"}}>{L("Cena netto (bez VAT)","Ціна нетто (без ПДВ)","Net price (excl. VAT)")}</div>
+              <div style={{color:"rgba(255,255,255,0.65)",fontSize:12,fontWeight:700,letterSpacing:1,textTransform:"uppercase"}}>{L("Cena netto (bez VAT)","Ціна нетто (без ПДВ)","Net price (excl. VAT)","Cena bez DPH")}</div>
               <div style={{color:"#fff",fontSize:16,fontWeight:800}}>{fmtM(v.net)}</div>
             </div>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"12px 28px",borderBottom:"1px solid rgba(191,164,126,0.18)"}}>
@@ -2055,7 +2039,7 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
               <div style={{color:"#fff",fontSize:16,fontWeight:800}}>{fmtM(v.vat)}</div>
             </div>
             <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",padding:"20px 28px"}}>
-              <div style={{color:"#bfa47e",fontSize:22,fontWeight:800,letterSpacing:2,textTransform:"uppercase"}}>{L("Łączna kwota brutto","ЗАГАЛЬНА СУМА","TOTAL AMOUNT")}</div>
+              <div style={{color:"#bfa47e",fontSize:22,fontWeight:800,letterSpacing:2,textTransform:"uppercase"}}>{L("Łączna kwota brutto","ЗАГАЛЬНА СУМА","TOTAL AMOUNT","CELKOVÁ ČÁSTKA")}</div>
               <div style={{color:"#bfa47e",fontSize:38,fontWeight:900}}>{fmtM(v.gross)}</div>
             </div>
           </div>);})()}
@@ -2064,10 +2048,10 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
           {stoneAmt>0&&(
             <div style={{marginTop:12,background:"linear-gradient(135deg,#7f1d1d,#991b1b)",borderRadius:10,padding:"14px 20px",border:"2px solid #fca5a5"}}>
               <div style={{fontSize:11,color:"#fca5a5",fontWeight:700,marginBottom:8}}>
-                🔥 {L("RABAT! Blat premium z konglomeratu kwarcowego","ЗНИЖКА! Преміум стільниця з кварцового конгломерату","DISCOUNT! Premium quartz composite countertop")}
+                🔥 {L("RABAT! Blat premium z konglomeratu kwarcowego","ЗНИЖКА! Преміум стільниця з кварцового конгломерату","DISCOUNT! Premium quartz composite countertop","SLEVA! Prémiová deska z křemenného konglomerátu")}
               </div>
               <div style={{display:"flex",alignItems:"center",justifyContent:"flex-end",gap:12,flexWrap:"wrap"}}>
-                <div style={{fontSize:13,fontWeight:800,color:"#4ade80",marginRight:"auto"}}>50% {L("RABAT","ЗНИЖКА","OFF")} do {freeDeadline()}</div>
+                <div style={{fontSize:13,fontWeight:800,color:"#4ade80",marginRight:"auto"}}>50% {L("RABAT","ЗНИЖКА","OFF","SLEVA")} do {freeDeadline()}</div>
                 <div style={{fontSize:18,fontWeight:800,color:"rgba(255,255,255,0.75)"}}>{fmtM(stoneAmt*2)} − 50% =</div>
                 <div style={{fontSize:34,fontWeight:900,color:"#fff",lineHeight:1}}>{fmtM(stoneAmt)}</div>
               </div>
@@ -2078,73 +2062,49 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
         {/* MATERIALS */}
         <div style={{padding:"0 48px 28px"}}>
           <div style={{fontSize:10,color:"#aaa",textTransform:"uppercase",letterSpacing:1,marginBottom:14}}>
-            {L("MATERIAŁY I JAKOŚĆ","МАТЕРІАЛИ ТА ЯКІСТЬ","MATERIALS & QUALITY")}
+            {L("MATERIAŁY I JAKOŚĆ","МАТЕРІАЛИ ТА ЯКІСТЬ","MATERIALS & QUALITY","MATERIÁLY A KVALITA")}
           </div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:14}}>
             {/* Kronospan */}
             <div style={{padding:14,borderRadius:10,border:"1px solid #e8e0d4",background:"#faf8f5"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#00132f",marginBottom:4}}>🪵 {L("Korpusy — Kronospan","Корпуси — Kronospan","Cabinets — Kronospan")}</div>
+              <div style={{fontSize:12,fontWeight:700,color:"#00132f",marginBottom:4}}>🪵 {L("Korpusy — Kronospan","Корпуси — Kronospan","Cabinets — Kronospan","Korpusy — Kronospan")}</div>
               <div style={{fontSize:11,color:"#666",lineHeight:1.6}}>
-                {L("Płyta wiórowa Kronospan Biały/Szary/Antracyt 16/18mm. Certyfikat ekologiczny.","ДСП Кроношпан Білий/Сірий/Антрацит 16/18мм. Екологічний сертифікат.","Kronospan chipboard White/Grey/Anthracite 16/18mm. Eco certified.")}
+                {L("Płyta wiórowa Kronospan Biały/Szary/Antracyt 16/18mm. Certyfikat ekologiczny.","ДСП Кроношпан Білий/Сірий/Антрацит 16/18мм. Екологічний сертифікат.","Kronospan chipboard White/Grey/Anthracite 16/18mm. Eco certified.","Dřevotřísková deska Kronospan Bílá/Šedá/Antracit 16/18mm. Ekologický certifikát.")}
               </div>
               <img src={IMG_KRONOSPAN} alt="Kronospan" style={{width:"100%",height:"90px",objectFit:"cover",borderRadius:6,marginTop:8}}/>
             </div>
             {/* Fronty */}
             <div style={{padding:14,borderRadius:10,border:"1px solid #e8e0d4",background:"#faf8f5"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#00132f",marginBottom:4}}>✨ {L("Fronty Kronospan (Cena – Jakość)","Фасади Kronospan (Ціна – Якість)","Kronospan fronts (Price – Quality)")}</div>
+              <div style={{fontSize:12,fontWeight:700,color:"#00132f",marginBottom:4}}>✨ {L("Fronty Kronospan (Cena – Jakość)","Фасади Kronospan (Ціна – Якість)","Kronospan fronts (Price – Quality)","Fronty Kronospan (Cena – Kvalita)")}</div>
               <div style={{fontSize:11,color:"#666",lineHeight:1.6}}>
-                {L("234+ kolorów. Lakier, MDF, fornir, folia.","234+ кольори. Лак, МДФ, шпон, плівка.","234+ colours. Lacquer, MDF, veneer, foil.")}
+                {L("234+ kolorów. Lakier, MDF, fornir, folia.","234+ кольори. Лак, МДФ, шпон, плівка.","234+ colours. Lacquer, MDF, veneer, foil.","234+ barev. Lak, MDF, dýha, fólie.")}
               </div>
               <img src={IMG_FRONTY} alt="Fronty" style={{width:"100%",height:"90px",objectFit:"cover",borderRadius:6,marginTop:8}}/>
             </div>
             {/* Hettich */}
             <div style={{padding:14,borderRadius:10,border:"1px solid #e8e0d4",background:"#faf8f5"}}>
-              <div style={{fontSize:12,fontWeight:700,color:"#00132f",marginBottom:4}}>⚙️ {L("Okucia Hettich 🇩🇪 (Niemcy)","Фурнітура Hettich 🇩🇪 (Німеччина)","Hettich hardware 🇩🇪 (Germany)")}</div>
+              <div style={{fontSize:12,fontWeight:700,color:"#00132f",marginBottom:4}}>⚙️ {L("Okucia Hettich 🇩🇪 (Niemcy)","Фурнітура Hettich 🇩🇪 (Німеччина)","Hettich hardware 🇩🇪 (Germany)","Kování Hettich 🇩🇪 (Německo)")}</div>
               <div style={{fontSize:11,color:"#666",lineHeight:1.6}}>
-                {L("Ciche domykanie, wysoka trwałość, 80 000–200 000 cykli.","Тихе закривання, висока міцність, 80 000–200 000 циклів.","Soft-close, high durability, 80,000–200,000 cycles.")}
+                {L("Ciche domykanie, wysoka trwałość, 80 000–200 000 cykli.","Тихе закривання, висока міцність, 80 000–200 000 циклів.","Soft-close, high durability, 80,000–200,000 cycles.","Tichý doběh, vysoká odolnost, 80 000–200 000 cyklů.")}
               </div>
               <img src={IMG_HETTICH} alt="Hettich" style={{width:"100%",height:"90px",objectFit:"cover",borderRadius:6,marginTop:8}}/>
             </div>
             {/* Guarantee */}
             <div style={{padding:14,borderRadius:10,border:"2px solid #bfa47e",background:"#fffbf5"}}>
-              <div style={{fontSize:13,fontWeight:800,color:"#00132f",marginBottom:4}}>🏆 {L("GWARANCJA NA CAŁĄ KUCHNIĘ","ГАРАНТІЯ НА ВСЮ КУХНЮ","WARRANTY ON THE ENTIRE KITCHEN")}</div>
-              <div style={{fontSize:18,fontWeight:900,color:"#bfa47e",marginBottom:4}}>5 {L("LAT","РОКІВ","YEARS")}</div>
-              <div style={{fontSize:11,color:"#666",lineHeight:1.6}}>{L("Oficjalna gwarancja producenta","Офіційна гарантія виробника","Official manufacturer warranty")}</div>
+              <div style={{fontSize:13,fontWeight:800,color:"#00132f",marginBottom:4}}>🏆 {L("GWARANCJA NA CAŁĄ KUCHNIĘ","ГАРАНТІЯ НА ВСЮ КУХНЮ","WARRANTY ON THE ENTIRE KITCHEN","ZÁRUKA NA CELOU KUCHYNI")}</div>
+              <div style={{fontSize:18,fontWeight:900,color:"#bfa47e",marginBottom:4}}>5 {L("LAT","РОКІВ","YEARS","LET")}</div>
+              <div style={{fontSize:11,color:"#666",lineHeight:1.6}}>{L("Oficjalna gwarancja producenta","Офіційна гарантія виробника","Official manufacturer warranty","Oficiální záruka výrobce")}</div>
               <img src={IMG_HANDSHAKE} alt="Guarantee" style={{width:"100%",height:"90px",objectFit:"cover",borderRadius:6,marginTop:8}}/>
             </div>
           </div>
         </div>
 
       </div>{/* end kp-page1 */}
-      {/* 📐 ПЛАН И РАЗВЁРТКА — из просчёта (Dawid или менеджер), как в конструкторе */}
-      {kpPlan&&(()=>{const W=planWalls(calc.plan);const its=calc.items||[];const kpl=kpLang==="pl";const nop=()=>{};const ws=W.map((w,i)=>i).filter(i=>its.some(x=>x.wall===i));const many=ws.length>2;
-        const low=its.filter(x=>x.zone==="low").length,top=its.filter(x=>x.zone==="top").length,tall=its.filter(x=>x.zone==="tall"&&x.g!=="ant").length;
-        const SH={I:L("Kuchnia prosta","Пряма кухня","Straight kitchen"),L:L("Kuchnia narożna (L)","Кутова кухня (L)","L-shaped kitchen"),U:L("Kuchnia w kształcie U","П-подібна кухня (U)","U-shaped kitchen"),II:L("Kuchnia dwurzędowa","Дворядна кухня","Two-row kitchen")}[calc.plan.shape]||L("Kuchnia","Кухня","Kitchen");
-        const hasSink=its.some(x=>/^(C|С)м/i.test(String(x.code||""))),hasHob=its.some(x=>x.hob),hasDw=((calc.dawid&&calc.dawid.slots)||[]).some(z=>z.k==="dw");
-        const tile=(t,v)=><div style={{padding:"14px 16px",borderRadius:10,border:"1px solid #e8e0d4",background:"#faf8f5"}}><div style={{fontSize:10,color:"#a08a64",textTransform:"uppercase",letterSpacing:".12em",fontWeight:700}}>{t}</div><div style={{fontSize:14,color:"#00132f",fontWeight:700,marginTop:6,lineHeight:1.35}}>{v}</div></div>;
-        return <div id="kp-page3" style={{background:"#fff",display:"flex",flexDirection:"column"}}>
-          <div style={{background:"#00132f",padding:"30px 48px"}}>
-            <div style={{fontSize:11,color:"#bfa47e",letterSpacing:".22em",textTransform:"uppercase",fontWeight:700}}>{L("Projekt kuchni","Проєкт кухні","Kitchen layout")}</div>
-            <div style={{fontSize:26,fontWeight:800,color:"#fff",marginTop:6}}>{L("Plan i rozwinięcie ścian","План і розгортка по стінах","Plan and wall elevations")}</div>
-          </div>
-          <div style={{padding:"20px 40px 6px"}}><div style={{height:many?270:310,borderRadius:14,background:"linear-gradient(180deg,#0d1f4a,#08153a)",border:"1px solid rgba(227,184,96,.25)",padding:6}}>
-            <KitchenPlan items={its} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} active={-1} setActive={nop} onDragStart={nop} onMove={nop} onResize={nop} view="all" pl={kpl} onOpenWall={nop} slots={(calc.dawid&&calc.dawid.slots)||[]}/></div></div>
-          <div style={{padding:"6px 40px",display:"grid",gridTemplateColumns:ws.length>1?"1fr 1fr":"1fr",gap:10}}>
-            {ws.map(i=><div key={i}><div style={{fontSize:11,color:"#00132f",margin:"4px 2px 4px"}}>{L("Rozwinięcie · ściana","Розгортка · стіна","Elevation · wall")} {i+1} · {mmT(W[i].len)} {L("mm","мм","mm")}</div>
-              <div style={{height:ws.length>1?(many?205:235):300}}><WallElevation slots={(calc.dawid&&calc.dawid.slots)||[]} items={its} wi={i} W={W[i]} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} onDragStart={nop} onMove={nop} onResize={nop} pl={kpl}/></div></div>)}
-          </div>
-          <div style={{padding:"10px 48px",display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
-            {tile(L("Układ","Планування","Layout"),`${SH} · ${W.map(w=>Math.round(w.len)).join(" × ")} cm`)}
-            {tile(L("Szafki","Шафи","Cabinets"),`${L("dolne","нижні","base")} ${low} · ${L("górne","верхні","wall")} ${top}${tall?` · ${L("słupki","пенали","tall")} ${tall}`:""}`)}
-            {tile(L("Uwzględniono","Враховано","Included"),[hasSink&&L("szafka pod zlew","шафа під мийку","sink cabinet"),hasHob&&L("miejsce na płytę","місце під варильну","hob space"),hasDw&&L("zabudowa zmywarki","вбудова посудомийки","dishwasher"),L("blat","стільниця","worktop")].filter(Boolean).join(" · "))}
-          </div>
-          <div style={{padding:"12px 48px 28px",fontSize:11.5,color:"#8a7d6a",lineHeight:1.5}}>{L("Schemat na podstawie wyceny. Dokładne wymiary potwierdzimy na pomiarze, a kolory frontów, uchwyty i blat dobierzemy razem — najlepiej w naszym salonie.","Схема за прорахунком. Точні розміри підтвердимо на замірі, а кольори фасадів, ручки та стільницю підберемо разом — найкраще в нашому салоні.","Layout based on the quote. Exact dimensions will be confirmed at measurement; front colours, handles and worktop we will choose together — ideally in our showroom.")}</div>
-        </div>;})()}
       <div id="kp-page2">
         {/* CO DALEJ */}
         <div style={{background:"#00132f",padding:"40px 48px"}}>
-          <div style={{fontSize:26,fontWeight:900,color:"#bfa47e",marginBottom:4}}>{L("co dalej?","що далі?","what next?")}</div>
-          <div style={{color:"rgba(255,255,255,0.45)",fontSize:12,marginBottom:28}}>{L("Proces realizacji krok po kroku","Процес реалізації крок за кроком","Step-by-step implementation process")}</div>
+          <div style={{fontSize:26,fontWeight:900,color:"#bfa47e",marginBottom:4}}>{L("co dalej?","що далі?","what next?","co dál?")}</div>
+          <div style={{color:"rgba(255,255,255,0.45)",fontSize:12,marginBottom:28}}>{L("Proces realizacji krok po kroku","Процес реалізації крок за кроком","Step-by-step implementation process","Postup realizace krok za krokem")}</div>
           <div style={{position:"relative",paddingLeft:44}}>
             <div style={{position:"absolute",left:16,top:8,bottom:8,width:2,background:"rgba(191,164,126,0.25)"}}/>
             {CO.map((step,i)=>(
@@ -2171,10 +2131,10 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
         <div style={{padding:"32px 48px",background:"#0a0a2e"}}>
           <div style={{fontSize:18,fontWeight:900,color:"#bfa47e",letterSpacing:2,marginBottom:4,textTransform:"uppercase"}}>SHOWROOM</div>
           <div style={{fontSize:13,fontWeight:700,color:"#fff",marginBottom:12}}>
-            {L("PEŁNY SERWIS — BEZPŁATNIE 🎁","ПОВНИЙ СЕРВІС — БЕЗКОШТОВНО 🎁","FULL SERVICE — FREE 🎁")}
+            {L("PEŁNY SERWIS — BEZPŁATNIE 🎁","ПОВНИЙ СЕРВІС — БЕЗКОШТОВНО 🎁","FULL SERVICE — FREE 🎁","KOMPLETNÍ SERVIS — ZDARMA 🎁")}
           </div>
           <div style={{display:"flex",gap:12,marginBottom:16,flexWrap:"wrap"}}>
-            {["💬 "+L("Konsultacja","Консультація","Consultation"),"🖥 "+L("Demonstracja projektu","Демонстрація проекту","Project demo"),"🎨 "+L("Wybór materiałów","Вибір матеріалів","Material selection"),"💰 "+L("Wycena końcowa","Розрахунок фінальної вартості","Final quotation")].map(item=>(
+            {["💬 "+L("Konsultacja","Консультація","Consultation","Konzultace"),"🖥 "+L("Demonstracja projektu","Демонстрація проекту","Project demo","Ukázka projektu"),"🎨 "+L("Wybór materiałów","Вибір матеріалів","Material selection","Výběr materiálů"),"💰 "+L("Wycena końcowa","Розрахунок фінальної вартості","Final quotation","Finální kalkulace")].map(item=>(
               <div key={item} style={{background:"rgba(191,164,126,0.15)",border:"1px solid rgba(191,164,126,0.3)",borderRadius:8,padding:"6px 14px",fontSize:12,color:"#bfa47e",fontWeight:600}}>{item}</div>
             ))}
           </div>
@@ -2185,13 +2145,13 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
           </div>
           <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:16,alignItems:"center"}}>
             <div>
-              <div style={{fontSize:12,fontWeight:700,color:"#bfa47e",marginBottom:4}}>📍 Domaniewska 37B, 1 {L("piętro","поверх","floor")}</div>
-              <div style={{fontSize:11,color:"rgba(255,255,255,0.5)"}}>Westfield Mokotów, Warszawa</div>
+              <div style={{fontSize:12,fontWeight:700,color:"#bfa47e",marginBottom:4}}>📍 Za Mototechnou 1619, 155 00 Praha 13-Stodůlky</div>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.5)"}}>Praha 13-Stodůlky</div>
             </div>
-            <a href="https://www.google.com/maps/place/Garno+Furniture+-+meble+na+wymiar/@52.1819041,21.0041964,17z" target="_blank" rel="noopener noreferrer"
+            <a href="https://maps.app.goo.gl/KTkt17S54gwhb57X9" target="_blank" rel="noopener noreferrer"
               style={{display:"block",padding:"12px 16px",background:"rgba(191,164,126,0.15)",border:"1px solid rgba(191,164,126,0.4)",borderRadius:8,textDecoration:"none",textAlign:"center"}}>
-              <div style={{fontSize:13,color:"#bfa47e",fontWeight:700,marginBottom:4}}>🗺️ {L("Nasz Showroom Warszawa","Наш шоурум Варшава","Our Showroom Warsaw")}</div>
-              <div style={{fontSize:11,color:"rgba(255,255,255,0.6)"}}>Garno Furniture – Google Maps →</div>
+              <div style={{fontSize:13,color:"#bfa47e",fontWeight:700,marginBottom:4}}>🗺️ {L("Náš Showroom Praha","Наш шоурум Прага","Our Showroom Prague","Náš Showroom Praha")}</div>
+              <div style={{fontSize:11,color:"rgba(255,255,255,0.6)"}}>Garno Furniture Praha – Google Maps →</div>
             </a>
           </div>
         </div>
@@ -2199,7 +2159,7 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
         {/* FOOTER */}
         <div style={{background:"#bfa47e",padding:"14px 48px",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
           <div style={{fontSize:12,color:"#00132f",fontWeight:800}}>GARNO Custom Furniture</div>
-          <div style={{fontSize:10,color:"rgba(0,19,47,0.65)"}}>{L("Ważność oferty: 30 dni","Термін дії пропозиції: 30 днів","Offer valid: 30 days")}</div>
+          <div style={{fontSize:10,color:"rgba(0,19,47,0.65)"}}>{L("Ważność oferty: 30 dni","Термін дії пропозиції: 30 днів","Offer valid: 30 days","Platnost nabídky: 30 dní")}</div>
         </div>
       </div>{/* end kp-page2 */}
       </div>{/* end kp-doc */}
@@ -2353,7 +2313,7 @@ function jrSad(l,now){now=now||Date.now();const n=new Date(now);const ms=new Dat
   if(sc>=5&&l.visitDate){const v=new Date(l.visitDate+"T12:00").getTime();return v<ms&&v>ms-45*86400000&&!jrDone(l,"visit",v);}
   if((sc===4||sc===4.5)&&!is4f(l)){const a=leadCreatedMsSafe(l);return !!a&&a<ms&&a>ms-45*86400000&&!jrDone(l,"qual",a);}return false;}
 // Подсказка для WhatsApp — по тому, что известно о лиде
-const JR_CZ=false; // в чешской сборке — тексты по-чешски
+const JR_CZ=true; // в чешской сборке — тексты по-чешски
 function jrWhatsAppCz(l,cat,mgr){const nm=String(l.name||"").split(" ")[0]||"";const hi=`Dobrý den${nm?", "+nm:""}! Tady ${mgr} z GARNO.`;const amt=l.quoteAmt?` na ${l.quoteAmt} Kč`:"";
   if(cat==="visit")return `${hi} Děkujeme za návštěvu našeho showroomu 🙌 Zůstaly nějaké otázky k projektu kuchyně? Mohu upravit kalkulaci nebo navrhnout variantu podle vašeho rozpočtu — a zarezervovat pro vás aktuální cenu a termín výroby.`;
   if(cat==="price")return `${hi} Vaše kalkulace kuchyně${amt} je připravená. Kdy si můžeme krátce zavolat? Vysvětlím, co je v ceně, a ukážu, kde se dá ušetřit.`;
@@ -2364,7 +2324,7 @@ function jrWhatsApp(l,cat,mgr){if(JR_CZ&&(l.clientLang||"cz")!=="ua")return jrWh
   if(cat==="visit")return ua?`${hi} Дякуємо, що завітали до нашого шоуруму 🙌 Чи залишились питання щодо проєкту кухні? Можу оновити розрахунок або запропонувати варіант під ваш бюджет — і забронювати для вас поточну ціну та термін виготовлення.`:`${hi} Dziękujemy za wizytę w naszym showroomie 🙌 Czy zostały jakieś pytania do projektu kuchni? Mogę zaktualizować wycenę lub zaproponować wariant pod Państwa budżet — i zarezerwować aktualną cenę oraz termin realizacji.`;
   if(cat==="price")return ua?`${hi} Ваш розрахунок кухні${amt} готовий. Коли вам зручно коротко зідзвонитись, щоб я пояснив, що входить у ціну, і показав, де можна заощадити?`:`${hi} Państwa wycena kuchni${amt} jest gotowa. Kiedy możemy krótko porozmawiać? Wyjaśnię, co wchodzi w cenę i pokażę, gdzie można zaoszczędzić.`;
   if(cat==="push")return ua?`${hi} Ми домовлялись повернутися до розмови про кухню. Чи актуально ще? Маю для вас вільний термін заміру та можу закріпити поточну ціну.`:`${hi} Umawialiśmy się na powrót do rozmowy o kuchni. Czy temat jest nadal aktualny? Mam wolny termin pomiaru i mogę utrzymać dla Państwa obecną cenę.`;
-  return ua?`${hi} Підготував для вас варіанти кухні${amt}. Запрошую до шоуруму у Варшаві — покажу фасади й стільниці наживо та за 30 хвилин зробимо точний розрахунок. Який день вам зручний?`:`${hi} Przygotowałem dla Państwa warianty kuchni${amt}. Zapraszam do showroomu w Warszawie — pokażę fronty i blaty na żywo i w 30 minut zrobimy dokładną wycenę. Jaki dzień Państwu pasuje?`;}
+  return ua?`${hi} Підготував для вас варіанти кухні${amt}. Запрошую до шоуруму у Празі — покажу фасади й стільниці наживо та за 30 хвилин зробимо точний розрахунок. Який день вам зручний?`:`${hi} Przygotowałem dla Państwa warianty kuchni${amt}. Zapraszam do showroomu w Warszawie — pokażę fronty i blaty na żywo i w 30 minut zrobimy dokładną wycenę. Jaki dzień Państwu pasuje?`;}
 function DzJournal({leads,me,lang,updateDb,onOpenLead,onClose}){const pl=lang==="pl";const L=(a,b)=>pl?b:a;const now=Date.now();const {cy,items}=jrList(leads,me,now);
   const [cur,setCur]=useState(null);const [step,setStep]=useState(null);const [txt,setTxt]=useState("");const [copied,setCopied]=useState(false);const [ask,setAsk]=useState(false);
   const it=items.find(x=>x.l.id===cur)||null;const mark=(l,cat,act,text,patch={})=>{updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,...patch,jr:{...(x.jr||{}),[cat]:{at:Date.now(),by:me,act,text,cycle:cy.id}},updatedAt:Date.now(),history:[...(x.history||[]),{date:nowStr(),action:`Журнал дожимов · ${act}${text?`: ${text}`:""}`,by:me}]}:x)}),true);setCur(null);setStep(null);setTxt("");};
@@ -2498,7 +2458,7 @@ function SaleModal({lead,t,onConfirm,onCancel,suggestNum="",usedNums=[]}){
         <div style={{fontSize:13,color:C.muted,marginBottom:20}}>{lead?.name||lead?.phone}</div>
         <div style={{display:"flex",flexDirection:"column",gap:12}}>
           <div>
-            <div style={{fontSize:10,color:C.muted,textTransform:"uppercase",letterSpacing:1,marginBottom:6}}>Сумма (zł)</div>
+            <div style={{fontSize:10,color:C.muted,textTransform:"uppercase",letterSpacing:1,marginBottom:6}}>Сумма (Kč)</div>
             <input type="number" value={amt} onChange={e=>setAmt(e.target.value)} autoFocus
               onKeyDown={e=>e.key==="Enter"&&amt&&confirm()}
               style={{...ins,fontSize:22,fontWeight:700}} placeholder="0"/>
@@ -2532,7 +2492,7 @@ function SaleModal({lead,t,onConfirm,onCancel,suggestNum="",usedNums=[]}){
 function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
   const todayIso=isoLocal(new Date());
   const allDomains=normDoms(srcList&&srcList.length?srcList:SOURCES);
-  const [form,setForm]=useState({name:"",phone:"",action:"undefined",pushDate:todayIso,pushTime:"12:00",clientLang:"pl",source:(allDomains[0]&&(allDomains[0].name||allDomains[0]))||SOURCES[0],manager:currentUser||"",notes:"",budgetTimeline:"unconfirmed",dateOverride:todayIso});
+  const [form,setForm]=useState({name:"",phone:"",action:"undefined",pushDate:todayIso,pushTime:"12:00",clientLang:"cz",source:(allDomains[0]&&(allDomains[0].name||allDomains[0]))||SOURCES[0],manager:currentUser||"",notes:"",budgetTimeline:"unconfirmed",dateOverride:todayIso});
   const set=(k,v)=>setForm(p=>({...p,[k]:v}));
 
   const buildCreatedAt=(iso)=>{try{const d=new Date(iso);return d.toLocaleDateString("ru-RU");}catch{return new Date().toLocaleDateString("ru-RU");}};
@@ -2542,7 +2502,7 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
     // Глобально уникальный id (время+рандом): при одновременном создании на разных
     // устройствах ключ слияния не может совпасть, поэтому лид не потеряется при merge.
     const shortId=Date.now()*1000+Math.floor(Math.random()*1000);
-    onAdd({...form,id:shortId,leadId:makeLeadId(nextNum,createdAt),score:0,qualification:"unqualified",createdAt,updatedAt:Date.now(),isDone:false,quoteAmt:null,clientLang:form.clientLang||"pl",
+    onAdd({...form,id:shortId,leadId:makeLeadId(nextNum,createdAt),score:0,qualification:"unqualified",createdAt,updatedAt:Date.now(),isDone:false,quoteAmt:null,clientLang:form.clientLang||"cz",
       createdBy:currentUser||"Admin",history:[{date:nowStr(),action:lang==="ru"?"Лид добавлен":"Lead dodany",by:currentUser||"Admin"}]});
     onClose();
   };
@@ -2564,7 +2524,7 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
             <div style={{flex:1}}><div style={{fontSize:10,color:C.muted,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{t.name} <span style={{color:C.dim,fontWeight:400,fontSize:9}}>(необязательно)</span></div><input value={form.name} onChange={e=>set("name",e.target.value)} autoFocus placeholder={t.clientName} style={ins}/></div>
             <div><div style={{fontSize:10,color:C.muted,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>Язык</div>
               <div style={{display:"flex",gap:4}}>
-                {[{v:"pl",flag:"🇵🇱"},{v:"ua",flag:"🇺🇦"},{v:"en",flag:"🇬🇧"}].map(({v,flag})=>(
+                {[{v:"cz",flag:"🇨🇿"},{v:"ua",flag:"🇺🇦"},{v:"en",flag:"🇬🇧"}].map(({v,flag})=>(
                   <button key={v} onClick={()=>set("clientLang",v)} style={{fontSize:20,padding:"4px 7px",borderRadius:7,border:`2px solid ${form.clientLang===v?C.accent:"transparent"}`,background:form.clientLang===v?C.accentDim:"transparent",cursor:"pointer",lineHeight:1}}>{flag}</button>
                 ))}
               </div>
@@ -2595,7 +2555,7 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
 
 // ─── SIDEBAR ──────────────────────────────────────────────────────────────────
 const ALERTS_PAGE_ON=false; // раздел «Аллерты» временно убран (попап о новом лиде остаётся)
-const NAV=[{key:"dashboard",icon:"⊞",ru:"Дашборд",pl:"Panel"},{key:"leads",icon:"◈",ru:"Лиды",pl:"Leady"},{key:"calendar",icon:"◷",ru:"Календарь",pl:"Kalendarz"},{key:"alerts",icon:"🔔",ru:"Аллерты",pl:"Alerty"},{key:"salescenter",icon:"◆",ru:"Центр продаж",pl:"Centrum sprzedaży"},{key:"sales",icon:"★",ru:"Продажи",pl:"Sprzedaże"},{key:"orders",icon:"📦",ru:"Заказы",pl:"Zamówienia"},{key:"finance",icon:"💰",ru:"Финансы",pl:"Finanse"},{key:"timesheets",icon:"⏱",ru:"Табели",pl:"Ewidencja"},{key:"montage",icon:"📅",ru:"Монтаж",pl:"Montaż"},{key:"crew",icon:"👷",ru:"Бригада",pl:"Ekipa"},{key:"tasks",icon:"☰",ru:"Задачи",pl:"Zadania"},{key:"tests",icon:"🧪",ru:"Тесты",pl:"Testy"},{key:"settings",icon:"⚙",ru:"Настройки",pl:"Ustawienia"}].filter(x=>ALERTS_PAGE_ON||x.key!=="alerts");
+const NAV=[{key:"dashboard",icon:"⊞",ru:"Дашборд",pl:"Panel"},{key:"leads",icon:"◈",ru:"Лиды",pl:"Leady"},{key:"calendar",icon:"◷",ru:"Календарь",pl:"Kalendarz"},{key:"alerts",icon:"🔔",ru:"Аллерты",pl:"Alerty"},{key:"salescenter",icon:"◆",ru:"Центр продаж",pl:"Centrum sprzedaży"},{key:"sales",icon:"★",ru:"Продажи",pl:"Sprzedaże"},{key:"orders",icon:"📦",ru:"Заказы",pl:"Zamówienia"},{key:"finance",icon:"💰",ru:"Финансы",pl:"Finanse"},{key:"timesheets",icon:"⏱",ru:"Табели",pl:"Ewidencja"},{key:"tasks",icon:"☰",ru:"Задачи",pl:"Zadania"},{key:"tests",icon:"🧪",ru:"Тесты",pl:"Testy"},{key:"settings",icon:"⚙",ru:"Настройки",pl:"Ustawienia"}].filter(x=>ALERTS_PAGE_ON||x.key!=="alerts");
 // Анимированные иконки меню: части с классом .p играют свою анимацию при открытии раздела / наведении / старте
 const NAV_SVG={
   dashboard:<><rect className="p p1" x="3" y="3" width="7" height="9" rx="2"/><rect className="p p2" x="14" y="3" width="7" height="5" rx="2"/><rect className="p p3" x="14" y="12" width="7" height="9" rx="2"/><rect className="p p4" x="3" y="16" width="7" height="5" rx="2"/></>,
@@ -2607,8 +2567,6 @@ const NAV_SVG={
   orders:<><path className="p body" d="M3 9v8.5l9 4 9-4V9"/><path className="p body" d="M12 13v8.5"/><path className="p lidl" d="M3 9l9 4 0-4-9-4z"/><path className="p lidr" d="M21 9l-9 4 0-4 9-4z"/><path className="p pop" d="M12 6.5v-4M9.5 4l-1-1.5M14.5 4l1-1.5"/></>,
   finance:<><ellipse cx="10" cy="17" rx="6.5" ry="2.6"/><path d="M3.5 13.2v3.8M16.5 13.2v3.8"/><ellipse cx="10" cy="13.2" rx="6.5" ry="2.6"/><g className="p coin"><circle cx="17.5" cy="6.5" r="3.6"/><path d="M17.5 5v3"/></g></>,
   timesheets:<><circle cx="12" cy="12.5" r="8.5"/><path className="p hand" d="M12 12.5V7.5"/><path className="p hand2" d="M12 12.5l3.5 2"/><path d="M9.5 2.5h5"/></>,
-  montage:<><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/><path className="p c1" d="M7 14h4M7 17.5h7"/><path className="p spark" d="M17 13.5l1.2 1.2-2.6 2.6"/></>,
-  crew:<><g className="p head"><circle cx="12" cy="8" r="3.3"/><path d="M5 20.5c.9-3.7 3.7-5.8 7-5.8s6.1 2.1 7 5.8"/></g><path className="p c1" d="M7.5 6.2a4.8 4.8 0 0 1 9 0z"/><circle className="p dot" cx="19" cy="5" r="1.6" fill="#22c55e" stroke="none"/></>,
   tasks:<><path d="M10 6h10M10 12h10M10 18h10"/><path className="p c1" d="M3.5 6l1.5 1.5 2.5-2.5"/><path className="p c2" d="M3.5 12l1.5 1.5 2.5-2.5"/><path className="p c3" d="M3.5 18l1.5 1.5 2.5-2.5"/></>,
   penalties:<><path d="M12 3v18M7 21h10M5 7h14"/><path className="p c1" d="M5 7l-3 7a3 3 0 0 0 6 0z"/><path className="p c2" d="M19 7l-3 7a3 3 0 0 0 6 0z"/></>,
   tests:<><path d="M9 3h6M10 3v6l-5.5 9.5A2 2 0 0 0 6.2 21.5h11.6a2 2 0 0 0 1.7-3L14 9V3"/><path d="M7 15h10"/><circle className="p b1" cx="10.5" cy="18" r=".9" fill="currentColor" stroke="none"/><circle className="p b2" cx="13.5" cy="17" r=".7" fill="currentColor" stroke="none"/></>,
@@ -2621,16 +2579,16 @@ const NAV_H=42,NAV_GAP=2;
 function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0,aiUnread=0,freshLeads=0,t,footer=null}){
   const [intro,setIntro]=useState(true);
   useEffect(()=>{const id=setTimeout(()=>setIntro(false),2600);return()=>clearTimeout(id);},[]);
-  const NV=NAV.filter(navOn);const idx=NV.findIndex(n=>n.key===page);
+  const idx=NAV.findIndex(n=>n.key===page);
   return(
-    <div className="g-side" style={{width:collapsed?64:216,background:C.surface,borderRight:`1px solid ${C.border}`,display:"flex",flexDirection:"column",flexShrink:0,transition:"width 0.35s cubic-bezier(.22,.9,.24,1)",overflow:"hidden"}}>
+    <div className="g-side cz" style={{width:collapsed?64:216,background:C.surface,borderRight:`1px solid rgba(185,28,28,0.45)`,display:"flex",flexDirection:"column",flexShrink:0,transition:"width 0.35s cubic-bezier(.22,.9,.24,1)",overflow:"hidden"}}>
       <div style={{padding:"14px 13px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10}}>
-        <div className="g-mark" style={{width:36,height:36,borderRadius:11,background:C.accentDim,border:`1px solid ${C.accentBorder}`,display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,color:C.accent,flexShrink:0}}>G</div>
-        {!collapsed&&<div style={{lineHeight:1,whiteSpace:"nowrap"}}><span style={{color:C.accent,fontSize:14,letterSpacing:1.5}}>GARNO<span style={{color:C.text}}>CRM</span></span><div className="hand" style={{fontSize:16,color:C.accent,opacity:.85,marginTop:1}}>custom furniture</div></div>}
+        <div className="g-mark cz-mark" style={{width:36,height:36,borderRadius:11,background:"linear-gradient(135deg,#7f1d1d,#b91c1c)",border:"1px solid #ef4444",display:"flex",alignItems:"center",justifyContent:"center",fontSize:16,color:"#fff",flexShrink:0,boxShadow:"0 0 12px rgba(185,28,28,0.55)"}}>G</div>
+        {!collapsed&&<div style={{lineHeight:1,whiteSpace:"nowrap"}}><span style={{color:C.accent,fontSize:14,letterSpacing:1.5,display:"inline-flex",alignItems:"center",gap:6}}>GARNO<span style={{color:C.text}}>CRM</span><span style={{background:"#b91c1c",color:"#fff",fontSize:10,padding:"2px 7px",borderRadius:6,letterSpacing:1,boxShadow:"0 0 8px rgba(185,28,28,0.6)"}}>CZ</span></span><div className="hand" style={{fontSize:16,color:C.accent,opacity:.85,marginTop:1}}>custom furniture</div></div>}
       </div>
       <nav className={`g-nav${intro?" intro":""}`} style={{flex:1,padding:"10px 8px",display:"flex",flexDirection:"column",gap:NAV_GAP,overflowY:"auto",overflowX:"hidden",position:"relative"}}>
         <div className="g-ind" style={{position:"absolute",left:8,right:8,top:10,height:NAV_H,borderRadius:13,transform:`translateY(${Math.max(0,idx)*(NAV_H+NAV_GAP)}px)`,opacity:idx<0?0:1,pointerEvents:"none",background:C.accentDim,border:`1px solid ${C.accentBorder}`,transition:"transform .55s cubic-bezier(.22,.9,.24,1), opacity .3s"}}/>
-        {NV.map((item,i)=>{const active=page===item.key;return(<button key={item.key} className={active?"on":""} onClick={()=>setPage(item.key)} title={collapsed?(lang==="ru"?item.ru:item.pl):undefined} style={{"--d":intro?`${i*0.09}s`:"0s",position:"relative",zIndex:1,display:"flex",alignItems:"center",gap:12,height:NAV_H,minHeight:NAV_H,padding:"0 12px",borderRadius:13,border:"none",background:"transparent",color:active?C.accent:C.muted,cursor:"pointer",textAlign:"left",fontSize:13,transition:"color .3s"}}><NavIcon k={item.key}/>{!collapsed&&<span style={{whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5,color:active?C.text:undefined}}>{lang==="ru"?item.ru:item.pl}{item.key==="tasks"&&unreadTasks>0?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>{unreadTasks}</span>:null}{item.key==="leads"&&freshLeads>0?<span style={{background:"#facc15",color:"#00132f",borderRadius:10,fontSize:9,fontWeight:900,padding:"0 6px",lineHeight:"14px",animation:"pulse 0.9s infinite"}}>🚨 {freshLeads}</span>:null}{item.key==="leads"&&pushDue>0?<span title={t.pushToday} style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {pushDue}</span>:null}{item.key==="alerts"&&aiUnread>0?<span title={t.aiUnread} style={{display:"inline-flex",alignItems:"center",gap:2,background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {aiUnread}</span>:null}</span>}</button>);})}
+        {NAV.map((item,i)=>{const active=page===item.key;return(<button key={item.key} className={active?"on":""} onClick={()=>setPage(item.key)} title={collapsed?(lang==="ru"?item.ru:item.pl):undefined} style={{"--d":intro?`${i*0.09}s`:"0s",position:"relative",zIndex:1,display:"flex",alignItems:"center",gap:12,height:NAV_H,minHeight:NAV_H,padding:"0 12px",borderRadius:13,border:"none",background:"transparent",color:active?C.accent:C.muted,cursor:"pointer",textAlign:"left",fontSize:13,transition:"color .3s"}}><NavIcon k={item.key}/>{!collapsed&&<span style={{whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5,color:active?C.text:undefined}}>{lang==="ru"?item.ru:item.pl}{item.key==="tasks"&&unreadTasks>0?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>{unreadTasks}</span>:null}{item.key==="leads"&&freshLeads>0?<span style={{background:"#facc15",color:"#00132f",borderRadius:10,fontSize:9,fontWeight:900,padding:"0 6px",lineHeight:"14px",animation:"pulse 0.9s infinite"}}>🚨 {freshLeads}</span>:null}{item.key==="leads"&&pushDue>0?<span title={t.pushToday} style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {pushDue}</span>:null}{item.key==="alerts"&&aiUnread>0?<span title={t.aiUnread} style={{display:"inline-flex",alignItems:"center",gap:2,background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {aiUnread}</span>:null}</span>}</button>);})}
         {!collapsed&&(page==="leads"||page==="orders")&&(<div style={{marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:10}}>{["all",...leadAssignees()].map(m=>(<button key={m} onClick={()=>setMgr(m)} style={{display:"flex",alignItems:"center",gap:7,padding:"7px 10px",borderRadius:10,border:"none",background:mgr===m?`${MGR_COLOR[m]||C.accent}22`:"transparent",color:mgr===m?(MGR_COLOR[m]||C.accent):C.muted,cursor:"pointer",fontSize:12,fontWeight:mgr===m?600:400,width:"100%",textAlign:"left"}}>{m!=="all"&&<Avatar name={m} color={MGR_COLOR[m]} size={18}/>}{m==="all"?`◉ ${lang==="ru"?"Все":"Wszyscy"}`:m}</button>))}</div>)}
       </nav>
       {footer}
@@ -2653,12 +2611,12 @@ function fixViewport(){try{let m=document.querySelector('meta[name="viewport"]')
   const want="width=device-width,initial-scale=1,viewport-fit=cover";if(m.getAttribute("content")!==want)m.setAttribute("content",want);}catch{}}
 // «приложение» на экране «Домой»: иконка, полный экран без панелей Safari
 function garnoPwa(){try{const H=document.head;const meta=(n,c)=>{if(document.querySelector(`meta[name="${n}"]`))return;const m=document.createElement("meta");m.setAttribute("name",n);m.setAttribute("content",c);H.appendChild(m);};
-  meta("apple-mobile-web-app-capable","yes");meta("mobile-web-app-capable","yes");meta("apple-mobile-web-app-status-bar-style","black-translucent");meta("apple-mobile-web-app-title",/^#(smena|tabel|brigada)$/.test(location.hash)?"Смена":"GARNO");meta("theme-color","#00132f");
+  meta("apple-mobile-web-app-capable","yes");meta("mobile-web-app-capable","yes");meta("apple-mobile-web-app-status-bar-style","black-translucent");meta("apple-mobile-web-app-title","GARNO CZ");meta("theme-color","#00132f");
   const icon=sz=>{const c=document.createElement("canvas");c.width=c.height=sz;const x=c.getContext("2d");const g=x.createLinearGradient(0,0,sz,sz);g.addColorStop(0,"#0b2a5c");g.addColorStop(1,"#00132f");x.fillStyle=g;x.fillRect(0,0,sz,sz);
     const r=sz*0.30;x.beginPath();x.arc(sz/2,sz/2,r*1.45,0,Math.PI*2);x.fillStyle="#bfa47e";x.fill();x.beginPath();x.arc(sz/2,sz/2,r*1.30,0,Math.PI*2);x.fillStyle="#0a1f45";x.fill();
     x.fillStyle="#e7c98f";x.font=`900 ${Math.round(sz*0.46)}px "Russo One",Arial Black,Arial,sans-serif`;x.textAlign="center";x.textBaseline="middle";x.fillText("G",sz/2,sz/2+sz*0.02);return c.toDataURL("image/png");};
   if(!document.querySelector('link[rel="apple-touch-icon"]')){const l=document.createElement("link");l.rel="apple-touch-icon";l.href=icon(180);H.appendChild(l);}
-  if(!document.querySelector('link[rel="manifest"]')){const o=location.origin;const cr=/^#(smena|tabel|brigada)$/.test(location.hash);const man={name:cr?"GARNO Смена":"GARNO CRM",short_name:cr?"Смена":"GARNO",start_url:o+"/"+(cr?"#smena":""),scope:o+"/",display:"standalone",background_color:"#00132f",theme_color:"#00132f",icons:[{src:icon(192),sizes:"192x192",type:"image/png"},{src:icon(512),sizes:"512x512",type:"image/png",purpose:"any maskable"}]};
+  if(!document.querySelector('link[rel="manifest"]')){const o=location.origin;const man={name:"GARNO CRM CZ",short_name:"GARNO CZ",start_url:o+"/",scope:o+"/",display:"standalone",background_color:"#00132f",theme_color:"#00132f",icons:[{src:icon(192),sizes:"192x192",type:"image/png"},{src:icon(512),sizes:"512x512",type:"image/png",purpose:"any maskable"}]};
     const l=document.createElement("link");l.rel="manifest";l.href=URL.createObjectURL(new Blob([JSON.stringify(man)],{type:"application/manifest+json"}));H.appendChild(l);}
 }catch{}}
 try{if(typeof document!=="undefined"){fixViewport();applyMobClass();garnoPwa();}}catch{}
@@ -2685,8 +2643,10 @@ function SearchBox({value,onChange,placeholder,style}){
   return <input type="search" name="garno-find" autoComplete="off" autoCorrect="off" spellCheck={false} data-lpignore="true" data-1p-ignore="true" data-form-type="other" value={q} onChange={e=>{if(document.activeElement!==e.target)return;set(e.target.value);}} onKeyDown={e=>{if(e.key==="Enter"){clearTimeout(tm.current);tm.current=null;onChange(q);}}} placeholder={placeholder} style={style}/>;
 }
 // ─── ПРОСМОТР КАРТИНОК: щипок двумя пальцами, двойной тап, колесо, кнопки ─────
-function ImgViewer({src,onClose,title}){
-  const [z,setZ]=useState(1);const [o,setO]=useState({x:0,y:0});const pts=useRef(new Map());const g=useRef(null);const last=useRef(0);
+function ImgViewer({src,onClose,title,px}){
+  const [z,setZ]=useState(1);const imgRef=useRef(null);
+  // 1:1 — картинка в натуральную величину (как была на экране); px — сколько пикселей снимка на 1 пиксель экрана
+  const one=()=>{const im=imgRef.current;if(!im||!im.naturalWidth||!im.clientWidth)return;const k=(im.naturalWidth/(px||window.devicePixelRatio||1))/im.clientWidth;setZ(Math.max(0.2,Math.min(6,k)));setO({x:0,y:0});};const [o,setO]=useState({x:0,y:0});const pts=useRef(new Map());const g=useRef(null);const last=useRef(0);
   const clamp=v=>Math.max(1,Math.min(6,v));
   useEffect(()=>{const k=e=>{if(e.key==="Escape")onClose();};window.addEventListener("keydown",k);return()=>window.removeEventListener("keydown",k);},[onClose]);
   const down=e=>{e.preventDefault();pts.current.set(e.pointerId,{x:e.clientX,y:e.clientY});try{e.currentTarget.setPointerCapture(e.pointerId);}catch{}
@@ -2704,13 +2664,14 @@ function ImgViewer({src,onClose,title}){
       <div style={{flex:1,minWidth:0,color:"rgba(255,255,255,.7)",fontSize:12,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{title||""}</div>
       <button style={B} onClick={()=>{setZ(v=>{const n=clamp(v/1.4);if(n<=1)setO({x:0,y:0});return n;});}}>−</button>
       <button style={{...B,width:64,fontSize:13}} onClick={()=>{setZ(1);setO({x:0,y:0});}}>{Math.round(z*100)}%</button>
+      <button style={{...B,width:46,fontSize:13,fontWeight:800}} title="Натуральный размер" onClick={one}>1:1</button>
       <button style={B} onClick={()=>setZ(v=>clamp(v*1.4))}>＋</button>
       <a href={src} target="_blank" rel="noreferrer" onClick={e=>e.stopPropagation()} style={{...B,display:"grid",placeItems:"center",textDecoration:"none"}}>↗</a>
       <button style={B} onClick={onClose}>✕</button>
     </div>
     <div onClick={e=>e.stopPropagation()} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
       style={{flex:1,minHeight:0,overflow:"hidden",display:"grid",placeItems:"center",touchAction:"none",cursor:z>1?"grab":"zoom-in"}}>
-      <img src={src} alt="" draggable={false} style={{maxWidth:"100%",maxHeight:"100%",transform:`translate(${o.x}px,${o.y}px) scale(${z})`,transformOrigin:"center",transition:pts.current.size?"none":"transform .12s",userSelect:"none",pointerEvents:"none",background:"#fff"}}/>
+      <img ref={imgRef} src={src} alt="" draggable={false} style={{maxWidth:"100%",maxHeight:"100%",transform:`translate(${o.x}px,${o.y}px) scale(${z})`,transformOrigin:"center",transition:pts.current.size?"none":"transform .12s",userSelect:"none",pointerEvents:"none",background:"#fff"}}/>
     </div>
     <div style={{textAlign:"center",color:"rgba(255,255,255,.45)",fontSize:11,padding:"6px 0 calc(10px + env(safe-area-inset-bottom,0px))"}}>щипок двумя пальцами — приблизить · двойной тап — ×2,5 · Esc — закрыть</div>
   </div>;}
@@ -2728,12 +2689,29 @@ function updTextIn(r){const out=[];let n=0;try{const w=document.createTreeWalker
   while((x=w.nextNode())&&n<500){const t=(x.textContent||"").replace(/\s+/g," ").trim();if(!t||t.length<2)continue;const el=x.parentElement;if(!el||el.closest("[data-upd-ui]"))continue;
     const b=el.getBoundingClientRect();if(!b.width||b.right<r.x||b.left>r.x+r.w||b.bottom<r.y||b.top>r.y+r.h)continue;const st=getComputedStyle(el);if(st.visibility==="hidden"||st.display==="none")continue;
     if(out[out.length-1]!==t){out.push(t);n+=t.length;}}}catch{}return out.join(" · ").slice(0,500);}
+let _mss=null;
+function updLoadMS(){if(window.modernScreenshot&&window.modernScreenshot.domToCanvas)return Promise.resolve(window.modernScreenshot);if(_mss)return _mss;
+  _mss=new Promise((res,rej)=>{const s=document.createElement("script");s.src="https://cdn.jsdelivr.net/npm/modern-screenshot@4.7.0/dist/index.js";s.onload=()=>window.modernScreenshot?res(window.modernScreenshot):rej(new Error("no ms"));s.onerror=()=>{_mss=null;rej(new Error("load"));};document.head.appendChild(s);});return _mss;}
+// снимок экрана 1:1 (как видит пользователь): рендер всей страницы с учётом прокрутки блоков и «липких» шапок, потом вырезаем область
+async function updShotMS(r){const ms=await Promise.race([updLoadMS(),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),8000))]);
+  const sc=Math.min(2,window.devicePixelRatio||1);const tagged=[];const boxes=[];
+  document.querySelectorAll("body *").forEach(el=>{if(el.scrollTop||el.scrollLeft){el.setAttribute("data-ss",el.scrollLeft+","+el.scrollTop);tagged.push(el);boxes.push(el);}});
+  boxes.forEach(box=>box.querySelectorAll("*").forEach(el=>{const cs=getComputedStyle(el);if(cs.position!=="sticky")return;const cur=el.getBoundingClientRect().top;el.style.position="static";const nat=el.getBoundingClientRect().top;el.style.position="";const d=cur-nat;if(Math.abs(d)>0.5){el.setAttribute("data-sst",String(d));tagged.push(el);}}));
+  const wx=window.scrollX,wy=window.scrollY;
+  try{const full=await ms.domToCanvas(document.documentElement,{width:window.innerWidth,height:window.innerHeight,scale:sc,backgroundColor:"#020a1e",timeout:15000,
+      filter:n=>!(n.nodeType===1&&n.hasAttribute&&n.hasAttribute("data-upd-ui")),
+      onCloneNode:root=>{if(!root||!root.querySelectorAll)return;if(wx||wy){const b=root.querySelector("body");if(b)b.style.translate=(-wx)+"px "+(-wy)+"px";}
+        root.querySelectorAll("[data-ss]").forEach(c=>{const [l,t]=c.getAttribute("data-ss").split(",").map(Number);c.style.transform="";c.style.overflow="hidden";[...c.children].forEach(ch=>{ch.style.translate=(-l)+"px "+(-t)+"px";});});
+        root.querySelectorAll("[data-sst]").forEach(c=>{const tf=c.style.transform&&c.style.transform!=="none"?c.style.transform+" ":"";c.style.transform=tf+"translateY("+c.getAttribute("data-sst")+"px)";c.style.position="relative";c.style.zIndex="3";});}});
+    const o=document.createElement("canvas");o.width=Math.max(1,Math.round(r.w*sc));o.height=Math.max(1,Math.round(r.h*sc));
+    o.getContext("2d").drawImage(full,Math.round(r.x*sc),Math.round(r.y*sc),o.width,o.height,0,0,o.width,o.height);o._sc=sc;return o;}
+  finally{tagged.forEach(el=>{el.removeAttribute("data-ss");el.removeAttribute("data-sst");});}}
 async function updShot(r){
+  try{return await updShotMS(r);}catch(e){console.warn("updShot ms",e);}
   try{const h2c=await Promise.race([updLoadH2C(),new Promise((_,j)=>setTimeout(()=>j(new Error("timeout")),8000))]);
-    const sc=Math.min(1.5,window.devicePixelRatio||1);
+    const sc=Math.min(2,window.devicePixelRatio||1);
     const cv=await h2c(document.body,{x:r.x+window.scrollX,y:r.y+window.scrollY,width:r.w,height:r.h,scale:sc,logging:false,useCORS:true,backgroundColor:"#020a1e",ignoreElements:el=>el.hasAttribute&&el.hasAttribute("data-upd-ui")});
-    const k=Math.min(1,1100/cv.width);const o=document.createElement("canvas");o.width=Math.round(cv.width*k);o.height=Math.round(cv.height*k);o.getContext("2d").drawImage(cv,0,0,o.width,o.height);
-    return o;}catch{return null;}}
+    cv._sc=sc;return cv;}catch{return null;}}
 function UpdButton({currentUser,page,updateDb,lang}){const pl=lang==="pl";const L=(ru,p)=>pl?p:ru;
   const [mode,setMode]=useState(null); // null | "sel" | "form"
   const [r,setR]=useState(null);const st=useRef(null);const [txt,setTxt]=useState("");const [busy,setBusy]=useState(false);const [toast,setToast]=useState(null);const shotRef=useRef(null);
@@ -2744,8 +2722,10 @@ function UpdButton({currentUser,page,updateDb,lang}){const pl=lang==="pl";const 
     setMode("hide");await new Promise(x=>requestAnimationFrame(()=>requestAnimationFrame(x)));
     const cv=await updShot(r);shotRef.current={cv,text:updTextIn(r)};setMode("form");};
   const send=async()=>{const c=txt.trim();if(!c||busy)return;setBusy(true);const id="up"+Date.now().toString(36);const now=Date.now();let shot=null;const S=shotRef.current||{};
-    if(S.cv){try{const blob=await new Promise(res=>S.cv.toBlob(res,"image/jpeg",0.75));if(blob){const f=new File([blob],`upd_${id}.jpg`,{type:"image/jpeg"});const meta=await uploadLeadFile(`upd_${id}`,f);shot={path:meta.path};}}
-      catch{try{const k=Math.min(1,260/S.cv.width);const o=document.createElement("canvas");o.width=Math.round(S.cv.width*k);o.height=Math.round(S.cv.height*k);o.getContext("2d").drawImage(S.cv,0,0,o.width,o.height);const d=o.toDataURL("image/jpeg",0.5);if(d.length<30000)shot={data:d}; /* в общую базу — только маленькое превью, чтобы не раздувать её */}catch{}}}
+    if(S.cv){try{let blob=await new Promise(res=>S.cv.toBlob(res,"image/png"));if(blob&&blob.size>4.5e6)blob=await new Promise(res=>S.cv.toBlob(res,"image/jpeg",0.92));
+        if(blob){const png=blob.type==="image/png";const f=new File([blob],`upd_${id}.${png?"png":"jpg"}`,{type:blob.type});const meta=await uploadLeadFile(`upd_${id}`,f,{raw:true});shot={path:meta.path,sc:S.cv._sc||1,w:S.cv.width,h:S.cv.height};}}
+      catch(err){console.warn("upd upload",err);try{let w=420,d="";while(w>=120){const k=Math.min(1,w/S.cv.width);const o=document.createElement("canvas");o.width=Math.round(S.cv.width*k);o.height=Math.round(S.cv.height*k);o.getContext("2d").drawImage(S.cv,0,0,o.width,o.height);d=o.toDataURL("image/jpeg",0.6);if(d.length<45000)break;w=Math.round(w*0.75);}
+        if(d&&d.length<45000)shot={data:d,preview:true}; /* загрузка не удалась — в базу только маленькое превью */}catch{}}}
     const e={id,by:currentUser||"—",at:now,page:page||"",rect:{x:Math.round(r.x),y:Math.round(r.y),w:Math.round(r.w),h:Math.round(r.h)},vw:window.innerWidth,vh:window.innerHeight,text:S.text||"",comment:c,shot,status:"open",updatedAt:now};
     updateDb(p=>({...p,updates:[...(p.updates||[]),e]}),true);
     setBusy(false);setMode(null);setR(null);setTxt("");shotRef.current=null;setToast(L("✓ Правка отправлена — видно в Настройки → Update","✓ Uwaga wysłana — widać w Ustawienia → Update"));setTimeout(()=>setToast(null),3500);};
@@ -2787,7 +2767,7 @@ function UpdShot({u,onOpen}){const [src,setSrc]=useState(u.shot&&u.shot.data||nu
   useEffect(()=>{let ok=true;if(u.shot&&u.shot.path&&!u.shot.data)leadFileUrl(u.shot.path).then(x=>{if(ok)setSrc(x);}).catch(()=>{});return()=>{ok=false;};},[u.shot]);
   const map=<div title="Где на экране" style={{position:"relative",width:120,height:Math.round(120*(u.vh||800)/(u.vw||1400)),border:`1px solid ${C.borderMd}`,borderRadius:6,background:"rgba(255,255,255,.03)",flexShrink:0}}>
     <div style={{position:"absolute",left:`${u.rect.x/(u.vw||1)*100}%`,top:`${u.rect.y/(u.vh||1)*100}%`,width:`${Math.max(2,u.rect.w/(u.vw||1)*100)}%`,height:`${Math.max(2,u.rect.h/(u.vh||1)*100)}%`,background:"rgba(227,184,96,.35)",border:"1px solid #e3b860",borderRadius:2}}/></div>;
-  return <div style={{display:"flex",gap:8,alignItems:"flex-start",flexShrink:0}}>{src?<img src={src} alt="" onClick={()=>onOpen(src)} style={{maxWidth:220,maxHeight:130,borderRadius:8,border:`1px solid ${C.border}`,cursor:"zoom-in",display:"block"}}/>:null}{map}</div>;}
+  return <div style={{display:"flex",gap:8,alignItems:"flex-start",flexShrink:0}}>{src?<img src={src} alt="" onClick={()=>onOpen({src,sc:(u.shot&&u.shot.sc)||1})} style={{maxWidth:320,maxHeight:200,borderRadius:8,border:`1px solid ${C.border}`,cursor:"zoom-in",display:"block"}}/>:null}{map}</div>;}
 function updCopyText(list,pl){const d=x=>new Date(x).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
   const head=`GarnoCRM — правки от команды (${list.length}) · выгружено ${d(Date.now())}\n`;
   return head+list.map((u,i)=>[`\n### ${i+1}. ${updPage(u.page,false)} — ${u.by}, ${d(u.at)}`,`Правка: ${u.comment}`,`Область: x ${u.rect.x}, y ${u.rect.y}, ${u.rect.w}×${u.rect.h} на экране ${u.vw}×${u.vh}`,u.text?`Текст в области: «${u.text}»`:null,u.shot?"Скрин: есть в CRM (Настройки → Update)":null,u.status==="done"?`Статус: сделано (${u.doneBy||"—"}, ${u.doneAt?d(u.doneAt):""})`:null].filter(Boolean).join("\n")).join("\n");}
@@ -2819,7 +2799,7 @@ function UpdatesPanel({db,updateDb,currentUser,lang}){const pl=lang==="pl";const
       </div>
       <UpdShot u={u} onOpen={setView}/>
     </div>)}</div>}
-    {view&&<ImgViewer src={view} onClose={()=>setView(null)}/>}
+    {view&&<ImgViewer src={view.src||view} px={view.sc||1} onClose={()=>setView(null)}/>}
   </div>;}
 
 // ─── TOPBAR ───────────────────────────────────────────────────────────────────
@@ -2828,8 +2808,9 @@ function TopBar({lang,setLang,search,setSearch,collapsed,setCollapsed,t,onAddLea
   const syncColor=syncLabel==="✓"?C.green:syncLabel==="!"?C.red:syncLabel==="⟳"?C.yellow:syncLabel==="offline"?C.yellow:C.green;
   const isDark=theme==="dark";
   return(
-    <div className="g-top" style={{height:56,background:C.surface,borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10,padding:"0 14px",flexShrink:0}}>
+    <div className="g-top" style={{height:56,background:C.surface,borderBottom:`2px solid #b91c1c`,display:"flex",alignItems:"center",gap:10,padding:"0 14px",flexShrink:0}}>
       <button onClick={()=>setCollapsed(p=>!p)} style={{background:"transparent",border:"none",color:C.muted,cursor:"pointer",fontSize:18,padding:4}}>☰</button>
+      <span style={{background:"linear-gradient(135deg,#7f1d1d,#b91c1c)",color:"#fff",fontSize:11,padding:"3px 9px",borderRadius:6,letterSpacing:1.5,boxShadow:"0 0 10px rgba(185,28,28,0.5)",flexShrink:0}}>🇨🇿 CZ</span>
       <div className="g-srch" style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,display:"flex",alignItems:"center",gap:8,padding:"7px 12px",maxWidth:300}}>
         <span style={{color:C.dim,fontSize:12}}>🔍</span>
         <SearchBox value={search} onChange={setSearch} placeholder={t.search} style={{background:"transparent",border:"none",outline:"none",color:"#fff",fontSize:12,width:170}}/>
@@ -2845,7 +2826,7 @@ function TopBar({lang,setLang,search,setSearch,collapsed,setCollapsed,t,onAddLea
         <span className="m-hide">{syncLabel==="⟳"?t.refreshing:syncLabel==="✓"?t.refreshed:syncLabel==="!"?t.refreshErr:syncLabel==="offline"?t.offline:t.refresh}</span>
       </button>
       <button onClick={onAddLead} className="g-add" style={{background:`linear-gradient(135deg,${C.accent},#d4b896)`,color:"#00132f",border:"none",borderRadius:10,padding:"10px 20px",fontSize:13,fontWeight:800,cursor:"pointer",display:"flex",alignItems:"center",gap:8,boxShadow:`0 2px 14px rgba(191,164,126,0.4)`}}><span style={{fontSize:16,fontWeight:900}}>+</span><span className="m-hide"> {t.addLead}</span></button>
-      <div className="m-hide" style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"4px 10px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:11,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
+      
       {/* Theme toggle */}
       <button onClick={toggleTheme} title={isDark?t.lightTheme:t.darkTheme} className="m-hide"
         style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"5px 10px",cursor:"pointer",fontSize:15,lineHeight:1,color:C.muted}}>
@@ -2943,10 +2924,10 @@ function Dashboard({leads,events,t,lang}){
 // ─── 🎯 ЦЕЛИ (вместо дашборда) ────────────────────────────────────────────────
 // Цели хранятся в db.goals (общая база), удалённые — в deletedGoalIds.
 // Ставить и менять цели могут только GOAL_EDITORS; остальные видят их в режиме просмотра.
-const GOAL_EDITORS=["Danya","Oleh","Dmytro"];
+const GOAL_EDITORS=["Danya","Oleg"];
 // Дашборд — на языке аккаунта (null = язык интерфейса)
 const DASH_LANG=null;
-const CUR=" zł";
+const CUR=" Kč";
 const GOAL_SCORES=[0,1,2,2.5,3,4,4.5,5,5.5,6];
 const GOAL_STEPS=[["lead","Лид","Lead"],["contact","Контакт (оценка 1+)","Kontakt (ocena 1+)"],["qual","Квал (4+)","Kwalifikacja (4+)"],["vset","Визит назначен (5)","Wizyta umówiona (5)"],["vdone","Визит состоялся (5.5)","Wizyta odbyta (5.5)"],["sale","Продажа (6)","Sprzedaż (6)"]];
 const GOAL_STEP_MIN={lead:0,contact:1,qual:4,vset:5,vdone:5.5,sale:6};
@@ -4453,12 +4434,29 @@ function waShapePl(raw){const s=String(raw||"").trim();if(!s)return "w kształci
 const waIsImg=f=>!!f&&(/^image\//.test(f.type||"")||/\.(jpe?g|png|gif|webp|heic|heif|bmp|avif)$/i.test(f.name||""));
 function waIs3d(l,srcList,funnels){const f=leadFunnel(l,srcList,funnels);return /3\s*d/i.test(String((l&&l.source)||""))||!!(f&&/3\s*d/i.test(f.name||""));}
 // авто-сценарий: after — после звонка ждём инфу; 3dp — 3D с фото; 3d — 3D без фото; calc — обычный калькулятор
-function waScenario(l,srcList,funnels){if(l.c1==="yes"||l.c2==="yes")return "after";if(waIs3d(l,srcList,funnels))return (l.files||[]).some(waIsImg)?"3dp":"3d";return "calc";}
-const waShouldOpen=l=>!(l.c1==="yes"||l.c2==="yes")||l.kitchenInfo==="wait"||(l.term==="lt4"&&!l.kitchenInfo);
-const WA_SCN={"3dp":{ru:"3D · есть фото",pl:"3D · jest zdjęcie"},"3d":{ru:"3D · без фото",pl:"3D · bez zdjęcia"},calc:{ru:"Калькулятор (не 3D)",pl:"Kalkulator (nie 3D)"},after:{ru:"После звонка · ждём инфу",pl:"Po rozmowie · czekamy na info"}};
+function waScenario(l,srcList,funnels){if(l.visitDate&&(l.action==="visit"||(parseFloat(l.score)||0)===5))return "visit";if(l.c1==="yes"||l.c2==="yes")return "after";if(waIs3d(l,srcList,funnels))return (l.files||[]).some(waIsImg)?"3dp":"3d";return "calc";}
+const waShouldOpen=l=>(!!l.visitDate&&(l.action==="visit"||(parseFloat(l.score)||0)===5))||!(l.c1==="yes"||l.c2==="yes")||l.kitchenInfo==="wait"||(l.term==="lt4"&&!l.kitchenInfo);
+const WA_SCN={"3dp":{ru:"3D · есть фото",pl:"3D · jest zdjęcie"},"3d":{ru:"3D · без фото",pl:"3D · bez zdjęcia"},calc:{ru:"Калькулятор (не 3D)",pl:"Kalkulator (nie 3D)"},after:{ru:"После звонка · ждём инфу",pl:"Po rozmowie · czekamy na info"},visit:{ru:"Подтверждение визита",pl:"Potwierdzenie wizyty"}};
+// Подтверждение визита: салон, дата/время из карточки, день недели, «до встречи завтра / в среду»
+const WA_SALON=JR_CZ?{addr:"‹adresa showroomu›",map:""}:{addr:"ul. Domaniewska 37B, 1. piętro",map:"https://maps.app.goo.gl/1RjTCJg7aJScymmR6"};
+function waVisit(l,tl,N,G){const d=l.visitDate?new Date(l.visitDate+"T12:00"):null;const t=l.visitTime||"";const td=new Date();td.setHours(12,0,0,0);const diff=d?Math.round((d-td)/86400000):null;
+  const dd=d?`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}`:"";const eve=new Date().getHours()>=18;const wd=d?d.getDay():0;
+  const map=WA_SALON.map?`\n${WA_SALON.map}`:"";
+  if(tl==="ua"){const D=["Неділя","Понеділок","Вівторок","Середа","Четвер","П'ятниця","Субота"],A=["в неділю","в понеділок","у вівторок","в середу","в четвер","в п'ятницю","в суботу"];
+    const who=N.vocUa?`${N.g==="m"?"Пане":N.g==="f"?"Пані":""} ${N.vocUa}`.trim()+", ":"";const hi=(who?who+(eve?"добрий вечір":"добрий день"):(eve?"Добрий вечір":"Добрий день"))+"!";
+    const bye=diff===0?"сьогодні":diff===1?"завтра":d?A[wd]:"‹день›";
+    return[`${hi}\nДякую за приємну розмову. Як ми домовилися телефоном, підтверджую дату візиту:\n${d?D[wd]:"‹день›"}, ${dd||"‹дата›"}, о ${t||"‹час›"}\n${WA_SALON.addr}${map}\nЯкщо у Вас щось зміниться, будь ласка, повідомте мені.\nУ вкладенні надсилаю комерційну пропозицію.\nЗ повагою, до зустрічі ${bye}`];}
+  if(tl==="cz"){const D=["Neděle","Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota"],A=["v neděli","v pondělí","v úterý","ve středu","ve čtvrtek","v pátek","v sobotu"];
+    const bye=diff===0?"dnes":diff===1?"zítra":d?A[wd]:"‹den›";
+    return[`${eve?"Dobrý večer":"Dobrý den"}!\nDěkuji za příjemný rozhovor. Jak jsme se domluvili po telefonu, potvrzuji termín návštěvy:\n${d?D[wd]:"‹den›"}, ${dd||"‹datum›"}, v ${t||"‹čas›"}\n${WA_SALON.addr}${map}\nPokud by se u Vás něco změnilo, dejte mi prosím vědět.\nV příloze posílám cenovou nabídku.\nS pozdravem a na viděnou ${bye}`];}
+  const D=["Niedziela","Poniedziałek","Wtorek","Środa","Czwartek","Piątek","Sobota"],A=["w niedzielę","w poniedziałek","we wtorek","w środę","w czwartek","w piątek","w sobotę"];
+  const who=N.g&&N.voc?`${N.g==="m"?"Panie":"Pani"} ${N.voc}, `:"";const hi=(who?who+(eve?"dobry wieczór":"dzień dobry"):(eve?"Dobry wieczór":"Dzień dobry"))+"!";
+  const bye=diff===0?"dzisiaj":diff===1?"jutro":d?A[wd]:"‹dzień›";
+  return[`${hi}\nDziękuję za miłą rozmowę. Tak jak ustaliliśmy przez telefon, potwierdzam termin wizyty:\n${d?D[wd]:"‹dzień›"}, ${dd||"‹data›"}, godz. ${t||"‹godzina›"}\n${WA_SALON.addr}${map}\nGdyby coś się u ${G.gen} zmieniło, bardzo proszę o informację.\nW załączniku przesyłam ofertę handlową.\nPozdrawiam i do zobaczenia ${bye}`];}
 // тексты: tl — "pl" | "ua" | "cz"
 function waDrafts(l,scn,tl,mgr){const P=waParse(l,tl);const N=waName(l.name);const me=mgr&&mgr!=="all"?mgr:"‹IMIĘ›";const q=(v,ph)=>v||`‹${ph}›`;
   const sides=(lbl)=>{let ks=["A","B","C"].filter(k=>P.sides[k]);if(!ks.length)ks=["A","B"];return ks.map(k=>`${lbl} ${k}: ${q(P.sides[k],tl==="pl"?"wymiar":tl==="cz"?"rozměr":"розмір")}`).join("\n");};
+  if(scn==="visit"){const G0=N.g==="m"?{gen:"Pana"}:N.g==="f"?{gen:"Pani"}:{gen:"Państwa"};return waVisit(l,tl,N,G0);}
   if(tl==="cz"){const hi="Dobrý den.";
     if(scn==="3dp")return[`${hi} Dostal jsem Vaši kalkulaci z kalkulátoru kuchyní a vidím několik bodů, kde lze cenu optimalizovat.\nJmenuji se ${me} a jsem manažer v Garno Furniture. Kalkulaci můžeme probrat telefonicky — zabere to asi 5 minut — nebo můžeme pokračovat písemně zde. Která možnost Vám vyhovuje více?`,
       `V poptávce jste přiložili fotografii — podle ní mám připravenou kalkulaci.${P.info?`\nÚdaje z poptávky — prosím o potvrzení:\n${P.info}`:""}`];
@@ -4482,16 +4480,17 @@ function waDrafts(l,scn,tl,mgr){const P=waParse(l,tl);const N=waName(l.name);con
     `Otrzymaliśmy ${G.gen} zapytanie:\n${q(P.info,"informacje o kuchni ze zgłoszenia")}\n${talk} Proszę też o informację, czy zapytanie jest nadal aktualne.`];
   if(scn==="calc")return[`${hi} ${G.sub} zapytanie o wycenę kuchni ${waShapePl(P.shape)} o wymiarach:\n${sides("Strona")}\nMateriał: ${q(P.material,"materiał")}\nProszę o informację, czy zapytanie jest nadal aktualne.`];
   return[`${hi} W nawiązaniu do naszej rozmowy telefonicznej — czekam na informacje potrzebne do wyceny kuchni (wymiary, rzut lub zdjęcia pomieszczenia).\nPrzypominam: jeśli ${G.snd} informacje w ciągu 2 godzin, wycena będzie gotowa jeszcze dzisiaj, najpóźniej jutro.`];}
-function WaDraftBox({form,lang,currentUser,srcList,funnels}){const pl=lang==="pl";const L=(ru,p)=>pl?p:ru;
+function WaDraftBox({form,lang,currentUser,srcList,funnels,onKP}){const pl=lang==="pl";const L=(ru,p)=>pl?p:ru;
   const auto=waScenario(form,srcList,funnels);const autoTl=(form.clientLang==="ua")?"ua":(JR_CZ?"cz":"pl");
-  const [open,setOpen]=useState(()=>waShouldOpen(form));const [scnS,setScn]=useState(null);const [tlS,setTl]=useState(null);const [ed,setEd]=useState({});const [cp,setCp]=useState(null);
+  const [open,setOpen]=useState(()=>waShouldOpen(form));const [scnS,setScn]=useState(null);const boxRef=useRef(null);const trig=(form.c1==="no"?"c1no":"")+(auto==="visit"?"visit"+form.visitDate+form.visitTime:"");const prevTrig=useRef(trig);
+  useEffect(()=>{if(trig&&trig!==prevTrig.current){setOpen(true);setScn(null);setTimeout(()=>{try{boxRef.current&&boxRef.current.scrollIntoView({behavior:"smooth",block:"center"});}catch{}},120);}prevTrig.current=trig;},[trig]);const [tlS,setTl]=useState(null);const [ed,setEd]=useState({});const [cp,setCp]=useState(null);
   const scn=scnS||auto;const tl=tlS||autoTl;const base=waDrafts(form,scn,tl,currentUser);
   const hasImg=(form.files||[]).some(waIsImg);const phone=String(form.phone||"").replace(/\D/g,"");
   const copy=(k,txt)=>{const done=()=>{setCp(k);setTimeout(()=>setCp(c=>c===k?null:c),1600);};
     try{navigator.clipboard.writeText(txt).then(done,()=>{});}catch{try{const ta=document.createElement("textarea");ta.value=txt;document.body.appendChild(ta);ta.select();document.execCommand("copy");ta.remove();done();}catch{}}};
   const chip=(on,c)=>({padding:"4px 10px",borderRadius:8,border:`1.5px solid ${on?c:C.borderMd}`,background:on?`${c}22`:"transparent",color:on?c:C.muted,fontSize:11.5,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"});
   const G="#22c55e";
-  return <div style={{border:`1px solid ${G}66`,background:"rgba(34,197,94,.06)",borderRadius:12,padding:"10px 12px",marginBottom:14}}>
+  return <div ref={boxRef} style={{border:`1px solid ${G}66`,background:"rgba(34,197,94,.06)",borderRadius:12,padding:"10px 12px",marginBottom:14}}>
     <div onClick={()=>setOpen(v=>!v)} style={{display:"flex",alignItems:"center",gap:8,cursor:"pointer"}}>
       <span style={{fontSize:15}}>💬</span><span style={{fontSize:13,fontWeight:800,color:G,flex:1}}>{L("Сообщение в WhatsApp","Wiadomość na WhatsApp")} <span style={{color:C.muted,fontWeight:600}}>· {L(WA_SCN[scn].ru,WA_SCN[scn].pl)}</span></span>
       <span style={{color:C.muted,fontSize:12}}>{open?"▲":"▼"}</span></div>
@@ -4501,6 +4500,7 @@ function WaDraftBox({form,lang,currentUser,srcList,funnels}){const pl=lang==="pl
         <span style={{flex:1}}/>
         {[JR_CZ?"cz":"pl","ua"].map(k=><button key={k} onClick={()=>setTl(k===autoTl?null:k)} style={chip(tl===k,"#5cb8ff")}>{k.toUpperCase()}</button>)}
       </div>
+      {scn==="visit"&&onKP&&<div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:12,color:C.muted}}><button onClick={onKP} style={{background:"rgba(227,184,96,0.15)",border:"1px solid #e3b860",color:"#e3b860",borderRadius:8,padding:"6px 12px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>📄 {L("Скачать КП для вложения","Pobierz ofertę do załącznika")}</button><span>{L("по последнему просчёту","wg ostatniej wyceny")}</span></div>}
       {base.map((b,i)=>{const k=`${scn}:${tl}:${i}`;const txt=ed[k]!=null?ed[k]:b;const miss=/‹[^›]*›/.test(txt);
         return <div key={k}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}>
@@ -4647,7 +4647,7 @@ function AbTestModal({init,onSave,onClose,lang,leads}){const pl=lang==="pl";
 // ─── ⚖ БАЛЛЫ: штрафные баллы менеджеров ───────────────────────────────────────
 // Авто-нарушения CRM находит сама (в рабочих часах шоурума) и записывает в db.penalties один раз — навсегда.
 const PEN_LIMIT=150; // одно правило: 150 баллов за месяц — штраф
-const PEN_ADMIN=["Danya","Dmytro"]; // ручные баллы, разбор оспариваний
+const PEN_ADMIN=["Danya","Oleg"]; // ручные баллы, разбор оспариваний
 const PEN_RULES={
   calc:{pts:15,h:24,ic:"🧮",ru:"Просчёт висит больше 24 раб. часов",pl:"Wycena wisi ponad 24 godz. robocze"},
   notif:{pts:20,h:24,ic:"🔔",ru:"Стикер от маркетинга без ответа больше 24 раб. часов",pl:"Notatka od marketingu bez odpowiedzi ponad 24 godz. robocze"},
@@ -4857,7 +4857,7 @@ function TestsPage({db,updateDb,currentUser,lang,onOpenLead}){const pl=lang==="p
 // Режим как дежурный, но для «доедания» лидов: пуши (вкладка «Пуш» убрана) + переданные менеджером + остывшие.
 // Свой слой lead.dz {st,notes,tries,next,sentBy,sentAt,sentNote,who,actAt,backAt,doneAt,why} — основные поля лида не трогает.
 // «Сделано» / «Отказ» навсегда убирают лид из дожима и из ретаргета (Центр продаж, дежурный «Центр продаж»). RU / PL.
-const DZ_EXTRA=["Robert"]; // дожимщики, которых нет в списке менеджеров
+const DZ_EXTRA=[]; // дожимщики, которых нет в списке менеджеров
 const DZ_RULE={age:14,idle:7,maxScore:3};
 const DZ_LANES=[
   {k:"due", e:"⏰",ru:"На сегодня", pl:"Na dziś",    c:"#ff7d8c",hRu:"перезвоны и пуши на сегодня и просроченные",hPl:"oddzwonienia i pushe na dziś i zaległe"},
@@ -4872,7 +4872,7 @@ function dzPeople(){return [...new Set([...DZ_EXTRA,...MANAGERS])];}
 // кому можно назначить лида: менеджеры + дожимщики (Robert)
 function leadAssignees(){return [...new Set([...MANAGERS,...DZ_EXTRA])];}
 // последнее действие основного менеджера (всё в истории, кроме строк дожима 🦅)
-function dzLastMain(l){const hs=(l.history||[]).filter(h=>h&&!/^🦅/.test(String(h.action||""))&&!isDawidHist(h));
+function dzLastMain(l){const hs=(l.history||[]).filter(h=>h&&!/^🦅/.test(String(h.action||"")));
   for(let i=hs.length-1;i>=0;i--){const ms=parseHistMs(hs[i].date);if(ms!=null)return {ms,h:hs[i]};}return null;}
 function dzIdleDays(l,now){const x=dzLastMain(l);const last=x?x.ms:(leadArrivalMs(l)||null);return last==null?null:Math.floor((now-last)/DUTY_DAY);}
 function dzAgeDays(l,now){const a=leadArrivalMs(l)||leadCreatedMsSafe(l);return a?Math.floor((now-a)/DUTY_DAY):null;}
@@ -5098,7 +5098,7 @@ function DozhimMode({leads,updateDb,currentUser,onOpen,lang="ru"}){const pl=lang
                     <button className="duty-b" onClick={addNote} disabled={!note.trim()} style={{alignSelf:"stretch",padding:"0 12px",borderRadius:10,border:"none",background:note.trim()?"linear-gradient(135deg,#f6e0aa,#e3b860)":"rgba(255,255,255,.06)",color:note.trim()?"#08153a":C.dim,cursor:note.trim()?"pointer":"default",fontSize:12}}>＋ {L("Добавить","Dodaj")}</button></div></div>
                 <div style={{borderRadius:16,padding:"12px 14px",border:`1px solid ${C.border}`,background:dk?"rgba(2,10,30,.35)":C.bg}}>
                   <div style={{...lbl,marginBottom:6}}>{L("история","historia")}</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{visHist(l.history).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div></div>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{(l.history||[]).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div></div>
               </div></div>
             <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
               {handled?<><button className="duty-b" onClick={()=>go(()=>setCur(queue[0]?queue[0].l.id:null))} style={btn(true)}>→ {L("Следующий лид","Następny lead")}</button><button className="duty-b" onClick={A.open} style={btn(false)}>↗ {L("Открыть карточку","Otwórz kartę")}</button></>
@@ -5703,7 +5703,7 @@ function DutyMode({leads,updateDb,t,mgr,currentUser,lang="ru",ldp={},onOpen,abTe
                 </div>
                 <div style={{borderRadius:16,padding:"12px 14px",border:`1px solid ${C.border}`,background:dk?"rgba(2,10,30,.35)":C.bg}}>
                   <div style={{...lbl,marginBottom:6}}>{pl?"historia":"история"}</div>
-                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{visHist(l.history).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div>
+                  <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:11,color:C.muted,borderLeft:"1px solid rgba(227,184,96,.28)",paddingLeft:10}}>{(l.history||[]).slice(-4).reverse().map((h,i)=><div key={i} style={{whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}><span style={{color:C.text}}>{h.action}</span> · {h.date}{h.by?` · ${h.by}`:""}</div>)}{!(l.history||[]).length&&<span>—</span>}</div>
                 </div>
               </div>
             </div>
@@ -5758,47 +5758,7 @@ const CALC_IMG={
 // Артикул по правилам Рода: тип (С — нижний, П — пенал, Н — верхний) + доп. (у — угловой, м — мойка, х — холодильник, Д — под духовку)
 // – ширина (30/45/60/80/90) – особенности (A — 1 ящик, E — 2 ящика, K — 3 ящика, i — Atira, w — внутренний ящик, S — доводчик).
 // Просчёт сохраняется в лиде: lead.calcs = [{id,name,items,extras,custom,nonstd,discount,notes,total,totalDisc,by,at,updatedAt}]
-const CALC_ON=true;
-// 🤖 Dawid (тест) виден только этим аккаунтам. Остальным — ни кнопки, ни просчётов Dawid, ни записей о них в истории.
-const DAWID_USERS=["Danya"];
-const dawidOK=u=>DAWID_USERS.includes(u&&u!=="—"?u:whoNow());
-const isDawidHist=h=>/«Dawid · /.test(String(h&&h.action||""));
-const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).filter(c=>!(c&&c.dawid));
-const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).filter(h=>!isDawidHist(h));
-// 🤖 Автопросчёт: после разговора в Telegram сервер ставит лиду dawidNeedCalc. Вкладка Дани сама считает кухню
-// (фото/план + переписка → параметры → просчёт по правилам менеджеров), кладёт просчёт в карточку (в нём план и КП)
-// и ставит «Ждёт цену». Если размеры не подтверждены — статус не трогаем, пишем в историю.
-const dawidSig=c=>JSON.stringify([(c.items||[]).map(i=>[i.code,i.wall,i.x,i.w,i.qty]),c.total,c.disc||0]);
-async function dawidAutoCalc(l,updateDb){
-  const lock=Date.now();
-  updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:lock,dawidCalcTries:(x.dawidCalcTries||0)+1}:x)}),true);
-  let params=null,meta={};
-  try{const r=await askDawid({lead:l,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(l)||"")});params=r.params;meta={model:r.model,files:r.files,source:"api"};}
-  catch(e){if(["AUTH","AUTH_NET"].includes(e.code)){updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:null}:x)}),true);return;}
-    params=paramsFromNotes(l.notes);meta={source:"notes"};}
-  const c0=buildDawidCalc(params,{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},meta);
-  const ok=!(c0.dawid&&c0.dawid.dimsOk===false);const now=Date.now();
-  const c={...c0,name:`🤖 ${c0.name}`,by:"Dawid",at:now,auto:true};c.autoSig=dawidSig(c);
-  updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==l.id)return x;
-    const old=(x.calcs||[]).filter(k=>k&&k.auto&&k.by==="Dawid"&&k.autoSig&&k.autoSig===dawidSig(k)); // нетронутые менеджером автопросчёты
-    const keep=(x.calcs||[]).filter(k=>!old.includes(k));
-    const hist=[{date:nowStr(),action:`🤖 «Dawid · просчёт» ${old.length?"обновлён":"готов"}: ${fmtM(c.disc?c.totalDisc:c.total)} · КП — кнопка «📄 КП» у просчёта${ok?"":" · ⚠ размеры не подтверждены, цену клиенту пока не называть"}`,by:"Dawid"}];
-    const u={...x,calcs:[...keep,c],dawidNeedCalc:false,dawidCalcLock:null,dawidCalcTries:0,dawidCalcAt:now,updatedAt:now};
-    if(ok&&(!x.action||["undefined","inWork","quote"].includes(x.action))){u.action="waitPrice";u.quoteSince=x.quoteSince||now;u.quoteReadyAt=now;u.quoteReadyBy="Dawid";hist.push({date:nowStr(),action:"🤖 Dawid: просчёт готов → Ждёт цену",by:"Dawid"});}
-    u.history=[...(x.history||[]),...hist];return u;})}),true);
-}
-// 3D-вид просчёта (вкладка «3D» в конструкторе): поворот кнопками, перерисовка при каждом изменении просчёта
-function Calc3DView({c,pl}){
-  const ref=useRef(null);const wrap=useRef(null);const [yaw,setYaw]=useState(0);const [sz,setSz]=useState([900,560]);
-  useEffect(()=>{const el=wrap.current;if(!el)return;const f=()=>{const r=el.getBoundingClientRect();setSz([Math.max(360,Math.round(r.width)),Math.max(260,Math.round(r.height))]);};f();
-    let ro=null;try{ro=new ResizeObserver(f);ro.observe(el);}catch(e){window.addEventListener("resize",f);}return()=>{if(ro)ro.disconnect();else window.removeEventListener("resize",f);};},[]);
-  useEffect(()=>{const cv=ref.current;if(!cv)return;try{renderKitchen3D(c,planWalls,{canvas:cv,w:sz[0],h:sz[1],ratio:Math.min(2,window.devicePixelRatio||1),yawAdd:yaw,stone:!!(c.stone&&c.stone.on),caption:pl?"Wizualizacja poglądowa":"Ориентировочная визуализация"});cv.style.width=sz[0]+"px";cv.style.height=sz[1]+"px";}catch(e){console.warn("3D",e);}},[c,yaw,sz,pl]);
-  const b={width:36,height:36,borderRadius:10,border:"1px solid rgba(227,184,96,.45)",background:"rgba(0,0,0,.35)",color:"#f6e0aa",cursor:"pointer",fontSize:17};
-  return <div style={{flex:1,minHeight:0,position:"relative",display:"flex",flexDirection:"column",gap:8}}>
-    <div ref={wrap} style={{flex:1,minHeight:0,borderRadius:14,overflow:"hidden",border:"1px solid rgba(227,184,96,.25)"}}><canvas ref={ref} style={{display:"block"}}/></div>
-    <div style={{position:"absolute",right:14,top:14,display:"flex",gap:8}}><button style={b} title={pl?"Obróć":"Повернуть"} onClick={()=>setYaw(y=>y-0.35)}>⟲</button><button style={b} title={pl?"Obróć":"Повернуть"} onClick={()=>setYaw(y=>y+0.35)}>⟳</button>{yaw!==0&&<button style={b} title="Reset" onClick={()=>setYaw(0)}>⌂</button>}</div>
-  </div>;
-}
+const CALC_ON=false;
 const CALC_ZONES=[
   {k:"low", e:"▭",ru:"Низ",      pl:"Dół"},
   {k:"tall",e:"▯",ru:"Пеналы",   pl:"Słupki"},
@@ -6036,7 +5996,7 @@ function planBad(items,walls){const bad=new Set();(items||[]).forEach(a=>{if(a.w
   (items||[]).forEach(b=>{if(b===a||b.wall==null)return;if(b.wall===a.wall?(planClash(planLayer(a),planLayer(b))&&a.x<b.x+b.w-0.5&&b.x<a.x+a.w-0.5):planCornerHit(a.wall,a.x,a.w,planLayer(a),b.wall,b.x,b.w,planLayer(b),walls))bad.add(a.uid);});});return bad;}
 
 // Вид сверху
-function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,onDragStart,onMove,onResize,view,pl,onOpenWall,slots=[]}){
+function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,onDragStart,onMove,onResize,view,pl,onOpenWall}){
   const svg=useRef(null);const drag=useRef(null);
   const bad=planBad(items,walls);
   const pts=[];walls.forEach(W=>{const e=[W.P[0]+W.d[0]*W.len,W.P[1]+W.d[1]*W.len];pts.push(W.P,e,[W.P[0]+W.n[0]*70,W.P[1]+W.n[1]*70],[e[0]+W.n[0]*70,e[1]+W.n[1]*70]);});
@@ -6071,10 +6031,6 @@ function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,o
           <text x={mid[0]} y={mid[1]} transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="12" fill={on?"#f6e0aa":"rgba(214,232,255,.75)"}>{pl?"Ściana":"Стена"} {wi+1} · {mmT(W.len)} {pl?"mm":"мм"}</text>
           <text x={mid[0]+W.n[0]*-0} y={mid[1]} dy="15" transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="8.5" fill="rgba(214,232,255,.5)">{pl?"dół":"низ"} {mmT(used)}/{mmT(W.len)} · {pl?"góra":"верх"} {mmT(usedT)}/{mmT(W.len)}</text>
         </g>);})}
-      {/* места под технику без шкафа (посудомойка, ниша холодильника) — из просчёта Dawid */}
-      {view!=="top"&&(slots||[]).map((z,i)=>{const W=walls[z.wall];if(!W||z.w==null)return null;const r=rect(W,z.x,z.w,PLAN_DEPTH.low);const dz=view==="all"?44:29;const cx=W.P[0]+W.d[0]*(z.x+z.w/2)+W.n[0]*dz,cy=W.P[1]+W.d[1]*(z.x+z.w/2)+W.n[1]*dz+3;
-        return <g key={"slot"+i} style={{pointerEvents:"none"}}><polygon points={r.map(p=>p.join(",")).join(" ")} fill="rgba(125,211,252,.08)" stroke="rgba(125,211,252,.65)" strokeDasharray="4 3" strokeWidth="1"/>
-          <text x={cx} y={cy-4} transform={`rotate(${ang(W)} ${cx} ${cy})`} textAnchor="middle" fontSize="7.5" fill="#7dd3fc"><tspan x={cx}>{z.k==="dw"?(pl?"Zmywarka":"Посудом."):(pl?"Lodówka":"Холод.")}</tspan><tspan x={cx} dy="9" fontSize="6.5" opacity=".8">{mmT(z.w)}</tspan></text></g>;})}
       {order.map(it=>{const W=walls[it.wall];const ly=planLayer(it);const dep=PLAN_DEPTH[ly];const r=rect(W,it.x,it.w,dep);const [fill,st]=PLAN_COL[ly];const isS=sel===it.uid;const isB=bad.has(it.uid);const vis=show(it);
         const flo=planFloor(ly);const lv=ly==="top"||ly==="ant"?15:ly==="tall"?30:(view==="all"?44:29);const cx=W.P[0]+W.d[0]*(it.x+it.w/2)+W.n[0]*lv,cy=W.P[1]+W.d[1]*(it.x+it.w/2)+W.n[1]*lv;
         const isM=msel.includes(it.uid);
@@ -6091,7 +6047,7 @@ function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,o
 }
 
 // Развёртка одной стены (вид спереди)
-function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart,onMove,onResize,pl,slots=[]}){
+function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart,onMove,onResize,pl}){
   const svg=useRef(null);const drag=useRef(null);const H=280;
   const its=items.filter(x=>x.wall===wi).sort((a,b)=>(planFloor(planLayer(a))?0:1)-(planFloor(planLayer(b))?0:1));
   const bad=planBad(its,Object.assign([],{[wi]:W}));
@@ -6121,12 +6077,6 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
       <rect x="0" y="0" width={W.len} height={H} fill="#eef2f8"/>
       <line x1="-20" y1={H} x2={W.len+20} y2={H} stroke="#0b1f4d" strokeWidth="1.5"/>
       {lowRun.length>0&&(()=>{const a=Math.min(...lowRun.map(x=>x.x)),b=Math.max(...lowRun.map(x=>x.x+x.w));return <rect x={a} y={H-86} width={b-a} height={4} fill="#8a6d3b"/>;})()}
-      {/* места под технику без шкафа (посудомойка, ниша холодильника) — из просчёта Dawid */}
-      {(slots||[]).filter(z=>z.wall===wi&&z.w!=null).map((z,i)=>{const h=z.k==="dw"?72:200,y0=H-(z.k==="dw"?10:0)-h;return <g key={"slot"+i} style={{pointerEvents:"none"}}>
-        <rect x={z.x+1} y={y0} width={z.w-2} height={h} fill="rgba(125,211,252,.12)" stroke="#3b82c4" strokeDasharray="4 3" strokeWidth="1"/>
-        <text x={z.x+z.w/2} y={y0+h/2} textAnchor="middle" fontSize={z.w<50?6.5:8} fill="#1e5f99">{z.k==="dw"?(pl?"Zmywarka":"Посудомойка"):(pl?"Lodówka":"Холодильник")}</text>
-        <text x={z.x+z.w/2} y={y0+h/2+10} textAnchor="middle" fontSize="6.5" fill="#1e5f99">{mmT(z.w)}</text>
-        {z.k==="dw"&&<line x1={z.x+1} y1={H+12} x2={z.x+z.w-1} y2={H+12} stroke="#5b6b88" strokeWidth=".6"/>}{z.k==="dw"&&<text x={z.x+z.w/2} y={H+22} textAnchor="middle" fontSize="7.5" fill="#0b1f4d">{mmT(z.w)}</text>}</g>;})}
       {its.map(it=>{const e=planElev(it);const y0=H-e.y0-e.h;const isS=sel===it.uid||msel.includes(it.uid);const isB=bad.has(it.uid);return(
         <g key={it.uid} onPointerDown={ev=>down(ev,it)} onContextMenu={ev=>{ev.preventDefault();ev.stopPropagation();if(ev.shiftKey&&onToggle)onToggle(it.uid);}} style={{cursor:"grab"}}>
           {planFloor(planLayer(it))&&<><rect x={it.x+4} y={H-e.y0} width="2.5" height={e.y0} fill="#0b1f4d"/><rect x={it.x+it.w-6.5} y={H-e.y0} width="2.5" height={e.y0} fill="#0b1f4d"/></>}
@@ -6143,7 +6093,7 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
     </svg>);
 }
 
-function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=false}){
+function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP}){
   const pl=lang==="pl";const dk=C===DARK;const champ=dk?"#f6e0aa":C.accent;
   const blank={id:Date.now(),name:`${pl?"Wariant":"Вариант"} ${((lead.calcs||[]).length)+1}`,items:[],extras:{},custom:[],nonstd:[],discount:"",notes:"",plan:null};
   const [c,setC]=useState(()=>calc?JSON.parse(JSON.stringify(calc)):blank);
@@ -6156,7 +6106,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
   // выделение: клик — одна секция; Shift+ПКМ (или Shift+клик) — добавить/убрать из группы
   const pick=u=>{setSel(u);setMsel([]);};
   const toggleM=u=>{const base=msel.length?msel:(sel?[sel]:[]);const n=base.includes(u)?base.filter(x=>x!==u):[...base,u];if(n.length===1){setSel(n[0]);setMsel([]);}else{setSel(null);setMsel(n);}};
-  const selList=msel.length?msel:(sel?[sel]:[]);const init0=useRef(null);if(init0.current==null)init0.current=fresh?"":JSON.stringify(c);
+  const selList=msel.length?msel:(sel?[sel]:[]);const init0=useRef(null);if(init0.current==null)init0.current=JSON.stringify(c);
   const dirty=()=>JSON.stringify(c)!==init0.current;const closeArm=useRef(0);
   const tryClose=()=>{if(!dirty()||Date.now()-closeArm.current<3000){onClose();return;}closeArm.current=Date.now();setNote({m:pl?"Są niezapisane zmiany — Ctrl+S zapisze, ✕ jeszcze raz zamknie bez zapisu":"Есть несохранённые изменения — Ctrl+S сохранит, ✕ ещё раз закроет без сохранения",id:Date.now()});};
   const skApi=useRef(null);const [skOn,setSkOn]=useState(false);const [skDirty,setSkDirty]=useState(false);const [skSrc,setSkSrc]=useState(()=>calc&&calc.sketchData?calc.sketchData:null);const [busy,setBusy]=useState(false);const [copied,setCopied]=useState(false);
@@ -6273,14 +6223,14 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     const k=e.key;
     if(k==="1"){setZone("low");setQ("");return;}if(k==="2"){setZone("tall");setQ("");return;}if(k==="3"){setZone("top");setQ("");return;}
-    if(k==="4"){go("extra");return;}if(k==="5"){go("sketch");return;}if(k==="6"){go("plan");return;}if(k==="7"){go("list");return;}if(k==="8"&&c.dawid){go("dawid");return;}if(k==="9"){go("3d");return;}
+    if(k==="4"){go("extra");return;}if(k==="5"){go("sketch");return;}if(k==="6"){go("plan");return;}if(k==="7"){go("list");return;}
     if(main==="sketch")return;
     if(selList.length&&(k==="Delete"||k==="Backspace")){e.preventDefault();delMany(selList);return;}
     if(sel&&(k==="ArrowLeft"||k==="ArrowRight")){e.preventDefault();const it=(c.items||[]).find(x=>x.uid===sel);const W=it&&walls[it.wall];const s=(e.shiftKey?10:1)*((k==="ArrowRight")?1:-1);nudge(sel,s);return;}
     if(sel&&(e.code==="KeyD")){dup(sel);return;}
   };
   useEffect(()=>{const h=e=>keyRef.current&&keyRef.current(e);window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h);},[]);
-  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"],["3d","🧊","3D","9"],...(c.dawid?[["dawid","🤖","Dawid","8"]]:[])];
+  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"]];
   const shapeIcon=(k,on)=>{const s=on?"#e3b860":"rgba(214,232,255,.7)";const W=6;return <svg width="64" height="48" viewBox="0 0 64 48">{k==="I"&&<rect x="6" y="8" width="52" height={W} fill={s}/>}{k==="L"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="U"&&<><rect x="6" y="8" width={W} height="34" fill={s}/><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="II"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="6" y="36" width="52" height={W} fill={s}/></>}</svg>;};
   const wizView=(
     <div style={{...glass,padding:22,display:"flex",flexDirection:"column",gap:18,maxWidth:760,margin:"10px auto",width:"100%",boxSizing:"border-box"}}>
@@ -6302,7 +6252,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
         <div style={{display:"flex",alignItems:"center",gap:14,padding:"12px 18px",borderBottom:`1px solid ${C.border}`,flexWrap:"wrap"}}>
           <div style={{fontSize:20}}>📐</div>
           <div style={{minWidth:0}}>
-            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span>{c.dawid&&<span onClick={()=>go("dawid")} title="Dawid" style={{marginLeft:8,fontSize:11,padding:"2px 8px",borderRadius:8,border:"1px solid rgba(227,184,96,.55)",color:"#f6e0aa",cursor:"pointer"}}>🤖 Dawid{c.auto?(pl?" · auto":" · авто"):(pl?" · test":" · тест")}</span>}</div>
+            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span></div>
             <input value={c.name||""} onChange={e=>upd({name:e.target.value})} style={{...inp,marginTop:5,width:220,padding:"4px 8px"}} placeholder={pl?"Nazwa wariantu":"Название варианта"}/>
           </div>
           <div style={{display:"flex",gap:10,marginLeft:12}}>
@@ -6375,9 +6325,9 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
             {main==="plan"&&(!c.plan||wizOpen?wizView:(
               <div style={{flex:1,minHeight:0,display:"flex",gap:10}}>
               <div style={{...glass,flex:1,minWidth:0,minHeight:0,position:"relative",overflow:"hidden",padding:8}}>
-                {elev==null?<KitchenPlan slots={(c.dawid&&c.dawid.slots)||[]} items={c.items||[]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} active={active} setActive={setActive} onDragStart={snap} onMove={moveIt} onResize={resizeIt} view={layerView} pl={pl} onOpenWall={i=>setElev(i)}/>
+                {elev==null?<KitchenPlan items={c.items||[]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} active={active} setActive={setActive} onDragStart={snap} onMove={moveIt} onResize={resizeIt} view={layerView} pl={pl} onOpenWall={i=>setElev(i)}/>
                   :<div style={{position:"absolute",inset:8,display:"flex",flexDirection:"column",gap:6}}><div style={{display:"flex",alignItems:"center",gap:8,fontSize:12}}><b style={{fontWeight:400}}>{pl?"Rozwinięcie":"Развёртка"} · {pl?"ściana":"стена"} {elev+1} · {walls[elev]&&mmT(walls[elev].len)} {pl?"mm":"мм"}</b><span style={{color:C.muted,fontSize:11}}>{pl?"przeciągaj sekcje w bok · Esc — wróć do planu":"тяни секции влево-вправо · Esc — назад к плану"}</span><button onClick={()=>setElev(null)} style={{marginLeft:"auto",...btn(false),height:28,fontSize:11}}>← {pl?"Plan":"План"}</button></div>
-                    <div style={{flex:1,minHeight:0}}>{walls[elev]&&<WallElevation slots={(c.dawid&&c.dawid.slots)||[]} items={c.items||[]} wi={elev} W={walls[elev]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} onDragStart={snap} onMove={moveIt} onResize={resizeIt} pl={pl}/>}</div></div>}
+                    <div style={{flex:1,minHeight:0}}>{walls[elev]&&<WallElevation items={c.items||[]} wi={elev} W={walls[elev]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} onDragStart={snap} onMove={moveIt} onResize={resizeIt} pl={pl}/>}</div></div>}
                 {!(c.items||[]).some(x=>x.wall!=null)&&elev==null&&<div className="hand" style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",fontSize:24,color:champ,textAlign:"center",pointerEvents:"none",lineHeight:1.15}}>{pl?"kliknij sekcję po lewej — stanie przy ścianie":"кликни секцию слева — она встанет к стене"}<br/><span style={{fontSize:18,color:C.muted}}>{pl?"przeciągaj, magnesują się same":"перетаскивай — магнитятся сами"}</span></div>}
                 {(()=>{const n=planBad(c.items||[],walls).size;return n?<div style={{position:"absolute",left:14,top:12,padding:"5px 10px",borderRadius:9,background:"rgba(255,90,110,.15)",border:"1px solid rgba(255,90,110,.5)",color:"#ff7d8c",fontSize:11}}>⚠ {pl?`nakładają się / wychodzą poza ścianę: ${n}`:`наложение или выход за стену: ${n}`}</div>:null;})()}
                 {(()=>{const n=(c.items||[]).filter(x=>x.wall==null).reduce((a,x)=>a+(x.qty||1),0);return n?<div style={{position:"absolute",left:14,bottom:12,padding:"5px 10px",borderRadius:9,background:"rgba(2,10,30,.6)",border:`1px solid ${C.border}`,color:C.muted,fontSize:11}}>{pl?`poza planem: ${n} szt. (w specyfikacji)`:`не на плане: ${n} шт. (есть в спецификации)`}</div>:null;})()}
@@ -6462,6 +6412,11 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
                     {only?<span/>:<input value={v.qty||""} onChange={ev=>setEx(e.k,"qty",ev.target.value)} placeholder={pl?e.uPl:e.uRu} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"center"}}/>}
                     {e.price!=null?<span style={{fontSize:11,color:C.muted,textAlign:"right"}}>× {e.price}</span>:<input value={v.price||""} onChange={ev=>setEx(e.k,"price",ev.target.value)} placeholder={only?(pl?"cena zł":"цена zł"):(pl?`zł/${e.uPl}`:`zł/${e.uRu}`)} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"right"}}/>}
                   </div>);})}
+                {[...(c.custom||[]),{uid:"__new",name:"",sum:""}].map(x=>{const nw=x.uid==="__new";const set=(k,val)=>upd(p=>nw?{custom:[...(p.custom||[]),{uid:Date.now(),name:"",sum:"",[k]:val}]}:{custom:(p.custom||[]).map(y=>y.uid===x.uid?{...y,[k]:val}:y)});
+                  return <div key={x.uid} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 84px 20px",gap:6,alignItems:"center",padding:"5px 0",borderTop:`1px solid ${C.border}`}}>
+                    <input value={x.name||""} onChange={ev=>set("name",ev.target.value)} placeholder={nw?(pl?"＋ własna pozycja — nazwa":"＋ своя позиция — название"):(pl?"nazwa":"название")} style={{...inp,padding:"4px 6px",fontSize:12}}/>
+                    <input value={x.sum||""} onChange={ev=>set("sum",ev.target.value)} placeholder={pl?"cena zł":"цена zł"} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"right"}}/>
+                    {nw?<span/>:<button className="calc-b" onClick={()=>upd(p=>({custom:(p.custom||[]).filter(y=>y.uid!==x.uid)}))} style={{background:"none",border:"none",color:C.muted,cursor:"pointer",padding:0}}>✕</button>}</div>;})}
                 </div>
                 <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:12,color:C.muted}}>
                   <div style={{display:"flex",justifyContent:"space-between"}}><span>{pl?"Sekcje":"Секции"}</span><span style={{color:C.text}}>{fmtM(tot.sec)}</span></div>
@@ -6508,10 +6463,6 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
                 <textarea value={c.notes||""} onChange={e=>upd({notes:e.target.value})} placeholder={pl?"Np. wyspa, złote uchwyty, blat kamienny, bez górnych szafek…":"Напр. остров, золотые ручки, каменная столешница, без верхних шкафов…"} style={{...inp,width:"100%",boxSizing:"border-box",minHeight:80,resize:"vertical",fontSize:12.5,lineHeight:1.45}}/>
               </div>
             </div>}
-            {/* 3D */}
-            {main==="3d"&&<Calc3DView c={c} pl={pl}/>}
-            {/* DAWID */}
-            {main==="dawid"&&c.dawid&&<DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/>}
             {/* РИСУНОК */}
             {skOn&&<div style={{flex:1,minHeight:0,display:main==="sketch"?"block":"none"}}><SketchPad apiRef={skApi} initialSrc={skSrc} lang={lang} onDirty={setSkDirty}/></div>}
             <div style={{fontSize:10,color:C.dim,display:"flex",gap:12,flexWrap:"wrap"}}><span>1–3 {pl?"sekcje":"секции"}</span><span>4 {pl?"dodatki":"доп."}</span><span>5 {pl?"rysunek":"рисунок"}</span><span>6 {pl?"plan":"план"}</span><span>7 {pl?"specyfikacja":"спецификация"}</span><span>Del · D · ← → · Shift+{pl?"PPM":"ПКМ"} · Ctrl+A · Ctrl+Z / Ctrl+Shift+Z · Ctrl+C / Ctrl+V · Ctrl+S · Esc</span></div>
@@ -6650,12 +6601,12 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
   if(!list.length)return null;
   return(<div style={{display:"flex",flexDirection:"column",gap:6}}>
     {list.slice().reverse().map(c=>(<div key={c.id} style={{display:"flex",alignItems:"center",gap:10,padding:"8px 10px",borderRadius:10,border:`1px solid ${C.border}`,background:"rgba(227,184,96,.05)"}}>
-      {(c.sketchData||c.sketchFile)?<CalcSketchThumb c={c}/>:<span style={{fontSize:16}}>{c.dawid?"🤖":c.kind==="szafa"?"🚪":"📐"}</span>}
+      {(c.sketchData||c.sketchFile)?<CalcSketchThumb c={c}/>:<span style={{fontSize:16}}>{c.kind==="szafa"?"🚪":"📐"}</span>}
       <div style={{minWidth:0,flex:1,cursor:"pointer"}} onClick={()=>onOpen(c)}>
         <div style={{fontSize:12.5,color:C.text}}>{c.name||"—"} · <b style={{color:C.accent}}>{fmtM(c.disc?c.totalDisc:c.total)}</b>{c.disc?<span style={{fontSize:10.5,color:C.muted}}> (−{c.disc}%)</span>:null}</div>
         <div style={{fontSize:10.5,color:C.muted,whiteSpace:"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{c.kind==="szafa"?`${(c.units||[]).length} ${pl?"szaf":"шкаф."}`:`${(c.items||[]).reduce((a,x)=>a+x.qty,0)} ${pl?"sekcji":"секций"}`} · {c.by||"—"} · {new Date(c.updatedAt||c.at||Date.now()).toLocaleDateString(pl?"pl-PL":"ru-RU")}{c.notes?` · ${c.notes}`:""}</div>
       </div>
-      <button onClick={()=>onKP(c)} title={pl?"Oferta":"КП"} style={{background:c.dawid?"rgba(227,184,96,.14)":"transparent",border:`1px solid ${c.dawid?C.accent:C.border}`,color:c.dawid?C.accent:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11,fontWeight:c.dawid?700:400}}>📄{c.dawid?(pl?" Oferta":" КП"):""}</button>
+      <button onClick={()=>onKP(c)} title={pl?"Oferta":"КП"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>📄</button>
       <button onClick={()=>onDup(c)} title={pl?"Kopia":"Копия"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>⧉</button>
       <button onClick={()=>{if(arm===c.id){setArm(null);onDel(c);}else{setArm(c.id);setTimeout(()=>setArm(a=>a===c.id?null:a),3000);}}} title={pl?"Usuń (kliknij 2 razy)":"Удалить (нажми 2 раза)"} style={{background:arm===c.id?"rgba(239,68,68,.18)":"transparent",border:`1px solid ${arm===c.id?"#ef4444":C.border}`,color:arm===c.id?"#ef4444":C.muted,borderRadius:7,padding:"3px 7px",cursor:"pointer",fontSize:11}}>{arm===c.id?(pl?"Usunąć?":"Удалить?"):"✕"}</button>
     </div>))}
@@ -6787,7 +6738,7 @@ function VisitsPanel({leads,updateDb,t,mgr,search,onOpen}){
                       <td style={{padding:"9px 12px",color:C.muted}}>{l.visitTime||"—"}</td>
                       <td style={{padding:"9px 12px",color:C.accent,fontFamily:"monospace",fontSize:10}}>{l.leadId}</td>
                       <td onClick={()=>onOpen(l)} style={{padding:"9px 12px",cursor:"pointer",fontWeight:600,color:C.text}}>
-                        <span style={{marginRight:5}}>{l.clientLang==="ua"?"🇺🇦":l.clientLang==="en"?"🇬🇧":"🇵🇱"}</span>{l.name||"—"}
+                        <span style={{marginRight:5}}>{l.clientLang==="ua"?"🇺🇦":l.clientLang==="en"?"🇬🇧":"🇨🇿"}</span>{l.name||"—"}
                         {l.pushFrom&&<span title={t.pushFromLabel} style={{marginLeft:6,fontSize:9,color:ACT_COLOR[l.pushFrom]||C.dim,border:`1px solid ${ACT_COLOR[l.pushFrom]||C.border}55`,borderRadius:6,padding:"1px 6px",fontWeight:600}}>{t[l.pushFrom]||l.pushFrom}</span>}
                       </td>
                       <td style={{padding:"9px 12px",color:C.muted}}>{l.phone}</td>
@@ -6923,7 +6874,7 @@ function PushPanel({leads,updateDb,t,mgr,search,onOpen}){
                       <td style={{padding:"9px 12px",color:C.muted}}>{l.pushTime||"—"}</td>
                       <td style={{padding:"9px 12px",color:C.accent,fontFamily:"monospace",fontSize:10}}>{l.leadId}</td>
                       <td onClick={()=>onOpen(l)} style={{padding:"9px 12px",cursor:"pointer",fontWeight:600,color:C.text}}>
-                        <span style={{marginRight:5}}>{l.clientLang==="ua"?"🇺🇦":l.clientLang==="en"?"🇬🇧":"🇵🇱"}</span>{l.name||"—"}
+                        <span style={{marginRight:5}}>{l.clientLang==="ua"?"🇺🇦":l.clientLang==="en"?"🇬🇧":"🇨🇿"}</span>{l.name||"—"}
                       </td>
                       <td style={{padding:"9px 12px",color:C.muted}}>{l.phone}</td>
                       <td style={{padding:"9px 12px"}}><span style={{color:MGR_COLOR[l.manager]||C.muted,fontWeight:600}}>{l.manager||"—"}</span></td>
@@ -7160,7 +7111,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
 }
 
 // ─── LEAD DETAIL ──────────────────────────────────────────────────────────────
-function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,currentUser,taskTypes=[],tasks=[],orders=[],abTests=[],funnels=[],inline=false,autoEdit=false,saveRef=null}){
+function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,currentUser,taskTypes=[],tasks=[],orders=[],abTests=[],funnels=[],inline=false,autoEdit=false,saveRef=null,onCopy=null}){
   const notesRef=useRef(null);
   useEffect(()=>{
     unmarkFresh(lead.id);
@@ -7195,17 +7146,6 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     if(sketchNew){const now=Date.now();setForm(fm=>({...fm,files:[...(fm.files||[]),sketchNew]}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,files:[...(l.files||[]),sketchNew],updatedAt:now}:l)}),true);}
     saveCalcs(list=>list.some(x=>x.id===c.id)?list.map(x=>x.id===c.id?c:x):[...list,c],`📐 ${pl?"Wycena":"Просчёт"} «${c.name}»: ${fmtM(c.disc?c.totalDisc:c.total)}${(c.sketchData||c.sketchFile)?(pl?" + szkic":" + набросок"):""}`);setCalcOpen(null);};
   const kpLangOf=()=>{const cl=form.clientLang||"pl";return cl==="ua"?"ua":cl==="en"?"en":"pl";};
-  // 🤖 Dawid вручную: читает карточку (заявка, переписка, фото/планы) → параметры кухни → просчёт по правилам менеджеров.
-  // Результат открывается в конструкторе; сохраняет менеджер («Сохранить в лид»). Автоматически Dawid считает сам после разговора в Telegram.
-  const [dw,setDw]=useState({busy:false,step:"",err:"",note:""});
-  const runDawid=async()=>{if(dw.busy)return;const pl=lang==="pl";setDw({busy:true,step:"",err:"",note:""});
-    const ctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};let params=null,meta={},note="";
-    try{const r=await askDawid({lead:form,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(form)||""),onStep:st=>setDw(d=>({...d,step:st}))});
-      params=r.params;meta={model:r.model,files:r.files,source:"api"};if(r.skipped&&r.skipped.length)note=(pl?"Pominięte pliki: ":"Не смог прочитать файлы: ")+r.skipped.join(", ");}
-    catch(e){if(!["AUTH","AUTH_NET"].includes(e.code)){params=paramsFromNotes(form.notes);if(e.message&&Array.isArray(params.assumptions)&&params.assumptions.length)params.assumptions=[params.assumptions[0]+" · причина: "+e.message,...params.assumptions.slice(1)];meta={source:"notes"};note=(pl?"AI niedostępne — wycena tylko ze zgłoszenia, bez zdjęć. ":"ИИ недоступен — просчёт только по строке заявки, без фото. ")+(e.message||"");}
-      else{setDw({busy:false,step:"",err:"Dawid: "+(e.message||String(e)),note:""});return;}}
-    try{const c=buildDawidCalc(params,ctx,meta);setDw({busy:false,step:"",err:"",note});setCalcOpen({calc:c,fresh:true});}
-    catch(e){console.error(e);setDw({busy:false,step:"",err:(pl?"Błąd wyceny Dawida: ":"Ошибка расчёта Dawid: ")+(e.message||e),note:""});}};
   const addStickerLD=(text)=>{
     const st={id:Date.now()+Math.floor(Math.random()*1000),text,by:currentUser||"—",at:Date.now()};
     const nStickers=[...(form.stickers||[]),st];
@@ -7272,7 +7212,8 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
   const TREE_DOWN={c1:["c2","term","kitchenInfo","distance","apartment","noVisitReason"],c2:["term","kitchenInfo","distance","apartment","noVisitReason"],term:["kitchenInfo","distance","apartment","noVisitReason"],kitchenInfo:["distance","apartment","noVisitReason"],distance:["apartment","noVisitReason"],apartment:["noVisitReason"],noVisitReason:[]};
   const treeSet=(k,v)=>{
     if(!editing)return;
-    const u={...form,[k]:v};
+    let later=false;if(k==="c1"&&v==="later"){v="no";later=true;}
+    const u={...form,[k]:v,...(k==="c1"?{c1Later:later&&v==="no"}:{})};
     // Первый контакт: момент первой отметки «Контакт 1» (звонок сделан — дозвонились или нет)
     if(k==="c1"&&v!=null&&!form.c1At&&!firstContactMs(form)){u.c1At=Date.now();u.c1By=creatorLD||currentUser||"—";}
     if(k==="c2"&&v!=null&&!form.c2At)u.c2At=Date.now();
@@ -7360,12 +7301,8 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
         <div style={{padding:22}}>
         <div className="ld-head" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:18,paddingBottom:16,borderBottom:"1px solid rgba(191,164,126,0.2)"}}>
           <div style={{display:"flex",alignItems:"center",gap:14}}><div style={{position:"relative"}}><Avatar name={lead.name||lead.phone} color={QUAL_COLOR[form.qualification]} size={56} noMedal/><div style={{position:"absolute",right:-3,bottom:-3,width:14,height:14,borderRadius:"50%",background:QUAL_COLOR[form.qualification]||C.accent,border:"2px solid #00132f"}}/></div><div><div style={{fontSize:20,fontWeight:900,color:"#fff",letterSpacing:0.2}}>{lead.name||lead.phone}</div><div style={{display:"flex",alignItems:"center",gap:8}}><a className="ld-tel" href={`tel:+${String(lead.phone||"").replace(/\D/g,"")}`} onClick={e=>e.stopPropagation()} style={{fontSize:11,color:C.muted,textDecoration:"none"}}>{lead.phone}</a><button onClick={()=>setShowTask(true)} title={lang==="pl"?"Nowe zadanie":"Новая задача"} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(239,68,68,0.10)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#ef4444",cursor:"pointer"}}>☰ {leadTasks.length>0?leadTasks.length:"+"}</button><button onClick={()=>setShowStickers(true)} title={t.addSticker} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(240,192,64,0.12)",border:"1px solid rgba(240,192,64,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#f0c040",cursor:"pointer"}}>📝 {(form.stickers&&form.stickers.length)||0}</button></div></div><Badge label={t[form.qualification]} color={QUAL_COLOR[form.qualification]}/></div>
-          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{visCalcs(form.calcs,currentUser).length?` (${visCalcs(form.calcs,currentUser).length})`:""}</Btn>}{CALC_ON&&dawidOK(currentUser)&&<Btn onClick={runDawid} variant="ghost" small disabled={dw.busy}>🤖 {dw.busy?(lang==="pl"?"Dawid liczy…":"Dawid считает…"):(lang==="pl"?"Wycena Dawid":"Просчёт Dawid")}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
+          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{(form.calcs||[]).length?` (${(form.calcs||[]).length})`:""}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{onCopy&&!editing&&<Btn onClick={()=>{if(window.confirm(lang==="pl"?`Utworzyć kopię leada ${lead.name||""}? Źródło i dane kontaktowe zostaną skopiowane (nowa sprzedaż temu samemu klientowi).`:`Создать копию лида ${lead.name||""}? Источник и контакты скопируются — для новой продажи тому же клиенту.`))onCopy(lead);}} variant="ghost" small>⧉ {lang==="pl"?"Kopia":"Копия"}</Btn>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
         </div>
-        {(dw.busy||dw.err||dw.note)&&<div style={{display:"flex",alignItems:"center",gap:10,margin:"-8px 0 14px",padding:"8px 12px",borderRadius:10,border:`1px solid ${dw.err?"rgba(239,68,68,.45)":"rgba(227,184,96,.4)"}`,background:dw.err?"rgba(239,68,68,.08)":"rgba(227,184,96,.07)",fontSize:12,color:dw.err?"#ff7d8c":C.text}}>
-          <span>🤖</span><span style={{flex:1}}>{dw.busy?`${lang==="pl"?"Dawid liczy":"Dawid считает"}${dw.step?` · ${dw.step}`:""}… ${lang==="pl"?"(do minuty)":"(до минуты)"}`:(dw.err||dw.note)}</span>
-          {!dw.busy&&<button onClick={()=>setDw({busy:false,step:"",err:"",note:""})} style={{background:"none",border:"none",color:C.muted,cursor:"pointer"}}>✕</button>}
-        </div>}
         {(()=>{const pl=lang==="pl";const arr=leadArrivalMs(form);const fc=firstContactMs(form);const d=arr!=null&&fc!=null?fc-arr:null;const waiting=arr!=null&&fc==null?Date.now()-arr:null;
           return <div style={{display:"flex",flexWrap:"wrap",alignItems:"center",gap:"6px 16px",marginTop:-6,marginBottom:14,fontSize:12,color:C.muted}}>
             <span style={{display:"inline-flex",alignItems:"center",gap:3}}>{pl?"Język obsługi":"Язык обслуживания"}:{LANG_OPTS.map(([v,fl])=>{const cur=form.clientLang||LANG_OPTS[0][0];const on=cur===v;return <button key={v} title={v.toUpperCase()} onClick={()=>{if(on)return;const now=Date.now();setForm(f=>({...f,clientLang:v,clientLangAuto:false}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,clientLang:v,clientLangAuto:false,updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`${pl?"Język obsługi":"Язык обслуживания"}: ${(l.clientLang||LANG_OPTS[0][0]).toUpperCase()} → ${v.toUpperCase()}`,by:currentUser||"—"}]}:l)}),true);}} style={{fontSize:15,lineHeight:1,padding:"1px 4px",borderRadius:6,border:`1.5px solid ${on?C.accent:"transparent"}`,background:on?C.accentDim:"transparent",cursor:on?"default":"pointer",opacity:on?1:0.55}}>{fl}</button>;})}{form.clientLangAuto&&<span style={{fontSize:9,color:C.dim}}>({pl?"auto":"авто"})</span>}</span>
@@ -7373,7 +7310,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
             {fc!=null?<span>📞 {pl?"1. kontakt":"1-й контакт"}: <b style={{color:C.text}}>{fmtDT(fc)}</b>{form.c1By?<span style={{color:MGR_COLOR[form.c1By]||C.muted}}> · {form.c1By}</span>:null}{d!=null&&<> · <b style={{color:durColor(d)}}>{pl?"po":"через"} {fmtWait(d,pl)}</b></>}</span>
               :<span>📞 {pl?"1. kontakt":"1-й контакт"}: <b style={{color:waiting!=null?durColor(waiting):C.muted}}>{pl?"jeszcze nie":"ещё не было"}{waiting!=null?` · ${pl?"minęło":"прошло"} ${fmtWait(waiting,pl)}`:""}</b></span>}
           </div>;})()}
-        <WaDraftBox form={form} lang={lang} currentUser={currentUser} srcList={srcList} funnels={funnels}/>
+        <WaDraftBox form={form} lang={lang} currentUser={currentUser} srcList={srcList} funnels={funnels} onKP={CALC_ON?()=>{const cs=(form.calcs||[]).filter(c=>c.kind!=="szafa");const c=cs[cs.length-1];if(!c){window.alert(lang==="pl"?"Brak wyceny — najpierw zrób wycenę w kalkulatorze.":"Нет просчёта — сначала сделайте просчёт в калькуляторе.");return;}const tt=calcTotals(c);setCalcKP({amount:tt.disc?tt.totalDisc:tt.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0});}:null}/>
         {abTests.length>0&&<AbLeadBox tests={abTests} form={form} lang={lang} onLog={abLog}/>}
         <DzLeadBox form={form} lang={lang} currentUser={currentUser} onSend={note=>{const now=Date.now();const me=currentUser&&currentUser!=="all"?currentUser:"—";const dz={st:"open",notes:[],tries:0,sentBy:me,sentAt:now,sentNote:note||"",startAt:now};const h={date:nowStr(),action:`🦅 Dożym: przekazany${note?` — ${note}`:""}`,by:me};
           setForm(f=>({...f,dz,history:[...(f.history||[]),h]}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,dz,updatedAt:now,history:[...(l.history||[]),h]}:l)}),true);}}/>
@@ -7393,9 +7330,9 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
               ?<a key={i} href={f.url} target="_blank" rel="noreferrer" title={f.name}><img src={f.url} alt={f.name} style={{width:96,height:96,objectFit:"cover",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",display:"block"}}/></a>
               :<a key={i} href={f.url} target="_blank" rel="noreferrer" style={{display:"inline-flex",alignItems:"center",gap:6,padding:"8px 10px",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",color:"#38bdf8",fontSize:12,textDecoration:"none",maxWidth:220,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>📄 {f.name}</a>)}</div>}
           </div>);})()}
-        {CALC_ON&&visCalcs(form.calcs,currentUser).length>0&&<div className="ld-sec" style={{marginBottom:14}}>
-          <div>📐 {lang==="pl"?"Wyceny":"Просчёты"} ({visCalcs(form.calcs,currentUser).length})<button onClick={()=>setCalcOpen({})} style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Nowa wycena":"Новый просчёт"}</button><button onClick={()=>setCalcOpen({kind:"szafa"})} style={{marginLeft:6,background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Szafy":"Шкафы"}</button></div>
-          <LeadCalcs lead={{...form,calcs:visCalcs(form.calcs,currentUser)}} lang={lang} onOpen={c=>setCalcOpen({calc:c})} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0,calc:c})}
+        {CALC_ON&&(form.calcs||[]).length>0&&<div className="ld-sec" style={{marginBottom:14}}>
+          <div>📐 {lang==="pl"?"Wyceny":"Просчёты"} ({(form.calcs||[]).length})<button onClick={()=>setCalcOpen({})} style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Nowa wycena":"Новый просчёт"}</button><button onClick={()=>setCalcOpen({kind:"szafa"})} style={{marginLeft:6,background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 10px",fontSize:10.5,cursor:"pointer",letterSpacing:0,textTransform:"none"}}>＋ {lang==="pl"?"Szafy":"Шкафы"}</button></div>
+          <LeadCalcs lead={form} lang={lang} onOpen={c=>setCalcOpen({calc:c})} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}
             onDup={c=>{const pl=lang==="pl";const n={...JSON.parse(JSON.stringify(c)),id:Date.now(),name:`${c.name} (${pl?"kopia":"копия"})`,at:Date.now(),updatedAt:Date.now(),by:currentUser||"—"};saveCalcs(list=>[...list,n],`📐 ${pl?"Kopia wyceny":"Копия просчёта"} «${n.name}»`);}}
             onDel={c=>{const pl=lang==="pl";saveCalcs(list=>list.filter(x=>x.id!==c.id),`📐 ${pl?"Usunięto wycenę":"Удалён просчёт"} «${c.name}»`);}}/>
         </div>}
@@ -7404,7 +7341,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:10}}>📞 Контакт</div>
             {inp("name",t.name)}{inp("phone",t.phone)}
             <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:10}}>
-              <div><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.source||"Источник"}</div>{editing?<select value={form.source||""} onChange={e=>set("source",e.target.value)} style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"6px 10px",fontSize:11,width:"100%"}}>{normDoms(srcList&&srcList.length?srcList:SOURCES).map(d=><option key={d.name} value={d.name}>{d.name}</option>)}</select>:<SrcBadge source={form.source}/>}</div><div><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.clientLang}</div>{editing?<div style={{display:"flex",gap:4,marginTop:2}}>{[{v:"pl",flag:"🇵🇱",label:"PL"},{v:"ua",flag:"🇺🇦",label:"UA"},{v:"en",flag:"🇬🇧",label:"EN"}].map(({v,flag,label})=><button key={v} onClick={()=>set("clientLang",v)} style={{padding:"3px 8px",borderRadius:6,border:`2px solid ${(form.clientLang||"pl")===v?C.accent:"transparent"}`,background:(form.clientLang||"pl")===v?C.accentDim:"transparent",cursor:"pointer",color:C.text,fontSize:11,display:"flex",alignItems:"center",gap:3}}><span style={{fontSize:15}}>{flag}</span>{label}</button>)}</div>:<span style={{fontSize:16}}>{form.clientLang==="ua"?"🇺🇦 UA":form.clientLang==="en"?"🇬🇧 EN":"🇵🇱 PL"}</span>}</div>
+              <div><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.source||"Источник"}</div>{editing?<select value={form.source||""} onChange={e=>set("source",e.target.value)} style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"6px 10px",fontSize:11,width:"100%"}}>{normDoms(srcList&&srcList.length?srcList:SOURCES).map(d=><option key={d.name} value={d.name}>{d.name}</option>)}</select>:<SrcBadge source={form.source}/>}</div><div><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.clientLang}</div>{editing?<div style={{display:"flex",gap:4,marginTop:2}}>{[{v:"cz",flag:"🇨🇿",label:"CZ"},{v:"ua",flag:"🇺🇦",label:"UA"},{v:"en",flag:"🇬🇧",label:"EN"}].map(({v,flag,label})=><button key={v} onClick={()=>set("clientLang",v)} style={{padding:"3px 8px",borderRadius:6,border:`2px solid ${(form.clientLang||"cz")===v?C.accent:"transparent"}`,background:(form.clientLang||"cz")===v?C.accentDim:"transparent",cursor:"pointer",color:C.text,fontSize:11,display:"flex",alignItems:"center",gap:3}}><span style={{fontSize:15}}>{flag}</span>{label}</button>)}</div>:<span style={{fontSize:16}}>{form.clientLang==="ua"?"🇺🇦 UA":form.clientLang==="en"?"🇬🇧 EN":"🇨🇿 CZ"}</span>}</div>
               <div><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.date}</div>{editing?<input type="date" value={createdAtToIso(form.createdAt)} onChange={e=>set("createdAt",isoToCreatedAt(e.target.value))} style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"6px 10px",fontSize:12,width:"100%",colorScheme:"dark"}}/>:<div style={{fontSize:12,color:C.text}}>{form.createdAt||"—"}</div>}</div>
             </div>
             <div style={{marginBottom:10}}><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.action}</div>{editing?<select value={form.action||""} onChange={e=>set("action",e.target.value)} style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"6px 10px",fontSize:12,width:"100%"}}>{ACTIONS.map(o=><option key={o} value={o}>{t[o]||o}</option>)}</select>:<Badge label={t[form.action]||"—"} color={ACT_COLOR[form.action]||C.muted} action={form.action} small/>}{form.action==="push"&&<div onClick={()=>{prevAction.current="push";setShowPush(true);}} title={t.editPush} style={{marginTop:5,fontSize:11,color:form.pushDate?dateStateColor(form.pushDate):PUSH_C,fontWeight:700,cursor:"pointer",display:"inline-flex",alignItems:"center",gap:5,border:`1px solid ${PUSH_C}44`,borderRadius:7,padding:"3px 9px"}}>🚀 {form.pushDate?`${isoToDot(form.pushDate)}${form.pushTime?` · ${form.pushTime}`:""}`:t.pushSetDate}</div>}</div>
@@ -7446,7 +7383,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
               const Row=({field,label,opts})=>(
                 <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6,padding:"4px 6px",borderRadius:8,background:ev.next===field?"rgba(250,204,21,0.12)":"transparent",border:ev.next===field?"1px dashed rgba(250,204,21,0.6)":"1px solid transparent"}}>
                   <div style={{fontSize:10,color:ev.next===field?"#facc15":C.muted,textTransform:"uppercase",letterSpacing:0.6,minWidth:92,fontWeight:ev.next===field?800:400}}>{ev.next===field?"➜ ":""}{label}</div>
-                  {opts.map(([v,l])=>{const on=form[field]===v;return(
+                  {opts.map(([v,l])=>{const on=field==="c1"&&form.c1==="no"&&(v==="no"||v==="later")?(v==="later")===!!form.c1Later:form[field]===v;return(
                     <button key={v} onClick={()=>treeSet(field,on?null:v)} style={{padding:"4px 11px",borderRadius:7,border:`1.5px solid ${on?C.accent:C.borderMd}`,background:on?`${C.accent}26`:"transparent",color:on?C.accent:C.text,fontSize:11,fontWeight:on?800:500,cursor:editing?"pointer":"default"}}>{on?"☑ ":"☐ "}{l}</button>);})}
                 </div>);
               const show=(f)=>{
@@ -7467,7 +7404,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
                     <div style={{fontSize:10,fontWeight:800,color:open?"#facc15":C.accent,textTransform:"uppercase",letterSpacing:0.8}}>{open?"⚠ ":"✓ "}{t.treeTitle} — {open?t.treeOpen:t.treeDone}</div>
                     {ev.score!==null&&<span style={{marginLeft:"auto",fontSize:11,fontWeight:800,color:QUAL_COLOR[scoreToQual(ev.score)]}}>⚡ {ev.score}</span>}
                   </div>
-                  {show("c1")&&<Row field="c1" label={t.c1} opts={[["yes",t.cYes],["no",t.cNo]]}/>}
+                  {show("c1")&&<Row field="c1" label={t.c1} opts={[["yes",t.cYes],["no",t.cNo],["later",lang==="pl"?"📞 Odebrał — prosi później":"📞 Взял — просит позже"]]}/>}
                   {show("c2")&&<Row field="c2" label={t.c2} opts={[["yes",t.cYes],["no",t.cNo]]}/>}
                   {show("term")&&<Row field="term" label={t.term} opts={[["lt4",t.lt4],["gt4",t.gt4]]}/>}
                   {show("kitchenInfo")&&<Row field="kitchenInfo" label={t.kitchenInfo} opts={[["yes",t.kiYes],["no",t.kiNo],["wait",t.kiWait]]}/>}
@@ -7499,7 +7436,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
-            {visHist(form.history,currentUser).length===0?<div style={{color:C.dim,fontSize:12}}>—</div>:[...visHist(form.history,currentUser)].reverse().map((h,i)=>(<div key={i} style={{display:"flex",gap:8,marginBottom:8}}><div style={{width:2,background:C.accentBorder,borderRadius:1}}/><div><div style={{fontSize:11,color:C.text}}>{h.action}</div><div style={{fontSize:10,color:C.muted}}>{histDateShown(form,(form.history||[]).length-1-i)} · <span style={{color:MGR_COLOR[h.by]||C.accent,fontWeight:600}}>{h.by}</span></div></div></div>))}
+            {(form.history||[]).length===0?<div style={{color:C.dim,fontSize:12}}>—</div>:[...(form.history||[])].reverse().map((h,i)=>(<div key={i} style={{display:"flex",gap:8,marginBottom:8}}><div style={{width:2,background:C.accentBorder,borderRadius:1}}/><div><div style={{fontSize:11,color:C.text}}>{h.action}</div><div style={{fontSize:10,color:C.muted}}>{histDateShown(form,(form.history||[]).length-1-i)} · <span style={{color:MGR_COLOR[h.by]||C.accent,fontWeight:600}}>{h.by}</span></div></div></div>))}
           </div>
         </div>
         </div>
@@ -7509,8 +7446,8 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
       onConfirm={confirmVisit}
       onCancel={()=>{setShowVisit(false);setForm(p=>({...p,score:4,qualification:"qualified"}));}}/>}
     {calcOpen&&(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<WardrobeCalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)}/>}
-    {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} fresh={!!calcOpen.fresh} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0,calc:c})}/>}
-    {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} calc={calcKP.calc||null} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}/>}
+    {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0})}/>}
+    {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}/>}
     {showStickers&&<StickerModal lead={form} t={t} currentUser={currentUser} onSave={addStickerLD} onDelete={deleteStickerLD} onClose={()=>setShowStickers(false)}/>}
     {showTask&&<TaskModal task={{status:"todo",assignee:creatorLD||"—"}} onSave={addTaskForLead} onClose={()=>setShowTask(false)} t={t} taskTypes={taskTypes} leads={[]} onAddType={addTypeLD} presetLead={lead} lang={lang}/>}
     {showPush&&<PushModal lead={form} t={t} initDate={form.pushDate} initTime={form.pushTime}
@@ -7960,7 +7897,7 @@ function KPWizard({leads,onGenerate,onClose,t,lang}){
   const filtered=leads.filter(l=>(l.name||"").toLowerCase().includes(search.toLowerCase())||l.phone.includes(search)||(l.leadId||"").includes(search)).slice(0,30);
   const ins={background:"rgba(255,255,255,0.07)",border:"1px solid rgba(191,164,126,0.25)",color:"#fff",borderRadius:7,padding:"8px 11px",fontSize:13,width:"100%",boxSizing:"border-box",outline:"none"};
   const canSubmit=selLead&&amount&&parseFloat(amount)>0&&(!stone||stoneAmt);
-  const submit=()=>{if(!canSubmit)return;const cl=selLead.clientLang||"pl";const lang=cl==="ua"?"ua":cl==="en"?"en":"pl";onGenerate({lead:selLead,amount:parseFloat(amount),stoneAmt:stone?parseFloat(stoneAmt):0,kpLang:lang,promoDate:promoOn&&promoDate?promoDate:null,vatOn});onClose();};
+  const submit=()=>{if(!canSubmit)return;const cl=selLead.clientLang||"cz";const lang=cl==="ua"?"ua":cl==="en"?"en":cl==="cz"?"cz":"pl";onGenerate({lead:selLead,amount:parseFloat(amount),stoneAmt:stone?parseFloat(stoneAmt):0,kpLang:lang,promoDate:promoOn&&promoDate?promoDate:null,vatOn});onClose();};
   return(
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.85)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:3000}} onClick={onClose}>
       <div onClick={e=>e.stopPropagation()} style={{background:"#001433",border:"1px solid rgba(191,164,126,0.35)",borderRadius:16,width:"min(520px,95vw)",padding:28,maxHeight:"88vh",overflowY:"auto",boxShadow:"0 24px 64px rgba(0,0,0,0.6)"}}>
@@ -7976,7 +7913,7 @@ function KPWizard({leads,onGenerate,onClose,t,lang}){
           <div style={{maxHeight:160,overflowY:"auto",borderRadius:8,border:"1px solid rgba(191,164,126,0.15)"}}>
             {filtered.map(l=>(
               <div key={l.id} onClick={()=>{setSelLead(l);setSearch(l.name||l.phone||"");}} style={{padding:"8px 12px",cursor:"pointer",background:selLead?.id===l.id?"rgba(191,164,126,0.18)":"transparent",borderBottom:"1px solid rgba(255,255,255,0.05)",display:"flex",alignItems:"center",gap:8,transition:"background 0.15s"}} onMouseEnter={e=>e.currentTarget.style.background=selLead?.id===l.id?"rgba(191,164,126,0.18)":"rgba(255,255,255,0.05)"} onMouseLeave={e=>e.currentTarget.style.background=selLead?.id===l.id?"rgba(191,164,126,0.18)":"transparent"}>
-                <span style={{fontSize:14}}>{(l.clientLang||"pl")==="ua"?"🇺🇦":(l.clientLang||"pl")==="en"?"🇬🇧":"🇵🇱"}</span>
+                <span style={{fontSize:14}}>{(l.clientLang||"cz")==="ua"?"🇺🇦":(l.clientLang||"cz")==="en"?"🇬🇧":"🇨🇿"}</span>
                 <div style={{flex:1}}>
                   <div style={{fontSize:12,fontWeight:600,color:"#fff"}}>{l.name||"—"} <span style={{color:"rgba(191,164,126,0.6)",fontFamily:"monospace",fontSize:10}}>#{l.leadId}</span></div>
                   <div style={{fontSize:10,color:"rgba(255,255,255,0.4)"}}>{l.phone} · {l.manager}</div>
@@ -7986,14 +7923,14 @@ function KPWizard({leads,onGenerate,onClose,t,lang}){
             ))}
             {!filtered.length&&<div style={{padding:12,color:"rgba(255,255,255,0.3)",fontSize:12,textAlign:"center"}}>{t.leadsNotFound}</div>}
           </div>
-          {selLead&&<div style={{marginTop:6,fontSize:11,color:"#bfa47e"}}>✓ {t.selected}: <b>{selLead.name||selLead.phone}</b> · {t.kpLangLabel}: <b>{(selLead.clientLang||"pl")==="ua"?"🇺🇦 UA":(selLead.clientLang||"pl")==="en"?"🇬🇧 EN":"🇵🇱 PL"}</b></div>}
+          {selLead&&<div style={{marginTop:6,fontSize:11,color:"#bfa47e"}}>✓ {t.selected}: <b>{selLead.name||selLead.phone}</b> · {t.kpLangLabel}: <b>{(selLead.clientLang||"cz")==="ua"?"🇺🇦 UA":(selLead.clientLang||"cz")==="en"?"🇬🇧 EN":"🇨🇿 CZ"}</b></div>}
         </div>
 
         {/* Сумма */}
         <div style={{marginBottom:14}}>
           <div style={{fontSize:10,color:"rgba(191,164,126,0.7)",marginBottom:6,textTransform:"uppercase",letterSpacing:0.8}}>{t.furnAmount}</div>
           <input type="number" value={amount} onChange={e=>setAmount(e.target.value)} placeholder="23250" style={ins}/>
-          {CALC_ON&&selLead&&visCalcs(selLead.calcs).length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>{visCalcs(selLead.calcs).slice().reverse().map(c=><button key={c.id} type="button" onClick={()=>setAmount(String(c.disc?c.totalDisc:c.total))} style={{background:"rgba(227,184,96,0.12)",border:"1px solid rgba(227,184,96,0.45)",color:"#f6e0aa",borderRadius:8,padding:"4px 9px",fontSize:11,cursor:"pointer"}}>📐 {c.name}: {fmtM(c.disc?c.totalDisc:c.total)}</button>)}</div>}
+          {CALC_ON&&selLead&&(selLead.calcs||[]).length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginTop:7}}>{(selLead.calcs||[]).slice().reverse().map(c=><button key={c.id} type="button" onClick={()=>setAmount(String(c.disc?c.totalDisc:c.total))} style={{background:"rgba(227,184,96,0.12)",border:"1px solid rgba(227,184,96,0.45)",color:"#f6e0aa",borderRadius:8,padding:"4px 9px",fontSize:11,cursor:"pointer"}}>📐 {c.name}: {fmtM(c.disc?c.totalDisc:c.total)}</button>)}</div>}
         </div>
 
         {/* Каменная столешница */}
@@ -8566,7 +8503,7 @@ function LeadDropdown({leads,value,onChange,lang,ins}){
   const list=(leads||[]).filter(l=>!q||(l.name||"").toLowerCase().includes(q.toLowerCase())||String(l.phone||"").includes(q)||String(l.leadId||"").includes(q)).slice(0,40);
   const sel=(leads||[]).find(l=>l.id===value)||null;
   const base=ins||{background:'rgba(255,255,255,0.06)',border:'1px solid rgba(255,255,255,0.15)',color:'#fff',borderRadius:8,padding:'8px 10px',fontSize:12,outline:'none',width:'100%',boxSizing:'border-box'};
-  const flag=(l)=>((l.clientLang||"pl")==="ua"?"🇺🇦":(l.clientLang||"pl")==="en"?"🇬🇧":(l.clientLang||"pl")==="cz"?"🇨🇿":"🇵🇱");
+  const flag=(l)=>((l.clientLang||"cz")==="ua"?"🇺🇦":(l.clientLang||"cz")==="en"?"🇬🇧":(l.clientLang||"cz")==="pl"?"🇵🇱":"🇨🇿");
   return(
     <div style={{display:'flex',flexDirection:'column',gap:6}}>
       {sel&&<div style={{display:'flex',alignItems:'center',gap:8,background:'rgba(191,164,126,0.14)',border:'1px solid rgba(191,164,126,0.5)',borderRadius:9,padding:'7px 10px'}}>
@@ -8597,12 +8534,12 @@ function LeadDropdown({leads,value,onChange,lang,ins}){
 // + свои пункты конкретного заказа. Этап нельзя начать, пока не закрыты предыдущие —
 // админ (Даня) может открыть этап вручную только с причиной (пишется в историю).
 const ORDER_ADMIN=["Danya"];
-const ORDER_RESP=[["manager","Менеджер"],["measure","Замер"],["production","Производство / технолог"],["install","Монтаж"]];
+const ORDER_RESP=[["manager","Менеджер"]]; // замер / производство / монтаж убраны по просьбе команды (03.12)
 // ─── Язык модуля «Заказы»: польский для менеджеров с польским интерфейсом ─────────
 // Внутренние ключи (названия этапов/пунктов) не меняются — переводится только показ.
 let ORD_LANG="ru";
 function oL(s){if(ORD_LANG!=="pl"||s==null)return s;const k=String(s);return Object.prototype.hasOwnProperty.call(ORD_PL,k)?ORD_PL[k]:k;}
-const ORD_PL={"Новый заказ":"Nowe zamówienie","Открыть заказ":"Otwórz zamówienie","Показаны заказы менеджера":"Pokazane zamówienia menedżera","скрыто заказов других менеджеров":"ukryte zamówienia innych menedżerów","выбери «Все» в меню слева":"wybierz «Wszyscy» w menu po lewej","Заказ создан вручную":"Zamówienie utworzone ręcznie","Номер — только цифры":"Numer — tylko cyfry","Такой номер уже есть":"Ten numer już istnieje","Укажите клиента":"Podaj klienta","Имя и фамилия":"Imię i nazwisko","Телефон":"Telefon","Сумма договора":"Kwota umowy","например: заказ без лида, рекомендация":"np. zamówienie bez leada, polecenie","Заказ с таким номером уже есть":"Zamówienie o tym numerze już istnieje","В финансах уже есть операции по №":"W finansach są już operacje dla nr ","они подтянутся к этому заказу":"zostaną podpięte do tego zamówienia","Заказ создаётся без продажи и лида. Все этапы, сроки и финансы работают так же.":"Zamówienie bez sprzedaży i leada. Etapy, terminy i finanse działają tak samo.","Создать заказ":"Utwórz zamówienie","Задаток 70 % оплачен":"Zaliczka 70% opłacona","Вияр (через технолога)":"Viyar (przez technologa)","Фабрика":"Fabryka","Вияр + фабрика":"Viyar + fabryka","Дата готовности Вияр":"Data gotowości Viyar","Номер заказа на фабрике":"Numer zamówienia w fabryce","Дата готовности фабрики":"Data gotowości fabryki","Проект отправлен технологу":"Projekt wysłany do technologa","Проекты отправлены на Вияр":"Projekty wysłane do Viyar","Вияр оплачен (дата готовности)":"Viyar opłacony (data gotowości)","Проект отправлен на фабрику":"Projekt wysłany do fabryki","Фабрика присвоила номер заказа":"Fabryka nadała numer zamówienia","Доставка с фабрики запланирована":"Dostawa z fabryki zaplanowana","Заказ на складе":"Zamówienie na magazynie","Столешница":"Blat","Столешница выбрана":"Blat wybrany","Столешница заказана":"Blat zamówiony","Столешница на складе":"Blat na magazynie","Поставщик столешницы":"Dostawca blatu","Дата готовности столешницы":"Data gotowości blatu","Технолог / фабрика → Вияр":"Technolog / fabryka → Viyar","Технолог / фабрика → Фабрика":"Technolog / fabryka → Fabryka","· создан":"· utworzono","Авто: отмечено":"Auto: zaznaczono","Авто: этап":"Auto: etap","Бригада назначена":"Ekipa przydzielona","Бригада получила информацию по заказу":"Ekipa otrzymała informacje o zamówieniu","В группу добавлены сотрудники":"Pracownicy dodani do grupy","В задачи":"Do zadań","В работе":"W realizacji","Вияр подтвердил получение":"Viyar potwierdził odbiór","Время":"Godzina","Время замера":"Godzina pomiaru","Время монтажа":"Godzina montażu","Все комплектующие на производстве":"Wszystkie akcesoria na produkcji","Все материалы на производстве":"Wszystkie materiały na produkcji","Все необходимые файлы отправлены":"Wszystkie potrzebne pliki wysłane","Все размеры проверены":"Wszystkie wymiary sprawdzone","Готовность":"Gotowość","Готовность порезки — план":"Gotowość rozkroju — plan","Готовность порезки — факт":"Gotowość rozkroju — fakt","Да, удалить":"Tak, usuń","Данные заказа":"Dane zamówienia","Дата вручения":"Data wręczenia","Дата готовности зафиксирована":"Data gotowości zapisana","Дата доставки":"Data dostawy","Дата доставки назначена":"Data dostawy ustalona","Дата доставки подтверждена":"Data dostawy potwierdzona","Дата доставки с Вияра":"Data dostawy z Viyar","Дата заказа":"Data zamówienia","Дата замера":"Data pomiaru","Дата оплаты":"Data płatności","Дата отправки в Вияр":"Data wysłania do Viyar","Дата получения задатка":"Data otrzymania zaliczki","Дата получения задатка указана":"Data otrzymania zaliczki wpisana","Дата сборки назначена":"Data montażu w zakładzie ustalona","Дата фактической доплаты":"Data faktycznej dopłaty","Дедлайн":"Termin","Дедлайн до":"Termin do","Дедлайн отправки в работу":"Termin przekazania do realizacji","Дедлайн сборки на производстве":"Termin złożenia na produkcji","Дедлайн сегодня":"Termin dziś","Действительно удалить заказ №":"Na pewno usunąć zamówienie nr ","До дедлайна":"Do terminu","Добавить комплектующие":"Dodać akcesoria","Добавлено":"Dodano","Договор/документы оформлены":"Umowa/dokumenty przygotowane","Документ загружен в CRM":"Dokument wgrany do CRM","Документы/проект подписаны":"Dokumenty/projekt podpisane","Должны доплату":"Do dopłaty","Доплата запрошена":"Poproszono o dopłatę","Доплата клиента":"Dopłata klienta","Доплата получена":"Dopłata otrzymana","Дополнительные элементы":"Elementy dodatkowe","Доставка выполнена":"Dostawa wykonana","Доставка заказана":"Dostawa zamówiona","Доставка на объект":"Dostawa na obiekt","Доставка организована":"Dostawa zorganizowana","Доставка получена":"Dostawa odebrana","Другие комплектующие":"Inne akcesoria","Ждут Вияр":"Czekają na Viyar","Ждут доставки":"Czekają na dostawę","Ждут монтажа":"Czekają na montaż","Ждут отзыв":"Czekają na opinię","Ждут протокол":"Czekają na protokół","ЗАКАЗ ЗАВЕРШЁН":"ZAMÓWIENIE ZAKOŃCZONE","Задаток получен":"Zaliczka otrzymana","Задаток:":"Zaliczka:","Заказ":"Zamówienie","Заказ готов к доставке":"Zamówienie gotowe do dostawy","Заказ готов к производству":"Zamówienie gotowe do produkcji","Заказ доставлен на объект":"Zamówienie dostarczone na obiekt","Заказ переведён на этап":"Zamówienie przeszło na etap","Заказ передан технологу":"Zamówienie przekazane technologowi","Заказ проверен после сборки":"Zamówienie sprawdzone po złożeniu","Заказ со всеми этапами, отметками, файлами и историей будет удалён безвозвратно.":"Zamówienie ze wszystkimi etapami, zaznaczeniami, plikami i historią zostanie usunięte bezpowrotnie.","Заказ создан из продажи":"Zamówienie utworzone ze sprzedaży","Заказ №":"Zamówienie nr ","Заказано":"Zamówiono","Заказов пока нет — создай из продажи (кнопка справа вверху). Новые продажи создают заказ автоматически.":"Brak zamówień — utwórz ze sprzedaży (przycisk w prawym górnym rogu). Nowe sprzedaże tworzą zamówienie automatycznie.","Замер":"Pomiar","Замер назначен":"Pomiar umówiony","Замер проведён":"Pomiar wykonany","Замер проверен":"Pomiar sprawdzony","Замечания технолога":"Uwagi technologa","Замечания/вопросы зафиксированы":"Uwagi/pytania zapisane","Клиент":"Klient","Клиент подтвердил выполнение":"Klient potwierdził wykonanie","Клиент подтверждён":"Klient potwierdził termin","Клиент согласовал финальный вариант":"Klient zaakceptował wersję finalną","Клиент уведомлён":"Klient powiadomiony","Клиенту отправлен запрос на оплату":"Wysłano klientowi prośbę o płatność","Клиенту отправлена просьба оставить отзыв":"Wysłano klientowi prośbę o opinię","Клиенту отправлено напоминание":"Wysłano klientowi przypomnienie","Кол-во":"Ilość","Комментарий":"Komentarz","Комментарий в историю (Enter)":"Komentarz do historii (Enter)","Комментарий по замеру":"Komentarz do pomiaru","Комплектация проверена":"Kompletacja sprawdzona","Комплектующие":"Akcesoria","Контакт перевозчика":"Kontakt do przewoźnika","Контроль: технолог подтвердил получение и нет вопросов":"Kontrola: technolog potwierdził odbiór i brak pytań","Маршрут":"Trasa","Материалы проверены":"Materiały sprawdzone","Менеджер":"Menedżer","Механизмы":"Mechanizmy","Монтаж":"Montaż","Монтаж завершён":"Montaż zakończony","Монтаж назначен":"Montaż umówiony","Монтаж начат":"Montaż rozpoczęty","Монтаж — план":"Montaż — plan","Монтаж — факт":"Montaż — fakt","Монтажная бригада":"Ekipa montażowa","На производстве":"Na produkcji","Название позиции":"Nazwa pozycji","Название файла":"Nazwa pliku","Направляющие":"Prowadnice","Номер заказа":"Numer zamówienia","Номер фактуры":"Numer faktury","Общая стоимость:":"Wartość całkowita:","Ожидает":"Oczekuje","Остаток к оплате":"Do zapłaty","Остаток к оплате:":"Do zapłaty:","Ответственный":"Odpowiedzialny","Ответственный:":"Odpowiedzialny:","Отзыв":"Opinia","Отзыв получен":"Opinia otrzymana","Открытые задачи по заказу":"Otwarte zadania zamówienia","Открыть вручную (с причиной)":"Otwórz ręcznie (z powodem)","Открыть этап":"Otworzyć etap","Отмена":"Anuluj","Перевозчик":"Przewoźnik","Перевозчик назначен":"Przewoźnik wybrany","Переименовано":"Zmieniono nazwę","Петли":"Zawiasy","Плановая дата монтажа":"Planowana data montażu","Платёж зафиксирован":"Płatność zaksięgowana","По плану":"Zgodnie z planem","По фильтрам ничего":"Brak wyników dla filtrów","Подарок выбран":"Prezent wybrany","Подарок клиенту":"Prezent dla klienta","Подарок передан клиенту":"Prezent przekazany klientowi","Подарок подготовлен":"Prezent przygotowany","Подтверждена готовность порезки":"Potwierdzono gotowość rozkroju","Позиция":"Pozycja","Получено":"Otrzymano","Получить":"Odebrać","Порезка / логистика Вияр":"Rozkrój / logistyka Viyar","Поставщик":"Dostawca","Проблема":"Problem","Проверено, нужна ли доставка с Вияра":"Sprawdzono, czy potrzebna dostawa z Viyar","Проверить дату готовности порезки Вияр":"Sprawdzić datę gotowości rozkroju Viyar","Продажа / задаток":"Sprzedaż / zaliczka","Продажа останется — из неё можно создать заказ заново.":"Sprzedaż zostanie — można z niej utworzyć zamówienie ponownie.","Продажа подтверждена":"Sprzedaż potwierdzona","Проект подготовлен":"Projekt przygotowany","Проекты отправлены в Вияр":"Projekty wysłane do Viyar","Проекты получены от технолога":"Projekty otrzymane od technologa","Проекты проверены":"Projekty sprawdzone","Проекты → Вияр":"Projekty → Viyar","Производство / технолог":"Produkcja / technolog","Производство уведомлено":"Produkcja powiadomiona","Просрочено":"Po terminie","Просрочено задач":"Zadania po terminie","Просрочено на":"Po terminie o","Протокол отправлен клиенту":"Protokół wysłany klientowi","Протокол подготовлен":"Protokół przygotowany","Протокол подписан":"Protokół podpisany","Протокол приёмки / odbioru":"Protokół odbioru","Пункт в":"Punkt w","Пункт убран из":"Punkt usunięty z","Пункты применяются ко всем заказам. Переименование пункта сбросит его отметку в уже начатых заказах. Для «Комплектующих» — это стартовый список позиций новых заказов.":"Punkty dotyczą wszystkich zamówień. Zmiana nazwy punktu usunie jego zaznaczenie w rozpoczętych zamówieniach. Dla «Akcesoriów» to startowa lista pozycji nowych zamówień.","Разрешение на публикацию получено":"Zgoda na publikację otrzymana","Результаты замера переданы ответственному":"Wyniki pomiaru przekazane odpowiedzialnemu","Ручки":"Uchwyty","Ручной переход на этап":"Ręczne przejście na etap","Сборка завершена":"Złożenie zakończone","Сборка на производстве":"Złożenie na produkcji","Сборка начата":"Złożenie rozpoczęte","Сборка — план (дедлайн)":"Złożenie — plan (termin)","Сборка — факт":"Złożenie — fakt","Следующий шаг":"Następny krok","Собрано":"Złożone","Создана группа заказа в Telegram":"Utworzono grupę zamówienia w Telegram","Создать задачу из пункта":"Utwórz zadanie z punktu","Сохранить шаблон":"Zapisz szablon","Сразу на фабрику":"Od razu do fabryki","Срок доплаты":"Termin dopłaty","Срок не задан":"Brak terminu","Срок оплаты":"Termin płatności","Срок этапа":"Termin etapu","Ссылка (Google Drive, Dropbox…)":"Link (Google Drive, Dropbox…)","Ссылка на отзыв":"Link do opinii","Ссылка на отзыв добавлена в CRM":"Link do opinii dodany do CRM","Статус":"Status","Статус заказа":"Status zamówienia","Статус сборки":"Status złożenia","Стоимость доставки":"Koszt dostawy","Стоимость подтверждена":"Cena potwierdzona","Сумма доплаты":"Kwota dopłaty","Сумма задатка":"Kwota zaliczki","Сумма задатка внесена":"Kwota zaliczki wpisana","Сумма продажи":"Kwota sprzedaży","Сумма фактуры":"Kwota faktury","Текущий этап":"Bieżący etap","Технолог / фабрика":"Technolog / fabryka","Технолог подтвердил получение":"Technolog potwierdził odbiór","Тип подарка":"Rodzaj prezentu","Удалено":"Usunięto","Удалить":"Usuń","Удалить заказ":"Usuń zamówienie","Файл в":"Plik w","Фактура оплачена":"Faktura opłacona","Фактура получена":"Faktura otrzymana","Фактура проверена":"Faktura sprawdzona","Финализация проекта":"Finalizacja projektu","Финальная оплата":"Płatność końcowa","Финальная сумма":"Kwota końcowa","Финальная сумма рассчитана":"Kwota końcowa wyliczona","Финальный проект подготовлен для клиента":"Projekt finalny przygotowany dla klienta","Финальный проект проверен":"Projekt finalny sprawdzony","Фото после монтажа загружены":"Zdjęcia po montażu wgrane","Фото/видео от клиента получены":"Zdjęcia/wideo od klienta otrzymane","Фото/материалы загружены":"Zdjęcia/materiały wgrane","Фурнитура":"Okucia","Через технолога":"Przez technologa","Этап":"Etap","Этап завершён":"Etap zakończony","админ). Причина":"admin). Powód","в работе)":"w realizacji)","вручную, минуя незавершённые этапы.\nУкажи причину (обязательно":"ręcznie, z pominięciem niezakończonych etapów.\nPodaj powód (obowiązkowo","дата заказа":"data zamówienia","дн":"dn","завершён → следующий шаг":"zakończony → następny krok","заказано":"zamówiono","карточка лида →":"karta leada →","кол-во":"ilość","комментарий":"komentarz","не заказано":"nie zamówiono","не получено":"nie otrzymano","показать завершённые":"pokaż zakończone","получено":"otrzymano","поставщик":"dostawca","пропущен вручную (":"pominięty ręcznie (","тоже удалятся":"też zostaną usunięte","№ заказа":"Nr zamówienia","▼ Где сейчас заказы":"▼ Gdzie są teraz zamówienia","☐ Снята отметка":"☐ Odznaczono","☑ Выполнено":"☑ Wykonano","☰ Задачи заказа (":"☰ Zadania zamówienia (","⚙ Шаблон этапов":"⚙ Szablon etapów","⚙ Шаблон этапов заказа":"⚙ Szablon etapów zamówienia","⚠ задач просрочено:":"⚠ zadań po terminie:","✕ Сброс":"✕ Wyczyść","＋ Создать заказ из продажи (":"＋ Utwórz zamówienie ze sprzedaży (","＋ новый пункт (Enter)":"＋ nowy punkt (Enter)","＋ позиция":"＋ pozycja","＋ свой пункт для этого заказа (Enter)":"＋ własny punkt dla tego zamówienia (Enter)","🏁 ЗАКАЗ ЗАВЕРШЁН":"🏁 ZAMÓWIENIE ZAKOŃCZONE","🏁 Завершён":"🏁 Zakończone","📅 Срок этапа → задача":"📅 Termin etapu → zadanie","📎 Добавить":"📎 Dodaj","📝 Сгенерировать протокол odbioru":"📝 Wygeneruj protokół odbioru","📦 Заказы":"📦 Zamówienia","🔍 Клиент / телефон":"🔍 Klient / telefon","🔒 Этап закрыт — сначала завершите предыдущие этапы.":"🔒 Etap zamknięty — najpierw zakończ poprzednie etapy.","🔴 Просроченные":"🔴 Po terminie","🕓 История заказа":"🕓 Historia zamówienia","🗑 Удалить заказ":"🗑 Usuń zamówienie"};
+const ORD_PL={"Новый заказ":"Nowe zamówienie","Заказ создан вручную":"Zamówienie utworzone ręcznie","Номер — только цифры":"Numer — tylko cyfry","Такой номер уже есть":"Ten numer już istnieje","Укажите клиента":"Podaj klienta","Имя и фамилия":"Imię i nazwisko","Телефон":"Telefon","Сумма договора":"Kwota umowy","например: заказ без лида, рекомендация":"np. zamówienie bez leada, polecenie","Заказ с таким номером уже есть":"Zamówienie o tym numerze już istnieje","В финансах уже есть операции по №":"W finansach są już operacje dla nr ","они подтянутся к этому заказу":"zostaną podpięte do tego zamówienia","Заказ создаётся без продажи и лида. Все этапы, сроки и финансы работают так же.":"Zamówienie bez sprzedaży i leada. Etapy, terminy i finanse działają tak samo.","Создать заказ":"Utwórz zamówienie","Задаток 70 % оплачен":"Zaliczka 70% opłacona","Вияр (через технолога)":"Viyar (przez technologa)","Фабрика":"Fabryka","Вияр + фабрика":"Viyar + fabryka","Дата готовности Вияр":"Data gotowości Viyar","Номер заказа на фабрике":"Numer zamówienia w fabryce","Дата готовности фабрики":"Data gotowości fabryki","Проект отправлен технологу":"Projekt wysłany do technologa","Проекты отправлены на Вияр":"Projekty wysłane do Viyar","Вияр оплачен (дата готовности)":"Viyar opłacony (data gotowości)","Проект отправлен на фабрику":"Projekt wysłany do fabryki","Фабрика присвоила номер заказа":"Fabryka nadała numer zamówienia","Доставка с фабрики запланирована":"Dostawa z fabryki zaplanowana","Заказ на складе":"Zamówienie na magazynie","Столешница":"Blat","Столешница выбрана":"Blat wybrany","Столешница заказана":"Blat zamówiony","Столешница на складе":"Blat na magazynie","Поставщик столешницы":"Dostawca blatu","Дата готовности столешницы":"Data gotowości blatu","Технолог / фабрика → Вияр":"Technolog / fabryka → Viyar","Технолог / фабрика → Фабрика":"Technolog / fabryka → Fabryka","· создан":"· utworzono","Авто: отмечено":"Auto: zaznaczono","Авто: этап":"Auto: etap","Бригада назначена":"Ekipa przydzielona","Бригада получила информацию по заказу":"Ekipa otrzymała informacje o zamówieniu","В группу добавлены сотрудники":"Pracownicy dodani do grupy","В задачи":"Do zadań","В работе":"W realizacji","Вияр подтвердил получение":"Viyar potwierdził odbiór","Время":"Godzina","Время замера":"Godzina pomiaru","Время монтажа":"Godzina montażu","Все комплектующие на производстве":"Wszystkie akcesoria na produkcji","Все материалы на производстве":"Wszystkie materiały na produkcji","Все необходимые файлы отправлены":"Wszystkie potrzebne pliki wysłane","Все размеры проверены":"Wszystkie wymiary sprawdzone","Готовность":"Gotowość","Готовность порезки — план":"Gotowość rozkroju — plan","Готовность порезки — факт":"Gotowość rozkroju — fakt","Да, удалить":"Tak, usuń","Данные заказа":"Dane zamówienia","Дата вручения":"Data wręczenia","Дата готовности зафиксирована":"Data gotowości zapisana","Дата доставки":"Data dostawy","Дата доставки назначена":"Data dostawy ustalona","Дата доставки подтверждена":"Data dostawy potwierdzona","Дата доставки с Вияра":"Data dostawy z Viyar","Дата заказа":"Data zamówienia","Дата замера":"Data pomiaru","Дата оплаты":"Data płatności","Дата отправки в Вияр":"Data wysłania do Viyar","Дата получения задатка":"Data otrzymania zaliczki","Дата получения задатка указана":"Data otrzymania zaliczki wpisana","Дата сборки назначена":"Data montażu w zakładzie ustalona","Дата фактической доплаты":"Data faktycznej dopłaty","Дедлайн":"Termin","Дедлайн до":"Termin do","Дедлайн отправки в работу":"Termin przekazania do realizacji","Дедлайн сборки на производстве":"Termin złożenia na produkcji","Дедлайн сегодня":"Termin dziś","Действительно удалить заказ №":"Na pewno usunąć zamówienie nr ","До дедлайна":"Do terminu","Добавить комплектующие":"Dodać akcesoria","Добавлено":"Dodano","Договор/документы оформлены":"Umowa/dokumenty przygotowane","Документ загружен в CRM":"Dokument wgrany do CRM","Документы/проект подписаны":"Dokumenty/projekt podpisane","Должны доплату":"Do dopłaty","Доплата запрошена":"Poproszono o dopłatę","Доплата клиента":"Dopłata klienta","Доплата получена":"Dopłata otrzymana","Дополнительные элементы":"Elementy dodatkowe","Доставка выполнена":"Dostawa wykonana","Доставка заказана":"Dostawa zamówiona","Доставка на объект":"Dostawa na obiekt","Доставка организована":"Dostawa zorganizowana","Доставка получена":"Dostawa odebrana","Другие комплектующие":"Inne akcesoria","Ждут Вияр":"Czekają na Viyar","Ждут доставки":"Czekają na dostawę","Ждут монтажа":"Czekają na montaż","Ждут отзыв":"Czekają na opinię","Ждут протокол":"Czekają na protokół","ЗАКАЗ ЗАВЕРШЁН":"ZAMÓWIENIE ZAKOŃCZONE","Задаток получен":"Zaliczka otrzymana","Задаток:":"Zaliczka:","Заказ":"Zamówienie","Заказ готов к доставке":"Zamówienie gotowe do dostawy","Заказ готов к производству":"Zamówienie gotowe do produkcji","Заказ доставлен на объект":"Zamówienie dostarczone na obiekt","Заказ переведён на этап":"Zamówienie przeszło na etap","Заказ передан технологу":"Zamówienie przekazane technologowi","Заказ проверен после сборки":"Zamówienie sprawdzone po złożeniu","Заказ со всеми этапами, отметками, файлами и историей будет удалён безвозвратно.":"Zamówienie ze wszystkimi etapami, zaznaczeniami, plikami i historią zostanie usunięte bezpowrotnie.","Заказ создан из продажи":"Zamówienie utworzone ze sprzedaży","Заказ №":"Zamówienie nr ","Заказано":"Zamówiono","Заказов пока нет — создай из продажи (кнопка справа вверху). Новые продажи создают заказ автоматически.":"Brak zamówień — utwórz ze sprzedaży (przycisk w prawym górnym rogu). Nowe sprzedaże tworzą zamówienie automatycznie.","Замер":"Pomiar","Замер назначен":"Pomiar umówiony","Замер проведён":"Pomiar wykonany","Замер проверен":"Pomiar sprawdzony","Замечания технолога":"Uwagi technologa","Замечания/вопросы зафиксированы":"Uwagi/pytania zapisane","Клиент":"Klient","Клиент подтвердил выполнение":"Klient potwierdził wykonanie","Клиент подтверждён":"Klient potwierdził termin","Клиент согласовал финальный вариант":"Klient zaakceptował wersję finalną","Клиент уведомлён":"Klient powiadomiony","Клиенту отправлен запрос на оплату":"Wysłano klientowi prośbę o płatność","Клиенту отправлена просьба оставить отзыв":"Wysłano klientowi prośbę o opinię","Клиенту отправлено напоминание":"Wysłano klientowi przypomnienie","Кол-во":"Ilość","Комментарий":"Komentarz","Комментарий в историю (Enter)":"Komentarz do historii (Enter)","Комментарий по замеру":"Komentarz do pomiaru","Комплектация проверена":"Kompletacja sprawdzona","Комплектующие":"Akcesoria","Контакт перевозчика":"Kontakt do przewoźnika","Контроль: технолог подтвердил получение и нет вопросов":"Kontrola: technolog potwierdził odbiór i brak pytań","Маршрут":"Trasa","Материалы проверены":"Materiały sprawdzone","Менеджер":"Menedżer","Механизмы":"Mechanizmy","Монтаж":"Montaż","Монтаж завершён":"Montaż zakończony","Монтаж назначен":"Montaż umówiony","Монтаж начат":"Montaż rozpoczęty","Монтаж — план":"Montaż — plan","Монтаж — факт":"Montaż — fakt","Монтажная бригада":"Ekipa montażowa","На производстве":"Na produkcji","Название позиции":"Nazwa pozycji","Название файла":"Nazwa pliku","Направляющие":"Prowadnice","Номер заказа":"Numer zamówienia","Номер фактуры":"Numer faktury","Общая стоимость:":"Wartość całkowita:","Ожидает":"Oczekuje","Остаток к оплате":"Do zapłaty","Остаток к оплате:":"Do zapłaty:","Ответственный":"Odpowiedzialny","Ответственный:":"Odpowiedzialny:","Отзыв":"Opinia","Отзыв получен":"Opinia otrzymana","Открытые задачи по заказу":"Otwarte zadania zamówienia","Открыть вручную (с причиной)":"Otwórz ręcznie (z powodem)","Открыть этап":"Otworzyć etap","Отмена":"Anuluj","Перевозчик":"Przewoźnik","Перевозчик назначен":"Przewoźnik wybrany","Переименовано":"Zmieniono nazwę","Петли":"Zawiasy","Плановая дата монтажа":"Planowana data montażu","Платёж зафиксирован":"Płatność zaksięgowana","По плану":"Zgodnie z planem","По фильтрам ничего":"Brak wyników dla filtrów","Подарок выбран":"Prezent wybrany","Подарок клиенту":"Prezent dla klienta","Подарок передан клиенту":"Prezent przekazany klientowi","Подарок подготовлен":"Prezent przygotowany","Подтверждена готовность порезки":"Potwierdzono gotowość rozkroju","Позиция":"Pozycja","Получено":"Otrzymano","Получить":"Odebrać","Порезка / логистика Вияр":"Rozkrój / logistyka Viyar","Поставщик":"Dostawca","Проблема":"Problem","Проверено, нужна ли доставка с Вияра":"Sprawdzono, czy potrzebna dostawa z Viyar","Проверить дату готовности порезки Вияр":"Sprawdzić datę gotowości rozkroju Viyar","Продажа / задаток":"Sprzedaż / zaliczka","Продажа останется — из неё можно создать заказ заново.":"Sprzedaż zostanie — można z niej utworzyć zamówienie ponownie.","Продажа подтверждена":"Sprzedaż potwierdzona","Проект подготовлен":"Projekt przygotowany","Проекты отправлены в Вияр":"Projekty wysłane do Viyar","Проекты получены от технолога":"Projekty otrzymane od technologa","Проекты проверены":"Projekty sprawdzone","Проекты → Вияр":"Projekty → Viyar","Производство / технолог":"Produkcja / technolog","Производство уведомлено":"Produkcja powiadomiona","Просрочено":"Po terminie","Просрочено задач":"Zadania po terminie","Просрочено на":"Po terminie o","Протокол отправлен клиенту":"Protokół wysłany klientowi","Протокол подготовлен":"Protokół przygotowany","Протокол подписан":"Protokół podpisany","Протокол приёмки / odbioru":"Protokół odbioru","Пункт в":"Punkt w","Пункт убран из":"Punkt usunięty z","Пункты применяются ко всем заказам. Переименование пункта сбросит его отметку в уже начатых заказах. Для «Комплектующих» — это стартовый список позиций новых заказов.":"Punkty dotyczą wszystkich zamówień. Zmiana nazwy punktu usunie jego zaznaczenie w rozpoczętych zamówieniach. Dla «Akcesoriów» to startowa lista pozycji nowych zamówień.","Разрешение на публикацию получено":"Zgoda na publikację otrzymana","Результаты замера переданы ответственному":"Wyniki pomiaru przekazane odpowiedzialnemu","Ручки":"Uchwyty","Ручной переход на этап":"Ręczne przejście na etap","Сборка завершена":"Złożenie zakończone","Сборка на производстве":"Złożenie na produkcji","Сборка начата":"Złożenie rozpoczęte","Сборка — план (дедлайн)":"Złożenie — plan (termin)","Сборка — факт":"Złożenie — fakt","Следующий шаг":"Następny krok","Собрано":"Złożone","Создана группа заказа в Telegram":"Utworzono grupę zamówienia w Telegram","Создать задачу из пункта":"Utwórz zadanie z punktu","Сохранить шаблон":"Zapisz szablon","Сразу на фабрику":"Od razu do fabryki","Срок доплаты":"Termin dopłaty","Срок не задан":"Brak terminu","Срок оплаты":"Termin płatności","Срок этапа":"Termin etapu","Ссылка (Google Drive, Dropbox…)":"Link (Google Drive, Dropbox…)","Ссылка на отзыв":"Link do opinii","Ссылка на отзыв добавлена в CRM":"Link do opinii dodany do CRM","Статус":"Status","Статус заказа":"Status zamówienia","Статус сборки":"Status złożenia","Стоимость доставки":"Koszt dostawy","Стоимость подтверждена":"Cena potwierdzona","Сумма доплаты":"Kwota dopłaty","Сумма задатка":"Kwota zaliczki","Сумма задатка внесена":"Kwota zaliczki wpisana","Сумма продажи":"Kwota sprzedaży","Сумма фактуры":"Kwota faktury","Текущий этап":"Bieżący etap","Технолог / фабрика":"Technolog / fabryka","Технолог подтвердил получение":"Technolog potwierdził odbiór","Тип подарка":"Rodzaj prezentu","Удалено":"Usunięto","Удалить":"Usuń","Удалить заказ":"Usuń zamówienie","Файл в":"Plik w","Фактура оплачена":"Faktura opłacona","Фактура получена":"Faktura otrzymana","Фактура проверена":"Faktura sprawdzona","Финализация проекта":"Finalizacja projektu","Финальная оплата":"Płatność końcowa","Финальная сумма":"Kwota końcowa","Финальная сумма рассчитана":"Kwota końcowa wyliczona","Финальный проект подготовлен для клиента":"Projekt finalny przygotowany dla klienta","Финальный проект проверен":"Projekt finalny sprawdzony","Фото после монтажа загружены":"Zdjęcia po montażu wgrane","Фото/видео от клиента получены":"Zdjęcia/wideo od klienta otrzymane","Фото/материалы загружены":"Zdjęcia/materiały wgrane","Фурнитура":"Okucia","Через технолога":"Przez technologa","Этап":"Etap","Этап завершён":"Etap zakończony","админ). Причина":"admin). Powód","в работе)":"w realizacji)","вручную, минуя незавершённые этапы.\nУкажи причину (обязательно":"ręcznie, z pominięciem niezakończonych etapów.\nPodaj powód (obowiązkowo","дата заказа":"data zamówienia","дн":"dn","завершён → следующий шаг":"zakończony → następny krok","заказано":"zamówiono","карточка лида →":"karta leada →","кол-во":"ilość","комментарий":"komentarz","не заказано":"nie zamówiono","не получено":"nie otrzymano","показать завершённые":"pokaż zakończone","получено":"otrzymano","поставщик":"dostawca","пропущен вручную (":"pominięty ręcznie (","тоже удалятся":"też zostaną usunięte","№ заказа":"Nr zamówienia","▼ Где сейчас заказы":"▼ Gdzie są teraz zamówienia","☐ Снята отметка":"☐ Odznaczono","☑ Выполнено":"☑ Wykonano","☰ Задачи заказа (":"☰ Zadania zamówienia (","⚙ Шаблон этапов":"⚙ Szablon etapów","⚙ Шаблон этапов заказа":"⚙ Szablon etapów zamówienia","⚠ задач просрочено:":"⚠ zadań po terminie:","✕ Сброс":"✕ Wyczyść","＋ Создать заказ из продажи (":"＋ Utwórz zamówienie ze sprzedaży (","＋ новый пункт (Enter)":"＋ nowy punkt (Enter)","＋ позиция":"＋ pozycja","＋ свой пункт для этого заказа (Enter)":"＋ własny punkt dla tego zamówienia (Enter)","🏁 ЗАКАЗ ЗАВЕРШЁН":"🏁 ZAMÓWIENIE ZAKOŃCZONE","🏁 Завершён":"🏁 Zakończone","📅 Срок этапа → задача":"📅 Termin etapu → zadanie","📎 Добавить":"📎 Dodaj","📝 Сгенерировать протокол odbioru":"📝 Wygeneruj protokół odbioru","📦 Заказы":"📦 Zamówienia","🔍 Клиент / телефон":"🔍 Klient / telefon","🔒 Этап закрыт — сначала завершите предыдущие этапы.":"🔒 Etap zamknięty — najpierw zakończ poprzednie etapy.","🔴 Просроченные":"🔴 Po terminie","🕓 История заказа":"🕓 Historia zamówienia","🗑 Удалить заказ":"🗑 Usuń zamówienie"};
 const ORDER_STAGES=[
  {key:"deposit",name:"Продажа / задаток",icon:"💰",resp:"manager",date:"depositDate",items:["Продажа подтверждена","Задаток получен","Сумма задатка внесена","Дата получения задатка указана","Договор/документы оформлены"],fields:[["amount","Сумма продажи","num"],["deposit","Сумма задатка","num"],["depositDate","Дата получения задатка","date"]]},
  {key:"measure",name:"Замер",icon:"📏",resp:"measure",date:"measureDate",items:["Замер назначен","Замер проведён","Фото/материалы загружены","Результаты замера переданы ответственному","Замер проверен"],fields:[["measureDate","Дата замера","date"],["measureTime","Время замера","time"],["measureComment","Комментарий по замеру","text"]]},
@@ -8617,7 +8554,7 @@ const ORDER_STAGES=[
  {key:"delivery",name:"Доставка на объект",icon:"📦",resp:"manager",date:"deliveryDate",items:["Доставка организована","Перевозчик назначен","Дата доставки назначена","Клиент уведомлён","Доставка выполнена","Заказ доставлен на объект"],fields:[["deliveryDate","Дата доставки","date"],["deliveryTime","Время","time"],["carrier","Перевозчик","text"],["carrierContact","Контакт перевозчика","text"],["deliveryCost","Стоимость доставки","num"],["deliveryComment","Комментарий","text"]]},
  {key:"montage",name:"Монтаж",icon:"🔧",resp:"install",date:"montagePlan",items:["Монтаж назначен","Клиент подтверждён","Бригада назначена","Бригада получила информацию по заказу","Монтаж начат","Монтаж завершён","Фото после монтажа загружены","Клиент подтвердил выполнение"],fields:[["montagePlan","Монтаж — план","date"],["montageTime","Время монтажа","time"],["crew","Монтажная бригада","text"],["montageFact","Монтаж — факт","date"]]},
  {key:"finalpay",name:"Финальная оплата",icon:"✅",resp:"manager",date:"finalDue",items:["Финальная сумма рассчитана","Клиенту отправлен запрос на оплату","Доплата получена","Платёж зафиксирован"],fields:[["finalAmount","Финальная сумма","num"],["finalDue","Срок оплаты","date"],["finalPaid","Дата оплаты","date"]]},
- {key:"protocol",name:"Протокол приёмки / odbioru",icon:"📝",resp:"manager",date:null,items:["Протокол подготовлен","Протокол отправлен клиенту","Протокол подписан","Документ загружен в CRM"],fields:[]},
+ {key:"protocol",name:"Протокол приёмки / předávací",icon:"📝",resp:"manager",date:null,items:["Протокол подготовлен","Протокол отправлен клиенту","Протокол подписан","Документ загружен в CRM"],fields:[]},
  {key:"gift",name:"Подарок клиенту",icon:"🎁",resp:"manager",date:"giftDate",items:["Подарок выбран","Подарок подготовлен","Подарок передан клиенту"],fields:[["giftType","Тип подарка","text"],["giftDate","Дата вручения","date"]]},
  {key:"review",name:"Отзыв",icon:"⭐",resp:"manager",date:null,items:["Клиенту отправлена просьба оставить отзыв","Отзыв получен","Ссылка на отзыв добавлена в CRM","Фото/видео от клиента получены","Разрешение на публикацию получено"],fields:[["reviewLink","Ссылка на отзыв","text"]]},
 ];
@@ -8672,9 +8609,9 @@ function OrdDate({value,onCommit,style}){const ref=useRef(null);const last=useRe
   const go=el=>{const x=el.value;if(x&&(+x.split("-")[0]<1900||+x.split("-")[0]>2100)){el.value=last.current;return;}if(x!==last.current){last.current=x;onCommit(x);}};
   return <input ref={ref} type="date" defaultValue={value||""} onBlur={e=>go(e.target)} onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}} style={style}/>;}
 function NOL({t,children}){return <label style={{display:"block"}}><div style={{fontSize:10,color:"#bfa47e",textTransform:"uppercase",letterSpacing:1,fontWeight:800,marginBottom:4}}>{t}</div>{children}</label>;}
-function NewOrderModal({orders,me,people,legacy,onClose,onCreate,onOpen}){
+function NewOrderModal({orders,me,people,legacy,onClose,onCreate,onOpenExisting}){
   const [d,setD]=useState({num:nextOrderNum(orders),client:"",phone:"",amount:"",manager:people.includes(me)?me:(people[0]||""),comment:""});const [err,setErr]=useState("");
-  const S=(k,v)=>{setErr("");setD(x=>({...x,[k]:v}));};const exO=orders.find(o=>String(o.num)===String(d.num).trim());const taken=!!exO;const lg=legacy&&legacy[String(d.num).trim()];
+  const S=(k,v)=>{setErr("");setD(x=>({...x,[k]:v}));};const taken=orders.some(o=>String(o.num)===String(d.num).trim());const lg=legacy&&legacy[String(d.num).trim()];
   const go=()=>{const num=String(d.num).trim();if(!/^\d{1,6}$/.test(num))return setErr(oL("Номер — только цифры"));if(taken)return setErr(oL("Такой номер уже есть"));if(!d.client.trim())return setErr(oL("Укажите клиента"));
     onCreate({num,client:d.client.trim(),phone:d.phone.trim(),amount:fNum(d.amount),manager:d.manager,comment:d.comment.trim()});};
   const inp={background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.18)",color:"#fff",borderRadius:9,padding:"9px 11px",fontSize:14,outline:"none",width:"100%",boxSizing:"border-box",colorScheme:"dark"};
@@ -8689,7 +8626,7 @@ function NewOrderModal({orders,me,people,legacy,onClose,onCreate,onOpen}){
         <NOL t={oL("Сумма договора")}><input value={d.amount} onChange={e=>S("amount",e.target.value.replace(/[^\d,.\s]/g,""))} inputMode="decimal" placeholder="0" style={{...inp,textAlign:"right",fontWeight:800}}/></NOL></div>
       <div style={{marginBottom:10}}><NOL t={oL("Менеджер")}><select value={d.manager} onChange={e=>S("manager",e.target.value)} style={inp}>{people.map(p=><option key={p} value={p} style={{background:"#00132f"}}>{p}</option>)}</select></NOL></div>
       <div style={{marginBottom:12}}><NOL t={oL("Комментарий")}><input value={d.comment} onChange={e=>S("comment",e.target.value)} placeholder={oL("например: заказ без лида, рекомендация")} style={inp}/></NOL></div>
-      {taken&&<div style={{color:"#ff7d8c",fontSize:12.5,marginBottom:8,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>⚠ {oL("Заказ с таким номером уже есть")}: <b style={{color:"#fff"}}>{exO.client||"—"}</b> · {(exO.resp||{}).manager||"—"}{onOpen&&<button onClick={()=>onOpen(exO)} style={{background:"#e3b860",color:"#00132f",border:"none",borderRadius:8,padding:"4px 10px",fontWeight:800,cursor:"pointer"}}>{oL("Открыть заказ")} №{exO.num}</button>}</div>}
+      {taken&&(()=>{const ex=orders.find(o=>String(o.num)===String(d.num).trim());return <div style={{color:"#ff7d8c",fontSize:12.5,marginBottom:8,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>⚠ {oL("Заказ с таким номером уже есть")}{ex&&<> — {ex.client||"—"}{(ex.resp||{}).manager?` · ${ex.resp.manager}`:""}</>}{ex&&onOpenExisting&&<button onClick={()=>onOpenExisting(ex)} style={{background:"rgba(227,184,96,0.15)",border:"1px solid #e3b860",color:"#e3b860",borderRadius:8,padding:"3px 10px",fontSize:12,fontWeight:800,cursor:"pointer"}}>{oL("Открыть заказ")} №{ex.num} →</button>}</div>;})()}
       {!taken&&lg&&<div style={{color:"#47e6a0",fontSize:12.5,marginBottom:8}}>💰 {oL("В финансах уже есть операции по №")}{String(d.num).trim()} — {oL("они подтянутся к этому заказу")}</div>}
       {err&&<div style={{color:"#ff7d8c",fontSize:12.5,marginBottom:8}}>⚠ {err}</div>}
       <div style={{fontSize:11.5,color:"rgba(255,255,255,0.5)",marginBottom:12}}>{oL("Заказ создаётся без продажи и лида. Все этапы, сроки и финансы работают так же.")}</div>
@@ -8699,15 +8636,15 @@ function nextOrderNum(orders){const n=(orders||[]).map(o=>parseInt(o.num)||0);re
 // Протокол приёмки (odbioru) — печатный документ из данных заказа
 function printProtocol(o){
   const f=o.f||{};const w=window.open("","_blank");
-  if(!w){alert("Разрешите всплывающие окна для этого сайта");return;}
-  const d=new Date().toLocaleDateString("pl-PL");
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Protokół odbioru №${o.num}</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:30px auto;color:#111;font-size:13px;line-height:1.5}h1{font-size:20px;text-align:center;margin-bottom:4px}.sub{text-align:center;color:#555;margin-bottom:24px}table{width:100%;border-collapse:collapse;margin:12px 0}td{border:1px solid #bbb;padding:7px 9px}td:first-child{width:38%;background:#f4f4f4;font-weight:bold}.sig{display:flex;justify-content:space-between;margin-top:60px}.sig div{width:44%;border-top:1px solid #333;padding-top:6px;text-align:center;color:#555}@media print{button{display:none}}</style></head><body>
-  <h1>PROTOKÓŁ ODBIORU KOŃCOWEGO</h1><div class="sub">Zamówienie nr ${o.num} · ${d}</div>
-  <table><tr><td>Wykonawca</td><td>GARNO Custom Furniture</td></tr><tr><td>Klient</td><td>${o.client||"—"}</td></tr><tr><td>Telefon</td><td>${o.phone||"—"}</td></tr><tr><td>Przedmiot zamówienia</td><td>Meble na wymiar wg projektu nr ${o.num}</td></tr><tr><td>Data montażu</td><td>${f.montageFact||f.montagePlan||"—"}</td></tr><tr><td>Wartość zamówienia</td><td>${f.amount||o.amount||"—"}</td></tr></table>
-  <p>Klient potwierdza odbiór wykonanych prac. Prace zostały wykonane zgodnie z zamówieniem i projektem.</p>
-  <p><b>Uwagi / zastrzeżenia:</b></p><div style="border:1px solid #bbb;min-height:90px"></div>
-  <div class="sig"><div>Podpis Wykonawcy</div><div>Podpis Klienta</div></div>
-  <p style="text-align:center;margin-top:30px"><button onclick="window.print()">🖨 Drukuj / PDF</button></p></body></html>`);
+  if(!w){alert("Povolte vyskakovací okna pro tento web");return;}
+  const d=new Date().toLocaleDateString("cs-CZ");
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Předávací protokol č. ${o.num}</title><style>body{font-family:Arial,sans-serif;max-width:760px;margin:30px auto;color:#111;font-size:13px;line-height:1.5}h1{font-size:20px;text-align:center;margin-bottom:4px}.sub{text-align:center;color:#555;margin-bottom:24px}table{width:100%;border-collapse:collapse;margin:12px 0}td{border:1px solid #bbb;padding:7px 9px}td:first-child{width:38%;background:#f4f4f4;font-weight:bold}.sig{display:flex;justify-content:space-between;margin-top:60px}.sig div{width:44%;border-top:1px solid #333;padding-top:6px;text-align:center;color:#555}@media print{button{display:none}}</style></head><body>
+  <h1>PŘEDÁVACÍ PROTOKOL</h1><div class="sub">Zakázka č. ${o.num} · ${d}</div>
+  <table><tr><td>Zhotovitel</td><td>GARNO Custom Furniture s.r.o.<br/>Za Mototechnou 1619, 155 00 Praha 13</td></tr><tr><td>Objednatel</td><td>${o.client||"—"}</td></tr><tr><td>Telefon</td><td>${o.phone||"—"}</td></tr><tr><td>Předmět zakázky</td><td>Nábytek na míru dle projektu č. ${o.num}</td></tr><tr><td>Datum montáže</td><td>${f.montageFact||f.montagePlan||"—"}</td></tr><tr><td>Cena zakázky</td><td>${f.amount||o.amount||"—"} Kč</td></tr></table>
+  <p>Objednatel potvrzuje převzetí provedeného díla. Práce byly provedeny v souladu s objednávkou a projektem.</p>
+  <p><b>Poznámky / výhrady:</b></p><div style="border:1px solid #bbb;min-height:90px"></div>
+  <div class="sig"><div>Podpis zhotovitele</div><div>Podpis objednatele</div></div>
+  <p style="text-align:center;margin-top:30px"><button onclick="window.print()">🖨 Tisk / PDF</button></p></body></html>`);
   w.document.close();
 }
 
@@ -8861,7 +8798,6 @@ function OrdersPage({db,updateDb,leads,sales,tasks,currentUser,lang,t,onOpenLead
       </div>
 
       {/* Заказы: крупный номер + строка с данными, новые сверху */}
-      {mgr&&mgr!=="all"&&(()=>{const h=active.filter(o=>!Object.values(o.resp||{}).includes(mgr)).length;return h>0&&<div style={{fontSize:12.5,color:C.dim,marginBottom:8}}>👤 {oL("Показаны заказы менеджера")} <b style={{color:C.text}}>{mgr}</b> · {oL("скрыто заказов других менеджеров")}: <b style={{color:C.text}}>{h}</b> — {oL("выбери «Все» в меню слева")}</div>})()}
       <div style={{display:"flex",flexDirection:"column",gap:10}}>
         {rows.map(({o,i})=>{const resp=respOf(o,i.st);const mDate=(o.f||{}).montagePlan;const H=({children})=><div style={{fontSize:9.5,color:C.muted,textTransform:"uppercase",letterSpacing:0.6,fontWeight:800,whiteSpace:"nowrap",marginBottom:4}}>{children}</div>;
           return(<div key={o.id} onClick={()=>setOpenId(o.id)} className="ord-card" style={{background:C.card,border:`1px solid ${(i.days!==null&&i.days<0)||i.ot?"rgba(239,68,68,0.45)":C.border}`,borderRadius:14,padding:"12px 16px",cursor:"pointer"}}>
@@ -8886,7 +8822,7 @@ function OrdersPage({db,updateDb,leads,sales,tasks,currentUser,lang,t,onOpenLead
         {rows.length===0&&<div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:24,textAlign:"center",color:C.dim}}>{orders.length?oL("По фильтрам ничего"):oL("Заказов пока нет — создай из продажи (кнопка справа вверху). Новые продажи создают заказ автоматически.")}</div>}
         <style>{`@media(max-width:1100px){.ord-grid{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))!important}}`}</style>
       </div>
-      {open&&<OrderCard o={open} tpl={tpl} isAdmin={isAdmin} me={me} commit={commit} tasks={tasks} leads={leads} onOpenLead={onOpenLead} onClose={()=>setOpenId(null)} onDelete={()=>setDelId(open.id)} info={info(open)} respOf={respOf} F={F} orders={orders} lang={lang}/>}
+      {open&&<OrderCard o={open} tpl={tpl} isAdmin={isAdmin} me={me} commit={commit} tasks={tasks} leads={leads} onOpenLead={onOpenLead} onClose={()=>setOpenId(null)} onDelete={()=>setDelId(open.id)} info={info(open)} respOf={respOf} F={F} orders={orders} lang={lang} salesNoOrder={salesNoOrder}/>}
       {delO&&<div onClick={()=>setDelId(null)} style={{position:"fixed",inset:0,background:"rgba(0,8,24,0.9)",backdropFilter:"blur(4px)",zIndex:2700,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
         <div onClick={e=>e.stopPropagation()} style={{width:"min(440px,100%)",background:"linear-gradient(165deg,#0a1a3a,#00132f)",border:"1px solid rgba(239,68,68,0.6)",borderRadius:18,padding:24,textAlign:"center",boxShadow:"0 30px 90px rgba(0,0,0,0.65)"}}>
           <div style={{fontSize:36,marginBottom:6}}>🗑</div>
@@ -8899,7 +8835,7 @@ function OrdersPage({db,updateDb,leads,sales,tasks,currentUser,lang,t,onOpenLead
           </div>
         </div>
       </div>}
-      {newOrd&&<NewOrderModal orders={orders} me={me} people={[...new Set([...MANAGERS,...leadAssignees()])]} legacy={F&&F.fin?F.fin.ord:{}} onClose={()=>setNewOrd(false)} onCreate={d=>{createManual(d);setNewOrd(false);}} onOpen={o=>{setNewOrd(false);setOpenId(o.id);}}/>}
+      {newOrd&&<NewOrderModal orders={orders} me={me} people={[...new Set([...MANAGERS,...leadAssignees()])]} legacy={F&&F.fin?F.fin.ord:{}} onClose={()=>setNewOrd(false)} onCreate={d=>{createManual(d);setNewOrd(false);}} onOpenExisting={ex=>{setNewOrd(false);setOpenId(ex.id);}}/>}
       {showTpl&&<OrderTemplateEditor tpl={tpl} onSave={({stages,fields})=>{updateDb(p=>({...p,orderTemplate:{...(p.orderTemplate||{}),stages,fields,updatedAt:Date.now()}}),true);setShowTpl(false);}} onClose={()=>setShowTpl(false)}/>}
     </div>
   );
@@ -9001,7 +8937,7 @@ function OrderTemplateEditor({tpl,onSave,onClose}){
     </div>);
 }
 
-function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDelete,info,respOf,F=null,orders=[],lang="ru"}){
+function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDelete,info,respOf,F=null,orders=[],lang="ru",salesNoOrder=[],K=null}){
   const [openSt,setOpenSt]=useState(()=>new Set([info.ci]));
   const [newItem,setNewItem]=useState({});
   const [fileIn,setFileIn]=useState({});
@@ -9009,8 +8945,15 @@ function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDel
   const f=o.f||{};const td=getToday();
   const ins={background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",borderRadius:7,padding:"5px 8px",fontSize:12,outline:"none",colorScheme:"dark",width:"100%",boxSizing:"border-box"};
   const toggle=(k)=>setOpenSt(s=>{const n=new Set(s);n.has(k)?n.delete(k):n.add(k);return n;});
-  const unlocked=(i)=>ORDER_STAGES.slice(0,i).every(st=>stagePassed(o,tpl,st));
-  const setField=(k,v,label)=>commit(o.id,x=>({...x,f:{...(x.f||{}),[k]:v},amount:k==="amount"?+v||0:x.amount,...(k==="route"?{routeV2:true}:{})}),`✎ ${oL(label)}: ${f[k]??"—"} → ${v||"—"}`);
+  // Технолог / комплектующие / столешница открываются одновременно: комплектующие заказывают вместе с Вияром
+  const PAR=new Set(["technolog","components","blat"]);const par0=ORDER_STAGES.findIndex(s=>PAR.has(s.key));
+  const unlocked=(i)=>ORDER_STAGES.slice(0,PAR.has(ORDER_STAGES[i].key)?par0:i).every(st=>stagePassed(o,tpl,st));
+  const montSync=(v)=>{if(!K||!K.data)return "";const num=String(o.num);const items=(K.data.plan.items||[]).filter(i=>String(i.order)===num&&(i.type==="install"));
+    const mine=items.find(i=>i.src==="order")||items.filter(i=>i.date>=getToday()).sort((a,b)=>a.date<b.date?-1:1)[0];
+    if(!v){if(mine&&mine.src==="order")K.op(KX.planDel(mine.id));return mine&&mine.src==="order"?" · 📅 убрано из календаря монтажа":"";}
+    if(mine){if(mine.date!==v)K.op(KX.planSet({id:mine.id,date:v}));}else K.op(KX.planAdd([{date:v,type:"install",order:num,crew:[],time:"",note:"из заказа · бригаду назначить",src:"order"}]));
+    return " · 📅 в календаре монтажа";};
+  const setField=(k,v,label)=>{const extra=k==="montagePlan"?montSync(v):"";commit(o.id,x=>({...x,f:{...(x.f||{}),[k]:v},amount:k==="amount"?+v||0:x.amount,...(k==="route"?{routeV2:true}:{})}),`✎ ${oL(label)}: ${f[k]??"—"} → ${v||"—"}${extra}`);};
   const setResp=(k,v,label)=>commit(o.id,x=>({...x,resp:{...(x.resp||{}),[k]:v}}),`👤 ${oL(label)}: ${(o.resp||{})[k]||"—"} → ${v||"—"}`);
   // Пункты-триггеры отдельных задач (раздел 4 ТЗ)
   const ITEM_TASKS={"Заказ передан технологу":{title:oL("Контроль: технолог подтвердил получение и нет вопросов"),days:2,stage:"technolog"},"Фактура оплачена":{title:oL("Проверить дату готовности порезки Вияр"),days:2,stage:"viyar",dateField:"cutPlan"}};
@@ -9065,7 +9008,14 @@ function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDel
           <div style={{display:"flex",alignItems:"flex-start",gap:12,marginBottom:16}}>
             <div style={{flex:1}}>
               <div style={{fontSize:24,fontWeight:900,color:"#fff"}}>{oL("Заказ №")}{o.num} <span style={{fontSize:14,color:"#bfa47e",fontWeight:700}}>· {o.client||"—"}</span></div>
-              <div style={{fontSize:12,color:"rgba(255,255,255,0.5)"}}>{o.phone} {oL("· создан")} {o.createdAt}{lead&&<> · <span onClick={()=>{onClose();onOpenLead&&onOpenLead(lead);}} style={{color:"#38bdf8",cursor:"pointer"}}>{oL("карточка лида →")}</span></>}</div>
+              {!o.saleId&&salesNoOrder.length>0&&(()=>{const nm=x=>String(x||"").toLowerCase().replace(/[^a-zа-яіїєёąćęłńóśźż0-9]/gi," ").split(/\s+/).filter(w=>w.length>2);const mine=new Set(nm(o.client));const ph=String(o.phone||"").replace(/\D/g,"").slice(-9);
+                const sc=s=>(ph&&String(s.phone||"").replace(/\D/g,"").slice(-9)===ph?10:0)+nm(s.name).filter(w=>mine.has(w)).length*3+(s.manager===(o.resp||{}).manager?1:0);
+                const L=[...salesNoOrder].sort((a,b)=>sc(b)-sc(a));const best=L[0]&&sc(L[0])>=3?L[0]:null;
+                return <div style={{display:"flex",alignItems:"center",gap:6,flexWrap:"wrap",margin:"6px 0 2px",fontSize:12}}><span style={{color:"#fbbf24",fontWeight:800}}>🔗 {oL("Заказ не привязан к продаже")}</span>
+                  {best&&<button onClick={()=>commit(o.id,x=>({...x,saleId:best.id,leadId:x.leadId||best.leadId||null}),`🔗 ${oL("Привязана продажа")}: ${best.name||"—"} · ${fmtM(+best.saleAmount||0)}`)} style={{background:"rgba(251,191,36,0.15)",border:"1px solid #fbbf24",color:"#fbbf24",borderRadius:8,padding:"3px 10px",fontSize:12,fontWeight:800,cursor:"pointer"}}>{oL("Привязать")}: {best.name||"—"} · {fmtM(+best.saleAmount||0)} · {best.manager||""}</button>}
+                  <select value="" onChange={e=>{const s=L.find(x=>String(x.id)===e.target.value);if(s)commit(o.id,x=>({...x,saleId:s.id,leadId:x.leadId||s.leadId||null}),`🔗 ${oL("Привязана продажа")}: ${s.name||"—"} · ${fmtM(+s.saleAmount||0)}`);}} style={{background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.18)",color:"#fff",borderRadius:8,padding:"3px 6px",fontSize:12,colorScheme:"dark"}}>
+                    <option value="">{best?oL("другая продажа…"):oL("выбрать продажу…")}</option>{L.map(s=><option key={s.id} value={s.id} style={{background:"#00132f"}}>{s.name||"—"} · {fmtM(+s.saleAmount||0)} · {s.manager||""}</option>)}</select></div>;})()}
+              <div style={{fontSize:12,color:"rgba(255,255,255,0.5)",display:"flex",alignItems:"center",gap:5,flexWrap:"wrap"}}>{o.phone} {oL("· создан")} <OrdDate value={(()=>{const m=String(o.createdAt||"").match(/^(\d{2})\.(\d{2})\.(\d{4})/);return m?`${m[3]}-${m[2]}-${m[1]}`:"";})()} onCommit={v=>{if(!v)return;const [y,mo,d]=v.split("-");const tm=(String(o.createdAt||"").split(" ")[1])||"12:00";const ms=new Date(+y,+mo-1,+d,+(tm.split(":")[0]||12),+(tm.split(":")[1]||0)).getTime();commit(o.id,x=>({...x,createdAt:`${d}.${mo}.${y} ${tm}`,createdMs:ms}),`✎ ${oL("Дата создания")}: ${o.createdAt||"—"} → ${d}.${mo}.${y}`);}} style={{background:"rgba(255,255,255,0.06)",border:"1px solid rgba(255,255,255,0.15)",color:"rgba(255,255,255,0.8)",borderRadius:6,padding:"1px 5px",fontSize:12,colorScheme:"dark"}}/> <span>{(String(o.createdAt||"").split(" ")[1])||""}</span>{lead&&<> · <span onClick={()=>{onClose();onOpenLead&&onOpenLead(lead);}} style={{color:"#38bdf8",cursor:"pointer"}}>{oL("карточка лида →")}</span></>}</div>
             </div>
             {onDelete&&<button onClick={onDelete} title={oL("Удалить заказ")} style={{background:"rgba(239,68,68,0.12)",border:"1px solid rgba(239,68,68,0.5)",color:"#f87171",borderRadius:10,height:36,padding:"0 12px",fontSize:12,fontWeight:800,cursor:"pointer",whiteSpace:"nowrap"}}>{oL("🗑 Удалить заказ")}</button>}
             <button onClick={onClose} style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.2)",color:"#fff",borderRadius:10,width:36,height:36,fontSize:16,cursor:"pointer"}}>✕</button>
@@ -9095,6 +9045,7 @@ function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDel
           {ORDER_STAGES.map((st,i)=>{
             const done=stageDone(o,tpl,st);const forced=(o.forced||{})[st.key];const cur=i===info.ci;const unl=unlocked(i);
             const items=orderItems(o,tpl,st);const ch=(o.checks||{})[st.key]||{};const extra=(o.extra||{})[st.key]||[];
+            if(st.key!=="components"&&!items.length&&!Object.keys(ch).length&&!(o.files||[]).some(x=>x.stage===st.key))return null; // этап пуст в шаблоне — скрыт
             const cnt=st.key==="components"?`${(o.components||[]).filter(c=>c.received).length}/${(o.components||[]).length}`:`${items.filter(x=>ch[x]).length}/${items.length}`;
             const isOpen=openSt.has(i);const dl=stageDeadline(o,st);const dd=dl?Math.round((new Date(dl+"T00:00:00")-new Date(td+"T00:00:00"))/86400000):null;
             const col=done?"#22c55e":forced?"#fb923c":cur?"#bfa47e":unl?"rgba(255,255,255,0.55)":"rgba(255,255,255,0.25)";
@@ -9121,7 +9072,7 @@ function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDel
                   </div>
                   {tplFields(tpl,st.key,st.fields).length>0&&<div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:8,marginBottom:10}}>{tplFields(tpl,st.key,st.fields).filter(fd=>{if(st.key!=="technolog")return true;const r=orderRoute(o);if(fd[0]==="viyarReady")return r!=="f";if(fd[0]==="factoryNum"||fd[0]==="factoryReady")return r!=="v";return true;}).map(fd=><div key={fd[0]}><div style={{fontSize:10,color:"rgba(255,255,255,0.5)",marginBottom:3}}>{oL(fd[1])}</div>{renderField(fd)}</div>)}</div>}
                   {st.key==="prepay"&&<div style={{fontSize:12,color:"#fff",marginBottom:10,display:"flex",gap:14,flexWrap:"wrap"}}><span>{oL("Общая стоимость:")} <b>{fmtM(+f.amount||o.amount||0)}</b></span><span>{oL("Задаток:")} <b>{fmtM(+f.deposit||0)}</b></span><span>{oL("Остаток к оплате:")} <b style={{color:info.rem?"#f87171":"#22c55e"}}>{fmtM(info.rem)}</b></span></div>}
-                  {st.key==="protocol"&&<button onClick={()=>printProtocol(o)} style={{background:"#818cf8",border:"none",color:"#00132f",borderRadius:9,padding:"8px 14px",fontSize:12,fontWeight:800,cursor:"pointer",marginBottom:10}}>{oL("📝 Сгенерировать протокол odbioru")}</button>}
+                  {st.key==="protocol"&&<button onClick={()=>printProtocol(o)} style={{background:"#818cf8",border:"none",color:"#00132f",borderRadius:9,padding:"8px 14px",fontSize:12,fontWeight:800,cursor:"pointer",marginBottom:10}}>{oL("📝 Сгенерировать předávací protokol")}</button>}
                   {st.key==="components"
                     ? <div style={{overflowX:"auto",marginBottom:8}}><table style={{width:"100%",borderCollapse:"collapse",fontSize:11}}>
                         <thead><tr style={{color:"rgba(255,255,255,0.5)",fontSize:9,textTransform:"uppercase"}}>{[oL("Позиция"),oL("Кол-во"),oL("Поставщик"),oL("Заказано"),oL("Дата заказа"),oL("Получено"),oL("Комментарий"),""].map(h=><th key={h} style={{textAlign:"left",padding:"4px 5px"}}>{h}</th>)}</tr></thead>
@@ -9402,15 +9353,15 @@ function TaskReport({tasks,taskTypes,lang,t}){
 // Хранение: строка garnocrm id=3 (отдельно от лидов), запись через CAS по updated_at.
 // Каждое действие — чистая функция над свежими данными с сервера → параллельные правки не теряются.
 const FIN_ROW=3;
-const FIN_CUR="PLN",FIN_SYM=" zł";
-const FIN_ADMIN=["Danya","Oleh","Dmytro"];               // Garno: всё, переоткрытие заказов, начальные остатки
-const FIN_APPROVE=["Danya","Dmytro"];    // утверждение табелей
-const FIN_CLOSE=["Danya","Dmytro","Oleh"]; // закрытие заказов
-const FIN_BOOK=["Danya","Dmytro","Oleh"];  // видят весь журнал, остатки, отчёты
+const FIN_CUR="CZK",FIN_SYM=" Kč";
+const FIN_ADMIN=["Danya","Oleg"];               // Garno: всё, переоткрытие заказов, начальные остатки
+const FIN_APPROVE=["Danya","Oleg"];    // утверждение табелей
+const FIN_CLOSE=["Danya","Oleg"]; // закрытие заказов
+const FIN_BOOK=["Danya","Oleg"];  // видят весь журнал, остатки, отчёты
 const FIN_START="2026-09-01";
-const FIN_ACC_SEED=[["cash","Касса (наличка)",13650],["paun","ФОП Паун",28867.60],["stukanov","Stukanov",12532.70],["stukanova","Stukanova",1104],["garno","GARNO фирма",0]];
+const FIN_ACC_SEED=[["cash","Касса (наличка)",0],["bank","Банк (фирма)",0]];
 const FIN_CAT_SEED=[[1,"Интернет, телефон","Internet, telefon"],[2,"ЗП и аванс","Wynagrodzenia i zaliczki"],[3,"Транспорт","Transport"],[4,"Салон расходы","Koszty salonu"],[5,"Бензин","Paliwo"],[6,"Олег ЗП","Oleh — wynagrodzenie"],[7,"Дима ЗП","Dima — wynagrodzenie"],[8,"Аренда","Najem"],[9,"Инструменты","Narzędzia"],[10,"Реклама","Reklama"],[11,"Налоги (ZUS, PIT)","Podatki (ZUS, PIT)"],[12,"Бухгалтерские расходы","Księgowość"],[13,"Перенос средств между счетами","Przelew między kontami"],[14,"Банк комиссия","Prowizja bankowa"]];
-const FIN_EMP_SEED=["Дима Амид","Едік","Ігорь","Олексій цех","Саша","Саша Мелешко","Саша поставки","Святослав","Степа"];
+const FIN_EMP_SEED=[];
 const FIN_IN_P=[["deposit","Задаток клиента","Zaliczka klienta"],["extra","Доплата клиента","Dopłata klienta"],["full","Полная оплата","Pełna płatność"],["refund","Возврат","Zwrot"],["otherIn","Прочий приход","Inny przychód"]];
 const FIN_OUT_P=[["mat","Материалы","Materiały"],["work","Работа (сборка/монтаж)","Praca (montaż)"],["deliv","Доставка / транспорт","Dostawa / transport"],["mkt","Премия маркетинга","Premia marketingu"],["mgr","Премия менеджера","Premia menedżera"],["otherOrd","Прочее по заказу","Inne do zamówienia"]];
 const FIN_STAGE=[["workshop","Цех","Warsztat"],["install","Монтаж","Montaż"],["salon","Салон","Salon"]];
@@ -9631,7 +9582,7 @@ function fCellIso(v){if(v==null||v==="")return null;if(typeof v==="number"){if(v
 const FIN_MON_RX=[/^(січ|янв|sty|jan)/i,/^(лют|фев|lut|feb)/i,/^(бер|мар|mar)/i,/^(квіт|апр|kwi|apr)/i,/^(трав|ма[йя]|maj|may)/i,/^(черв|июн|cze|jun)/i,/^(лип|июл|lip|jul)/i,/^(серп|авг|sie|aug)/i,/^(верес|сен|wrz|sep)/i,/^(жовт|окт|pa[źz]|oct)/i,/^(листоп|ноя|lis|nov)/i,/^(груд|дек|gru|dec)/i];
 const finMonthOf=s=>{s=fStr(s).toLowerCase();for(let i=0;i<12;i++)if(FIN_MON_RX[i].test(s))return i+1;return null;};
 function finAccGuess(s){s=fStr(s).toLowerCase();if(/stukanova|стуканова/.test(s))return "stukanova";if(/stukanov|стуканов/.test(s))return "stukanov";if(/paun|паун/.test(s))return "paun";if(/garno|гарно|фирм/.test(s))return "garno";if(/касс|кеш|готів|готув|налич|cash|kasa/.test(s))return "cash";return null;}
-const FIN_WHO={"олег":"Oleh","дима":"Dmytro","даня":"Danya","тарас":"Taras","илья":"Ilya","матеуш":"Mateusz","эрика":"Erika","роберт":"Robert"};
+const FIN_WHO={"олег":"Oleg","иван":"Ivan","даня":"Danya","тарас":"Taras","матеуш":"Mateusz","эрика":"Erika","роберт":"Robert"};
 function finDetect(name,sheets){const txt=sheets.map(sh=>sh.rows.slice(0,40).map(r=>(r||[]).map(fStr).join("|")).join("\n")).join("\n").toLowerCase();
   if(/заказ покупателя|сумма продажи/.test(txt))return "onec";if(/кто ввёл|кто ввел|учёт операций|учет операций/.test(txt))return "journal";
   if(/(^|[-_ ])сумма/i.test(fStr(name).replace(/\.[^.]+$/,""))&&/замовлен/.test(txt))return "tsSum";
@@ -9850,6 +9801,7 @@ function FinTxForm({fin,opts,me,role,init,onSave,onCancel,lockOrder,compact}){
     out&&mode==="salon"&&+t.cat===2?fL("Выплата ЗП — только движение денег. Работа уже в себестоимости заказов из табелей, в P&L второй раз не считается.","Wypłata to tylko ruch pieniędzy — praca jest już w kosztach zamówień."):
     inn&&t.order&&finIsClosed(fin,t.order)?fL("Заказ закрыт — приход разрешён, будет пометка «после закрытия».","Zamówienie zamknięte — wpłata dozwolona, z oznaczeniem."):"";
   const typeC=out?C.red:inn?C.green:C.blue;
+  const amtEl=<div><div style={fLbl}>{fL("Сумма","Kwota")}, {FIN_CUR}</div><input ref={amtRef} inputMode="decimal" value={t.amount} onChange={e=>S("amount",e.target.value.replace(/[^\d,.\s]/g,""))} onKeyDown={kd} placeholder="0,00" style={fIn({fontSize:16,fontWeight:900,color:typeC,textAlign:"right"})}/></div>;
   return <div className="fin-anim" style={{...fCard({padding:compact?10:14,borderColor:`${typeC}66`,background:fDk()?`linear-gradient(135deg,${typeC}12,rgba(14,40,108,0.55))`:C.card})}}>
     <div style={{display:"flex",gap:8,alignItems:"center",marginBottom:10,flexWrap:"wrap"}}>
       <div style={{flex:"1 1 260px",maxWidth:420}}><FinSeg size="l" value={t.type} onChange={v=>S("type",v)} opts={[["in","＋ "+fL("Приход","Przychód"),C.green],["out","− "+fL("Расход","Wydatek"),C.red],["transfer","⇄ "+fL("Перевод","Przelew"),C.blue]]}/></div>
@@ -9860,10 +9812,11 @@ function FinTxForm({fin,opts,me,role,init,onSave,onCancel,lockOrder,compact}){
     <div className="fin-form" onKeyDown={e=>finEnterNav(e,save)}>
       <div><div style={fLbl}>{fL("Дата","Data")}</div><input type="date" value={t.date} onChange={e=>S("date",e.target.value)} style={fIn()}/></div>
       <div><div style={fLbl}>{tr?fL("Со счёта","Z konta"):fL("Счёт","Konto")}</div><select value={t.acc||""} onChange={e=>S("acc",e.target.value)} style={fIn()}>{accs.map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-      <div><div style={fLbl}>{fL("Сумма","Kwota")}, {FIN_CUR}</div><input ref={amtRef} inputMode="decimal" value={t.amount} onChange={e=>S("amount",e.target.value.replace(/[^\d,.\s]/g,""))} onKeyDown={kd} placeholder="0,00" style={fIn({fontSize:16,fontWeight:900,color:typeC,textAlign:"right"})}/></div>
+      {(tr||(out&&mode==="salon"))&&amtEl}
       {tr?<div className="w2"><div style={fLbl}>{fL("На счёт","Na konto")}</div><select value={t.toAcc||""} onChange={e=>S("toAcc",e.target.value)} style={fIn()}><option value="">—</option>{accs.filter(a=>a.id!==t.acc).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
       :(out&&mode==="salon")?<div className="w2"><div style={fLbl}>{fL("Категория затрат","Kategoria")} *</div><select value={t.cat||""} onChange={e=>S("cat",e.target.value?+e.target.value:null)} style={fIn({borderColor:t.cat?C.borderMd:`${C.red}aa`})}><option value="">— {fL("выберите","wybierz")} —</option>{cats.map(c=><option key={c.id} value={c.num}>{c.num}. {finCatName(c)}</option>)}</select></div>
       :<><div><div style={fLbl}>{fL("№ заказа","Nr zamówienia")}{out?" *":""}</div>{lockOrder?<div style={fIn({fontWeight:800,color:C.accent})}>№{t.order}</div>:<FinOrderPick value={t.order} onChange={v=>S("order",v)} opts={opts} expense={out}/>}</div>
+        {amtEl}
         <div><div style={fLbl}>{fL("Цель","Cel")} *</div><select value={t.purpose||""} onChange={e=>S("purpose",e.target.value)} style={fIn({borderColor:t.purpose||(!out&&!t.order)?C.borderMd:`${C.red}aa`})}><option value="">— {fL("выберите","wybierz")} —</option>{purposes.map(([k,ru,pl])=><option key={k} value={k}>{fL(ru,pl)}</option>)}</select></div></>}
       <div className="wf" style={{display:"flex",gap:8,alignItems:"flex-end",flexWrap:"wrap"}}>
         <div style={{flex:"1 1 240px",minWidth:0}}><div style={fLbl}>{fL("Описание","Opis")}</div><input value={t.desc} onChange={e=>S("desc",e.target.value)} onKeyDown={kd} placeholder={tr?fL("напр. внесение наличных на Паун","np. wpłata gotówki"):fL("что и за что","co i za co")} style={fIn()}/></div>
@@ -10063,6 +10016,10 @@ function OrderFinBlock({num,order,F,me,opts,lang,dark=true}){FIN_LANG=lang==="pl
       {[[fL("Сумма заказа (договор)","Kwota umowy"),fmtZ(c.contract,2),T.t],[fL("Оплачено клиентом","Opłacono"),fmtZ(c.paid,2),C.green],[fL("Остаток к оплате","Do zapłaty"),fmtZ(c.rest,2),c.rest>0?C.yellow:T.m],[fL("Рентабельность","Rentowność"),c.prof==null?"—":c.prof.toFixed(1)+" %",pc]].map(([l,v,col])=>
         <div key={l} style={{background:dark?"rgba(255,255,255,0.04)":C.surface,border:`1px solid ${T.b}`,borderRadius:11,padding:"8px 11px"}}><div style={{fontSize:9,color:T.m,textTransform:"uppercase",letterSpacing:.8,fontWeight:800,marginBottom:3}}>{l}</div><div style={{fontSize:16,fontWeight:900,color:col,fontVariantNumeric:"tabular-nums"}}>{v}</div></div>)}
     </div>
+    {(()=>{const of2=(order&&order.f)||{};const dep=(+of2.deposit||0)+(of2.payFact?(+of2.payAmount||0):0)+(of2.finalPaid?(+of2.finalAmount||0):0);if(!(dep>0)||c.paid>=dep-1||form)return null;
+      return <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",background:"rgba(251,191,36,0.1)",border:"1px solid rgba(251,191,36,0.5)",borderRadius:10,padding:"8px 11px",marginBottom:10,fontSize:12.5,color:T.t}}>
+        <span style={{flex:1,minWidth:200}}>⚠ {fL(`В заказе отмечено оплат клиента ${fmtZ(dep)}${of2.depositDate?` (задаток ${fDot(of2.depositDate)})`:""}, а в финансах приходов ${fmtZ(c.paid)}. Пока приход не внесён, здесь видно «оплачено ${fmtZ(c.paid)}».`,`W zamówieniu: wpłaty klienta ${fmtZ(dep)}, w finansach: ${fmtZ(c.paid)}. Dodaj wpłatę.`)}</span>
+        <button onClick={()=>setForm({type:"in",purpose:"deposit",amount:r2(dep-c.paid),date:of2.depositDate||fToday(),desc:fL("Задаток клиента","Zaliczka klienta")})} style={fBtn(C.green,true,{minHeight:32,padding:"5px 12px"})}>＋ {fL("Внести приход","Dodaj wpłatę")} {fmtZ(r2(dep-c.paid))}</button></div>;})()}
     {!closed&&<div style={{display:"flex",gap:10,flexWrap:"wrap",alignItems:"center",marginBottom:10,fontSize:12,color:T.m}}>
       <label style={{display:"flex",alignItems:"center",gap:6}}>{fL("Договор","Umowa")}: <input key={"ct"+(of.contract??"")} defaultValue={of.contract??""} placeholder={fmtF(finOrderContract({...fin,ord:{}},num,order),0)} inputMode="decimal" onBlur={e=>{const v=e.target.value.trim();setO({contract:v===""?null:fNum(v)});}} style={{...ins,width:110}}/></label>
       <span>{fL("Премия менеджера","Premia menedżera")} {(order&&order.resp&&order.resp.manager)||of.mgr||""}:</span>
@@ -10098,7 +10055,7 @@ function OrderFinBlock({num,order,F,me,opts,lang,dark=true}){FIN_LANG=lang==="pl
       :<div style={{fontSize:11.5,color:T.m}}>{of.onec?fL("Номер указан, но данных 1С ещё нет — загрузите отчёт «Продажи по оплате» во вкладке Финансы → Импорт.","Brak danych 1C — zaimportuj raport."):fL("Не привязан. Впишите номер РС… или привяжите в Финансы → 1С (там подсказки по ФИО и сумме).","Niepowiązane. Wpisz nr РС… lub powiąż w Finanse → 1C.")}</div>}
     </div>
     {/* действия */}
-    {form&&<div style={{marginTop:12}}><FinTxForm compact fin={fin} opts={opts} me={me} role={role} lockOrder init={{type:form,order:num,purpose:form==="in"?"extra":"mat"}} onSave={x=>{const ok=F.op(FX.txAdd(x));if(ok)setForm(null);return ok;}} onCancel={()=>setForm(null)}/></div>}
+    {form&&<div style={{marginTop:12}}><FinTxForm compact fin={fin} opts={opts} me={me} role={role} lockOrder init={typeof form==="object"?{...form,order:num}:{type:form,order:num,purpose:form==="in"?"extra":"mat"}} onSave={x=>{const ok=F.op(FX.txAdd(x));if(ok)setForm(null);return ok;}} onCancel={()=>setForm(null)}/></div>}
     {closing&&<div style={{marginTop:12,background:"rgba(246,196,83,0.08)",border:"1px solid rgba(246,196,83,0.5)",borderRadius:12,padding:12}}>
       <div style={{fontWeight:900,color:T.t,marginBottom:6}}>🔒 {fL(`Закрыть заказ №${num} и зафиксировать рентабельность ${c.prof==null?"—":c.prof.toFixed(1)+"%"}?`,`Zamknąć №${num}?`)}</div>
       {warn.length?<div style={{marginBottom:8}}>{warn.map(w=><div key={w} style={{fontSize:12.5,color:C.yellow}}>⚠ {w}</div>)}</div>:<div style={{fontSize:12.5,color:C.green,marginBottom:8}}>✓ {fL("Всё заполнено","Wszystko uzupełnione")}</div>}
@@ -10510,725 +10467,7 @@ function FinEmps({fin,F}){const [nw,setNw]=useState("");
       <td><input key={"p"+(e.pin||"")} defaultValue={e.pin||""} placeholder="—" maxLength={6} inputMode="numeric" onBlur={x=>x.target.value!==(e.pin||"")&&F.op(FX.empUpsert({id:e.id,pin:x.target.value}))} style={fIn({width:80,textAlign:"center"})}/></td>
       <td><button onClick={()=>F.op(FX.empUpsert({id:e.id,active:e.active===false}))} style={fBtn(e.active===false?C.green:C.muted,false,{padding:"4px 8px",minHeight:0,fontSize:11})}>{e.active===false?fL("вернуть","przywróć"):fL("скрыть","ukryj")}</button></td></tr>)}
       <tr><td colSpan={7}><div style={{display:"flex",gap:8}}><input value={nw} onChange={x=>setNw(x.target.value)} placeholder={fL("Имя нового сотрудника","Imię")} style={fIn({maxWidth:260})}/><button onClick={()=>{if(nw.trim()){F.op(FX.empUpsert({name:nw.trim()}));setNw("");}}} style={fBtn(C.accent,true)}>＋ {fL("Добавить","Dodaj")}</button>
-        <span style={{fontSize:11.5,color:C.dim,alignSelf:"center"}}>{fL("Ставка фиксируется в строке табеля при утверждении. Сборщики отмечают смены в приложении по ссылке (вход по PIN)","Stawka zapisywana przy zatwierdzeniu. Aplikacja zmian dla montażystów")} <b>{typeof location!=="undefined"?location.origin+location.pathname:""}#smena</b></span></div></td></tr></tbody></table></div>;}
-
-// ═══ БРИГАДА: смены сборщиков (гео), панель управления, календарь монтажа ══════════════
-// Данные смен и плана — строка garnocrm id=4 {ev,pos,plan}. Сборщики пишут туда только через
-// функцию базы garno_crew(emp,pin,…): вход по личному PIN, без доступа к CRM.
-// Закрытые смены сами превращаются в строки табеля (fin.tse с полем shift) → ставки, выплаты и
-// себестоимость заказов в «Финансах» работают как раньше.
-const CREW_ROW=4;
-const CREW_ADMIN=["Danya","Oleh","Dmytro"];
-const CREW_LUNCH=60*60000;           // обед — ровно 1 час
-const CREW_AUTO_H=23,CREW_AUTO_TO=19; // не закрыл до 23:00 → закрываем на 19:00 с пометкой «!»
-const CREW_PING=5*60000;             // позиция, пока приложение открыто во время смены
-const CREW_HASH=["#smena","#tabel","#brigada"];
-const isCrewHash=()=>typeof location!=="undefined"&&CREW_HASH.includes(location.hash);
-const CREW_STAGES=[["workshop","Цех","Warsztat","#e3b860"],["install","Монтаж","Montaż","#38bdf8"]];
-const crewStage=k=>CREW_STAGES.find(s=>s[0]===k)||CREW_STAGES[0];
-const CREW_KIND={start:["▶","Начало смены","#22c55e"],astart:["▶","Смена внесена админом","#22c55e"],lunch:["🍽","Обед","#f59e0b"],switch:["🔁","Сменил заказ","#38bdf8"],close:["■","Закрыл смену","#ef4444"],aclose:["■","Закрыта админом","#ef4444"],auto:["!","Закрыта автоматически","#ef4444"],del:["✕","Запись удалена","#94a3b8"]};
-const CREW_COLORS=["#38bdf8","#f472b6","#a78bfa","#22c55e","#f59e0b","#2dd4bf","#fb7185","#facc15","#60a5fa","#c084fc","#4ade80","#fb923c"];
-const MONT_TYPES=[["install","Монтаж","#38bdf8","install"],["workshop","Цех","#e3b860","workshop"],["fix","Доделка","#a78bfa","install"],["prep","Подготовка","#f59e0b","workshop"],["deliv","Доставка / Вияр","#22c55e","install"],["measure","Замер","#f472b6",null],["store","Склад","#94a3b8","workshop"],["salon","Салон","#c084fc",null],["other","Другое","#64748b",null]];
-const montType=k=>MONT_TYPES.find(t=>t[0]===k)||MONT_TYPES[MONT_TYPES.length-1];
-const ABS_TYPES=[["off","Выходной"],["sick","Болеет"],["away","Нет / отпуск"]];
-const crewInit=n=>String(n||"?").trim().split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase();
-const crewColorOf=(id,emps)=>{const i=(emps||[]).findIndex(e=>e.id===id);return CREW_COLORS[(i<0?0:i)%CREW_COLORS.length];};
-const cHM=ms=>{const m=Math.max(0,Math.floor(ms/60000));return `${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;};
-const cHMS=ms=>{const s=Math.max(0,Math.floor(ms/1000));return `${String(Math.floor(s/3600)).padStart(2,"0")}:${String(Math.floor(s%3600/60)).padStart(2,"0")}:${String(s%60).padStart(2,"0")}`;};
-const cT=ms=>ms?new Date(ms).toLocaleTimeString("ru-RU",{hour:"2-digit",minute:"2-digit"}):"—";
-const cDay=ms=>fIso(new Date(ms));
-const cDayLbl=d=>new Date(d+"T12:00").toLocaleDateString("ru-RU",{weekday:"short",day:"2-digit",month:"2-digit"});
-const cAgo=ms=>{const m=Math.max(0,Math.round(ms/60000));if(m<1)return "только что";if(m<60)return m+" мин";const h=Math.floor(m/60);if(h<48)return h+" ч"+(m%60?" "+(m%60)+" мин":"");return Math.floor(h/24)+" дн";};
-const cDec=ms=>{const d=new Date(ms);return r2(d.getHours()+d.getMinutes()/60);};
-const cMaps=g=>g&&g.length>=2?`https://maps.google.com/?q=${g[0]},${g[1]}`:null;
-function crewAutoAt(start){const d=new Date(start);return new Date(d.getFullYear(),d.getMonth(),d.getDate(),CREW_AUTO_H,0,0).getTime();}
-function crewAutoEnd(start){const d=new Date(start);return Math.max(start,new Date(d.getFullYear(),d.getMonth(),d.getDate(),CREW_AUTO_TO,0,0).getTime());}
-// Устройство: «iPhone · iOS 18.1 · Safari · приложение» + постоянный id телефона
-function crewDev(){let id="";try{id=localStorage.getItem("garno_dev")||"";if(!id){id=Math.random().toString(36).slice(2,8);localStorage.setItem("garno_dev",id);}}catch{}
-  const ua=navigator.userAgent||"";let os="Устройство";let m;
-  if((m=ua.match(/iPhone OS (\d+)_(\d+)/)))os=`iPhone · iOS ${m[1]}.${m[2]}`;else if((m=ua.match(/iPad.*OS (\d+)_(\d+)/)))os=`iPad · iOS ${m[1]}.${m[2]}`;
-  else if((m=ua.match(/Android (\d+(?:\.\d+)?);\s*([^;)]+?)(?:\sBuild|\))/)))os=`${m[2].trim()} · Android ${m[1]}`;else if(/Android/.test(ua))os="Android";
-  else if(/Windows/.test(ua))os="Windows";else if(/Mac OS X/.test(ua))os="Mac";
-  const br=/EdgiOS|Edg\//.test(ua)?"Edge":/CriOS|Chrome\//.test(ua)?"Chrome":/FxiOS|Firefox\//.test(ua)?"Firefox":/Safari\//.test(ua)?"Safari":"браузер";
-  let app=false;try{app=!!(window.matchMedia&&window.matchMedia("(display-mode: standalone)").matches)||!!navigator.standalone;}catch{}
-  return {id,n:`${os} · ${br}${app?" · приложение":""}`};}
-function crewGeo(timeout=12000){return new Promise(res=>{if(!navigator.geolocation)return res({ge:"нет GPS"});let done=false;const fin=x=>{if(!done){done=true;res(x);}};
-  setTimeout(()=>fin({ge:"нет ответа GPS"}),timeout+2000);
-  navigator.geolocation.getCurrentPosition(p=>fin({g:[+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6),Math.round(p.coords.accuracy||0)]}),
-    e=>fin({ge:e&&e.code===1?"доступ к геопозиции запрещён":e&&e.code===3?"нет сигнала GPS":"ошибка GPS"}),{enableHighAccuracy:true,timeout,maximumAge:30000});});}
-
-// ── смены из событий (одна функция для телефона и CRM) ──
-function crewShifts(evs,now){const del=new Set((evs||[]).filter(e=>e.kind==="del").map(e=>e.target));
-  const L=(evs||[]).filter(e=>e.kind!=="del"&&!del.has(e.id)).sort((a,b)=>a.at-b.at);const out=[];let cur=null;
-  const end=(t,ev,auto)=>{cur.end=t;cur.endEv=ev||null;cur.auto=!!auto;out.push(cur);cur=null;};
-  const autoChk=t=>{if(cur&&t>=crewAutoAt(cur.start))end(crewAutoEnd(cur.start),null,true);};
-  for(const e of L){autoChk(e.at);const k=e.kind;
-    if(k==="start"||k==="astart"){if(cur)continue;cur={id:e.id,emp:e.emp,start:e.at,startEv:e,segs:[{from:e.at,order:e.order||null,stage:e.stage||"workshop",ev:e}],evs:[e],lunch:null,admin:k==="astart"};}
-    else if(!cur)continue;
-    else if(k==="lunch"){if(!cur.lunch)cur.lunch={from:e.at,to:e.at+CREW_LUNCH,ev:e};cur.evs.push(e);}
-    else if(k==="switch"){cur.segs.push({from:e.at,order:e.order||null,stage:e.stage||cur.segs[cur.segs.length-1].stage,ev:e});cur.evs.push(e);}
-    else if(k==="close"||k==="aclose"){cur.evs.push(e);end(Math.max(e.at,cur.start),e,false);}}
-  if(cur)autoChk(now);if(cur){cur.open=true;cur.end=null;out.push(cur);}
-  return out.map(s=>({...s,...crewCalc(s,now)}));}
-function crewCalc(s,now){const end=s.end!=null?s.end:now;const L=s.lunch?{from:s.lunch.from,to:Math.min(s.lunch.to,end)}:null;
-  const ov=(a,b)=>L?Math.max(0,Math.min(b,L.to)-Math.max(a,L.from)):0;let work=0;const by={};
-  s.segs.forEach((g,i)=>{const a=Math.max(g.from,s.start);const b=Math.min(i+1<s.segs.length?s.segs[i+1].from:end,end);if(b<=a)return;const ms=(b-a)-ov(a,b);if(ms<=0)return;work+=ms;const k=(g.order||"")+"|"+g.stage;by[k]=(by[k]||0)+ms;});
-  return {endAt:end,work,by,day:cDay(s.start),onLunch:!!(s.open&&s.lunch&&now>=s.lunch.from&&now<s.lunch.to),lunchDone:!!(s.lunch&&now>=s.lunch.to),cur:s.segs[s.segs.length-1]};}
-function crewGroup(evs){const m={};(evs||[]).forEach(e=>{if(e.emp)(m[e.emp]=m[e.emp]||[]).push(e);});return m;}
-function crewAllShifts(evs,now){const m=crewGroup(evs);const out={};Object.keys(m).forEach(k=>{out[k]=crewShifts(m[k],now);});return out;}
-// итог за даты [from,to]: часы, по заказам/этапам, деньги
-function crewStats(shifts,emp,from,to,pw){const L=(shifts||[]).filter(s=>s.day>=from&&s.day<=to);let ms=0,money=0;const byOrd={},bySt={};
-  L.forEach(s=>{ms+=s.work;const rate=emp?finRateAt(emp,s.day):0;money+=s.work/3600000*rate;Object.entries(s.by).forEach(([k,v])=>{const [o,st]=k.split("|");byOrd[o]=(byOrd[o]||0)+v;bySt[st]=(bySt[st]||0)+v;});});
-  const extra=(pw||[]).filter(x=>x.date>=from&&x.date<=to).reduce((a,x)=>a+(+x.amount||0),0);
-  return {list:L,ms,hours:r2(ms/3600000),money:r2(money),extra:r2(extra),total:r2(money+extra),byOrd,bySt,auto:L.filter(s=>s.auto).length};}
-const crewNorm=d=>{d=d&&typeof d==="object"?d:{};return {...d,ev:Array.isArray(d.ev)?d.ev:[],pos:d.pos&&typeof d.pos==="object"?d.pos:{},plan:{items:[],abs:[],...(d.plan||{})}};};
-
-// ── хранилище строки id=4 для CRM (CAS как у финансов) ──
-async function rowRead(row){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&select=data,updated_at`,{headers:SB_HDR,cache:"no-store"});
-  if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json();return j&&j.length?{data:j[0].data,ver:j[0].updated_at}:{data:null,ver:null};}
-async function rowWriteCAS(row,data,ver){const now=new Date().toISOString();
-  if(!ver){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm`,{method:"POST",headers:{...SB_HDR,"Prefer":"return=minimal"},body:JSON.stringify({id:row,data,updated_at:now})});if(r.status===409)return false;if(!r.ok)throw new Error(`HTTP ${r.status}`);return true;}
-  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&updated_at=eq.${encodeURIComponent(ver)}`,{method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},body:JSON.stringify({data,updated_at:now})});
-  if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json().catch(()=>[]);return Array.isArray(j)&&j.length>0;}
-function useCrewStore(enabled=true){
-  const [base,setBase]=useState(null);const [pend,setPend]=useState([]);const [st,setSt]=useState("load");const pendRef=useRef([]);const busy=useRef(false);const cur=useRef(null);const ver=useRef(null);const fast=useRef(0);
-  const load=async(full)=>{try{if(!full&&ver.current){const v=await sbVer(CREW_ROW).catch(()=>null);if(v&&v===ver.current)return;}const {data,ver:v}=await rowRead(CREW_ROW);ver.current=v;setBase(crewNorm(data));if(!pendRef.current.length)setSt("ok");}catch(e){setSt("err");}};
-  const flush=async()=>{if(busy.current)return;busy.current=true;setSt("sync");
-    try{while(pendRef.current.length){const batch=[...pendRef.current];let done=false;
-      for(let a=0;a<8&&!done;a++){const {data,ver:v}=await rowRead(CREW_ROW);let s=crewNorm(data);for(const o of batch){try{s=o(s)||s;}catch{}}
-        if(await rowWriteCAS(CREW_ROW,s,v)){setBase(s);ver.current=null;done=true;}else await new Promise(r=>setTimeout(r,150+Math.random()*300));}
-      if(!done)throw new Error("busy");pendRef.current=pendRef.current.slice(batch.length);setPend(pendRef.current);}
-      setSt("ok");}catch{setSt("err");setTimeout(()=>{busy.current=false;flush();},6000);return;}busy.current=false;};
-  const last=useRef(0);
-  useEffect(()=>{if(!enabled)return;const t0=setTimeout(()=>{last.current=Date.now();load(true);},1800);
-    const tick=()=>{if(document.visibilityState!=="visible"||pendRef.current.length||busy.current)return;const gap=Date.now()<fast.current?15000:60000;if(Date.now()-last.current<gap)return;last.current=Date.now();load();};
-    const id=setInterval(tick,5000);document.addEventListener("visibilitychange",tick);return()=>{clearTimeout(t0);clearInterval(id);document.removeEventListener("visibilitychange",tick);};},[enabled]);
-  const data=useMemo(()=>{if(!base)return null;let s=base;for(const p of pend){try{s=p(s)||s;}catch{}}return s;},[base,pend]);cur.current=data;
-  const op=fn=>{if(!cur.current)return false;pendRef.current=[...pendRef.current,fn];setPend(pendRef.current);flush();return true;};
-  return {data,op,st,reload:()=>load(true),live:()=>{fast.current=Date.now()+120000;}};}
-const KX={
-  ev:e=>s=>({...s,ev:s.ev.some(x=>x.id===e.id)?s.ev:[...s.ev,{id:fid(),at:Date.now(),srv:Date.now(),...e}]}),
-  planSet:it=>s=>({...s,plan:{...s.plan,items:s.plan.items.some(x=>x.id===it.id)?s.plan.items.map(x=>x.id===it.id?{...x,...it,upd:Date.now()}:x):[...s.plan.items,{id:fid(),...it,upd:Date.now()}]}}),
-  planAdd:list=>s=>({...s,plan:{...s.plan,items:[...s.plan.items,...list.map(it=>({id:fid(),...it,upd:Date.now()}))]}}),
-  planDel:id=>s=>({...s,plan:{...s.plan,items:s.plan.items.filter(x=>x.id!==id)}}),
-  absAdd:list=>s=>({...s,plan:{...s.plan,abs:[...s.plan.abs.filter(a=>!list.some(b=>b.emp===a.emp&&b.date===a.date)),...list.map(a=>({id:fid(),...a}))]}}),
-  absDel:id=>s=>({...s,plan:{...s.plan,abs:s.plan.abs.filter(x=>x.id!==id)}}),
-};
-
-// ── закрытые смены → строки табеля (идемпотентно, сам себя чинит после правок админа) ──
-function crewTseRows(s){const rows=[];Object.entries(s.by).forEach(([k,ms])=>{if(ms<60000)return;const [o,st]=k.split("|");
-  rows.push({emp:s.emp,date:s.day,from:cDec(s.start),to:cDec(s.endAt),hours:r2(ms/3600000),order:o||null,stage:st==="install"?"install":"workshop",comment:"⏱ смена"+(s.auto?" · ! закрыта автоматически":"")+(s.admin?" · внесена админом":""),by:"смена",shift:s.id});});return rows;}
-const crewSig=rows=>rows.map(r=>`${r.order||""}|${r.stage}|${r.hours}|${r.date}|${r.comment}`).sort().join(";");
-function crewSyncPlan(fin,evs,now){if(!fin)return [];const all=crewAllShifts(evs,now);const lim=fIso(new Date(now-45*86400000));const work=[];
-  const locked=pid=>{const p=fin.periods.find(x=>x.id===pid);return p&&(p.status==="approved"||p.status==="paid");};
-  Object.values(all).forEach(L=>L.forEach(s=>{if(s.open||s.day<lim)return;if(!fin.emps.some(e=>e.id===s.emp))return;
-    const want=crewTseRows(s).filter(r=>!finIsClosed(fin,r.order));const have=fin.tse.filter(x=>x.shift===s.id);
-    if(crewSig(want)===crewSig(have))return;if(have.some(x=>locked(x.period)))return;const h=fHalf(s.day);if(locked(`${s.emp}_${h.start}`))return;
-    work.push({id:s.id,rows:want});}));
-  // смены, которых больше нет (удалены админом) — убрать их строки
-  const alive=new Set();Object.values(all).forEach(L=>L.forEach(s=>alive.add(s.id)));
-  const gone=[...new Set(fin.tse.filter(x=>x.shift&&!alive.has(x.shift)&&x.date>=lim&&!locked(x.period)).map(x=>x.shift))];gone.forEach(id=>work.push({id,rows:[]}));
-  return work;}
-const crewSyncOp=work=>s=>{let tse=s.tse,periods=s.periods;const locked=pid=>{const p=periods.find(x=>x.id===pid);return p&&(p.status==="approved"||p.status==="paid");};
-  work.forEach(w=>{if(tse.some(x=>x.shift===w.id&&locked(x.period)))return;tse=tse.filter(x=>x.shift!==w.id);
-    w.rows.forEach(r=>{if(r.order&&finIsClosed(s,r.order))return;const h=fHalf(r.date);const pid=`${r.emp}_${h.start}`;let p=periods.find(x=>x.id===pid);
-      if(!p){p={id:pid,emp:r.emp,start:h.start,end:h.end,status:"draft",updatedAt:Date.now()};periods=[...periods,p];}if(locked(pid))return;
-      tse=[...tse,{id:fid(),period:pid,...r,updatedAt:Date.now()}];});});
-  return {...s,tse,periods};};
-function useCrewSync(F,K){const last=useRef(0);
-  useEffect(()=>{if(!F.fin||!K.data)return;if(Date.now()-last.current<90000)return;const w=crewSyncPlan(F.fin,K.data.ev,Date.now());if(!w.length)return;last.current=Date.now();F.op(crewSyncOp(w));},[F.fin,K.data]);}
-
-// ── карта (Leaflet, грузится по требованию) ──
-let _leafP=null;
-function loadLeaflet(){if(window.L&&window.L.map)return Promise.resolve(window.L);if(_leafP)return _leafP;
-  _leafP=new Promise((res,rej)=>{const css=document.createElement("link");css.rel="stylesheet";css.href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css";document.head.appendChild(css);
-    const s=document.createElement("script");s.src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js";s.onload=()=>res(window.L);s.onerror=()=>{_leafP=null;rej(new Error("map"));};document.head.appendChild(s);});return _leafP;}
-function CrewMap({points,height=380,focus}){const el=useRef(null);const mp=useRef(null);const lay=useRef(null);const [err,setErr]=useState(false);const fitted=useRef(false);
-  useEffect(()=>{let dead=false;loadLeaflet().then(L=>{if(dead||!el.current||mp.current)return;const m=L.map(el.current,{zoomControl:true,attributionControl:true}).setView([52.2297,21.0122],11);
-    // OpenStreetMap без ключа; в тёмной теме — тот же слой, затемнённый фильтром (CARTO теперь требует API-ключ)
-    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,attribution:"© OpenStreetMap",className:C===DARK?"crew-tiles-dk":""}).addTo(m);
-    lay.current=L.layerGroup().addTo(m);mp.current=m;setTimeout(()=>m.invalidateSize(),200);draw();}).catch(()=>setErr(true));return()=>{dead=true;if(mp.current){mp.current.remove();mp.current=null;}};},[]);
-  const draw=()=>{const L=window.L;if(!L||!mp.current||!lay.current)return;lay.current.clearLayers();const b=[];
-    (points||[]).forEach(p=>{if(!p.g)return;const ll=[p.g[0],p.g[1]];b.push(ll);
-      const html=`<div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);white-space:nowrap"><div style="background:${p.color};color:#00132f;font:800 12px/1 sans-serif;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;border:3px solid ${p.ring||"#fff"};box-shadow:0 2px 8px rgba(0,0,0,.5)">${p.init}</div><div style="margin-top:3px;background:rgba(0,19,47,.9);color:#fff;border:1px solid ${p.ring||p.color};border-radius:8px;padding:2px 7px;font:700 11px/1.3 sans-serif;text-align:center">${p.label}<br><span style="font-weight:500;color:#cbd5e1">${p.sub||""}</span></div></div>`;
-      L.marker(ll,{icon:L.divIcon({html,className:"",iconSize:[0,0]})}).addTo(lay.current);
-      if(p.g[2]&&p.g[2]<2000)L.circle(ll,{radius:p.g[2],color:p.ring||p.color,weight:1,fillOpacity:0.06}).addTo(lay.current);});
-    if(b.length&&!fitted.current){fitted.current=true;if(b.length===1)mp.current.setView(b[0],13);else mp.current.fitBounds(b,{padding:[50,50],maxZoom:14});}};
-  useEffect(draw,[points]);
-  useEffect(()=>{if(focus&&mp.current)mp.current.setView([focus[0],focus[1]],15);},[focus]);
-  if(err)return <div style={fCard({height,display:"grid",placeItems:"center",color:C.muted})}>Карта не загрузилась (нет интернета?)</div>;
-  return <><style>{`.crew-tiles-dk{filter:invert(1) hue-rotate(185deg) brightness(.92) contrast(.88) saturate(.7)}`}</style><div ref={el} style={{height,borderRadius:14,overflow:"hidden",border:`1px solid ${C.border}`,background:"#0b1a33",zIndex:0,position:"relative"}}/></>;}
-
-function CrewAva({name,color,size=30,ring}){return <span style={{width:size,height:size,borderRadius:"50%",background:color,color:"#00132f",fontWeight:900,fontSize:size*0.38,display:"inline-grid",placeItems:"center",flexShrink:0,border:ring?`2px solid ${ring}`:"none"}}>{crewInit(name)}</span>;}
-const crewStatus=(shifts,now)=>{const L=shifts||[];const open=L.find(s=>s.open);if(open)return open.onLunch?"lunch":"work";return "off";};
-const CREW_ST={work:["На смене","#22c55e"],lunch:["Обед","#f59e0b"],off:["Не работает","#ef4444"]};
-
-// ═══ ПАНЕЛЬ «БРИГАДА» (CRM) ═══
-function CrewPage({db,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
-  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),20000);return()=>clearInterval(id);},[]);useEffect(()=>{K.live();},[tab,now]);
-  if(!CREW_ADMIN.includes(currentUser))return <div style={{padding:30,color:C.muted}}>Раздел доступен администраторам: {CREW_ADMIN.join(", ")}.</div>;
-  if(!unl)return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
-  const fin=F.fin;const cd=K.data;if(!fin||!cd)return <div className="fin-g" style={{padding:30,color:C.muted}}><FinStyle/>Загружаю бригаду…</div>;
-  const emps=fin.emps.filter(e=>e.active!==false&&e.role!=="manager");const shifts=crewAllShifts(cd.ev,now);
-  const onShift=emps.filter(e=>crewStatus(shifts[e.id],now)!=="off").length;
-  const TT={live:["🟢","Сейчас",onShift],log:["📒","Журнал смен"],money:["💰","Часы и деньги"],stats:["📊","Аналитика"],plan:["📅","Календарь монтажа"],emps:["👷","Сборщики, ставки, PIN"]};
-  return <div className="fin-g" style={{paddingBottom:60}}><FinStyle/>
-    <TabBar tabs={Object.entries(TT).map(([key,[icon,label,count]])=>({key,icon,label,count}))} active={tab} onChange={setTab}/>
-    <div style={{padding:"16px 18px",maxWidth:1500}}>
-    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:12}}><div><div style={{fontSize:20,fontWeight:800,color:C.text}}>👷 Бригада <span style={{fontSize:13,color:C.muted,fontWeight:600}}>({emps.length})</span></div>
-      <div style={{fontSize:13,color:C.muted,marginTop:2}}>на смене {emps.filter(e=>crewStatus(shifts[e.id],now)==="work").length} · обед {emps.filter(e=>crewStatus(shifts[e.id],now)==="lunch").length} · <span style={{color:K.st==="err"?C.red:C.dim}}>{K.st==="err"?"⚠ нет связи с базой":K.st==="sync"?"сохраняю…":"● онлайн"}</span></div></div><div style={{flex:1}}/>
-      <button onClick={()=>{try{navigator.clipboard.writeText(location.origin+"/#smena");window.alert("Ссылка скопирована: "+location.origin+"/#smena\nОтправьте её сборщикам — пусть откроют в Safari и добавят на экран «Домой».");}catch{window.prompt("Ссылка для сборщиков",location.origin+"/#smena");}}} style={fBtn(C.accent,false)}>🔗 Ссылка для сборщиков</button></div>
-    {tab==="live"&&<CrewLive emps={emps} shifts={shifts} cd={cd} now={now} onOpenOrder={onOpenOrder}/>}
-    {tab==="log"&&<CrewLog emps={emps} shifts={shifts} cd={cd} K={K} now={now} me={currentUser} fin={fin} db={db}/>}
-    {tab==="money"&&<CrewMoney emps={emps} shifts={shifts} fin={fin} F={F} db={db} me={currentUser} now={now} onOpenOrder={onOpenOrder}/>}
-    {tab==="plan"&&<MontageCal db={db} F={F} K={K} currentUser={currentUser} embedded/>}
-    {tab==="stats"&&<CrewStats emps={emps} shifts={shifts} cd={cd} fin={fin} now={now} onOpenOrder={onOpenOrder}/>}
-    {tab==="emps"&&<div><div style={{fontSize:12.5,color:C.muted,margin:"4px 0 10px",lineHeight:1.5}}>PIN — личный пароль сборщика для входа в приложение смен ({location.origin}/#smena). Ставка — PLN/ч, действует с указанной даты. Роль «менеджер салона» в бригаду не попадает.</div><FinEmps fin={fin} F={F}/></div>}
-  </div></div>;}
-
-function CrewLive({emps,shifts,cd,now,onOpenOrder}){const [focus,setFocus]=useState(null);const today=fToday();
-  const rows=emps.map(e=>{const L=shifts[e.id]||[];const st=crewStatus(L,now);const open=L.find(s=>s.open);const td=L.filter(s=>s.day===today);const work=td.reduce((a,s)=>a+s.work,0);
-    const evs=(cd.ev||[]).filter(x=>x.emp===e.id);const lastEv=evs.reduce((a,x)=>Math.max(a,x.srv||x.at||0),0);const pos=cd.pos[e.id];const seen=Math.max(lastEv,pos?pos.at:0);
-    const plan=(cd.plan.items||[]).filter(i=>i.date===today&&(i.crew||[]).includes(e.id));const abs=(cd.plan.abs||[]).find(a=>a.emp===e.id&&a.date===today);
-    return {e,L,st,open,td,work,seen,pos,plan,abs,color:crewColorOf(e.id,emps)};});
-  const ord={work:0,lunch:1,off:2};rows.sort((a,b)=>ord[a.st]-ord[b.st]||b.seen-a.seen);
-  const cnt=k=>rows.filter(r=>r.st===k).length;
-  const pts=rows.filter(r=>r.pos&&r.pos.g).map(r=>({g:r.pos.g,color:r.color,ring:CREW_ST[r.st][1],init:crewInit(r.e.name),label:r.e.name,sub:`${CREW_ST[r.st][0].toLowerCase()} · ${cT(r.pos.at)}${cDay(r.pos.at)!==today?" "+fDot(cDay(r.pos.at)).slice(0,5):""}`}));
-  return <div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:8,marginBottom:12}}>{["work","lunch","off"].map(k=><CrmKpi key={k} v={cnt(k)} l={CREW_ST[k][0]} c={CREW_ST[k][1]}/>)}<CrmKpi v={cHM(rows.reduce((a,r)=>a+r.work,0))} l="Часов сегодня"/><CrmKpi v={rows.filter(r=>r.plan.length).length} l="По плану сегодня"/></div>
-    <div className="crew-live" style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1.15fr)",gap:14,alignItems:"start"}}>
-      <style>{`@media(max-width:980px){.crew-live{grid-template-columns:1fr!important}}`}</style>
-      <div style={{display:"flex",flexDirection:"column",gap:8}}>
-        {rows.map(r=>{const [stl,stc]=CREW_ST[r.st];const seg=r.open&&r.open.cur;const last=r.td.filter(s=>!s.open).slice(-1)[0];
-          return <div key={r.e.id} onClick={()=>r.pos&&r.pos.g&&setFocus([...r.pos.g,Date.now()])} style={fCard({padding:"10px 12px",borderLeft:`5px solid ${stc}`,cursor:r.pos?"pointer":"default"})}>
-            <div style={{display:"flex",alignItems:"center",gap:10}}><CrewAva name={r.e.name} color={r.color} size={34} ring={stc}/>
-              <div style={{flex:1,minWidth:0}}><div style={{fontWeight:900,color:C.text,fontSize:14.5}}>{r.e.name} <span style={{fontSize:11,fontWeight:900,color:stc,background:`${stc}1f`,border:`1px solid ${stc}66`,borderRadius:8,padding:"1px 8px",marginLeft:4}}>{stl}</span></div>
-                <div style={{fontSize:12.5,color:C.muted,marginTop:2}}>
-                  {r.st==="work"&&seg&&<>с {cT(r.open.start)} · <b style={{color:C.text}}>{seg.order?"№"+seg.order:"без заказа"}</b> {crewStage(seg.stage)[1]}{r.open.segs.length>1?` (с ${cT(seg.from)})`:""}</>}
-                  {r.st==="lunch"&&r.open&&<>обед до <b style={{color:"#f59e0b"}}>{cT(r.open.lunch.to)}</b> · осталось {cAgo(r.open.lunch.to-now)}</>}
-                  {r.st==="off"&&<>{r.seen?<>не в сети <b style={{color:C.red}}>{cAgo(now-r.seen)}</b></>:"ещё ни разу не заходил"}{last?<> · сегодня {cT(last.start)}–{cT(last.endAt)}{last.auto?<b style={{color:C.red}}> ! авто</b>:""}</>:""}</>}
-                </div></div>
-              <div style={{textAlign:"right"}}><div style={{fontSize:18,fontWeight:900,color:r.work?C.text:C.dim,fontVariantNumeric:"tabular-nums"}}>{cHM(r.work)}</div><div style={{fontSize:10,color:C.dim}}>сегодня</div></div></div>
-            {(r.plan.length>0||r.abs)&&<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:7,fontSize:11.5}}>{r.abs&&<span style={{color:C.red,fontWeight:800}}>⛔ по плану: {(ABS_TYPES.find(a=>a[0]===r.abs.type)||ABS_TYPES[2])[1]}</span>}
-              {r.plan.map(p=>{const T=montType(p.type);const ok=seg&&p.order&&seg.order===p.order;return <span key={p.id} onClick={ev=>{ev.stopPropagation();p.order&&onOpenOrder&&onOpenOrder(p.order);}} style={{color:T[2],background:`${T[2]}1a`,border:`1px solid ${T[2]}55`,borderRadius:7,padding:"1px 7px",fontWeight:700,cursor:p.order?"pointer":"default"}}>план: {p.order?"№"+p.order+" ":""}{T[1]}{p.time?" · "+p.time:""}{ok?" ✓":""}</span>;})}</div>}
-            {r.pos&&<div style={{fontSize:10.5,color:C.dim,marginTop:5}}>📍 {cT(r.pos.at)} {cDay(r.pos.at)!==today?fDot(cDay(r.pos.at)):""}{r.pos.g&&r.pos.g[2]?` ±${r.pos.g[2]} м`:""}{r.pos.dev?` · ${r.pos.dev.n}`:""}</div>}
-          </div>;})}
-        {!rows.length&&<div style={fCard({color:C.muted})}>Нет сборщиков. Добавьте их во вкладке «Сборщики, ставки, PIN».</div>}
-      </div>
-      <div style={{position:"sticky",top:10}}><CrewMap points={pts} focus={focus} height={520}/><div style={{fontSize:11,color:C.dim,marginTop:6}}>Последняя позиция, которую передал телефон: при нажатии кнопок и каждые 5 мин, пока приложение открыто во время смены. Нажмите на сборщика — карта покажет его.</div></div>
-    </div></div>;}
-
-function CrewLog({emps,shifts,cd,K,now,me,fin,db}){const [emp,setEmp]=useState("all");const [days,setDays]=useState(7);const [fix,setFix]=useState(null);const [focus,setFocus]=useState(null);
-  const lim=now-days*86400000;const name=id=>(emps.find(e=>e.id===id)||fin.emps.find(e=>e.id===id)||{name:id}).name;
-  const devMain={};(cd.ev||[]).forEach(e=>{if(e.dev&&e.dev.id&&(e.kind==="start"||e.kind==="close")){const m=devMain[e.emp]=devMain[e.emp]||{};m[e.dev.id]=(m[e.dev.id]||0)+1;}});
-  const usual=id=>{const m=devMain[id]||{};return Object.keys(m).sort((a,b)=>m[b]-m[a])[0];};
-  const dels=new Set((cd.ev||[]).filter(e=>e.kind==="del").map(e=>e.target));
-  let list=(cd.ev||[]).filter(e=>(e.at||0)>=lim&&(emp==="all"||e.emp===emp)&&e.kind!=="del").map(e=>({...e,gone:dels.has(e.id)}));
-  Object.values(shifts).forEach(L=>L.forEach(s=>{if(s.auto&&s.endAt>=lim&&(emp==="all"||s.emp===emp))list.push({id:"auto_"+s.id,emp:s.emp,kind:"auto",at:s.endAt,shift:s});}));
-  list.sort((a,b)=>b.at-a.at);const byDay={};list.forEach(e=>{const d=cDay(e.at);(byDay[d]=byDay[d]||[]).push(e);});
-  const del=e=>{if(window.confirm(`Удалить запись «${CREW_KIND[e.kind][1]}» ${name(e.emp)} ${cT(e.at)}? Часы смены пересчитаются.`))K.op(KX.ev({kind:"del",target:e.id,emp:e.emp,by:me}));};
-  return <div>
-    <div style={crmBar}>
-      <select value={emp} onChange={e=>setEmp(e.target.value)} style={fIn({width:200})}><option value="all">Все сборщики</option>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
-      <FinSeg value={days} onChange={setDays} opts={[[1,"Сегодня"],[7,"7 дней"],[31,"Месяц"],[93,"3 мес."]]}/><div style={{flex:1}}/>
-      <button onClick={()=>setFix({emp:emp==="all"?(emps[0]||{}).id:emp,date:fToday(),from:"8:00",to:"17:00",order:null,stage:"install",lunch:true})} style={fBtn(C.accent,true)}>✎ Внести / исправить смену</button></div>
-    {focus&&<div style={{marginBottom:10}}><CrewMap points={[{g:focus.g,color:focus.color,init:crewInit(focus.name),label:focus.name,sub:focus.sub}]} focus={[focus.g[0],focus.g[1],focus.t]} height={260}/><button onClick={()=>setFocus(null)} style={fBtn(C.muted,false,{marginTop:6})}>Скрыть карту</button></div>}
-    <div style={fCard({padding:0,overflow:"hidden"})}>
-      {Object.keys(byDay).length?Object.entries(byDay).map(([d,L])=><div key={d}>
-        <div style={{padding:"6px 12px",background:fDk()?"rgba(255,255,255,0.04)":"rgba(0,0,0,0.04)",fontSize:12,fontWeight:900,color:C.text}}>{cDayLbl(d)}</div>
-        {L.map(e=>{const K2=CREW_KIND[e.kind]||["•",e.kind,C.muted];const big=e.kind==="start"||e.kind==="close"||e.kind==="astart"||e.kind==="aclose";const au=e.kind==="auto";const col=crewColorOf(e.emp,emps);
-          const odd=big&&e.dev&&e.dev.id&&usual(e.emp)&&e.dev.id!==usual(e.emp);
-          return <div key={e.id} style={{display:"flex",gap:10,alignItems:"center",padding:big||au?"9px 12px":"6px 12px",borderTop:`1px solid ${C.border}`,flexWrap:"wrap",opacity:e.gone?0.4:1,textDecoration:e.gone?"line-through":"none",
-              background:au?"rgba(239,68,68,0.12)":big?`${K2[2]}12`:"transparent",borderLeft:`4px solid ${au||big?K2[2]:"transparent"}`}}>
-            <span style={{fontVariantNumeric:"tabular-nums",color:C.text,fontWeight:big||au?900:600,minWidth:44}}>{cT(e.at)}</span>
-            <CrewAva name={name(e.emp)} color={col} size={22}/><span style={{fontWeight:800,color:C.text,minWidth:90}}>{name(e.emp)}</span>
-            <span style={{fontWeight:900,color:K2[2],fontSize:au?14:13}}>{au?<span style={{display:"inline-grid",placeItems:"center",width:20,height:20,borderRadius:"50%",background:C.red,color:"#fff",marginRight:6}}>!</span>:K2[0]+" "}{K2[1]}</span>
-            {au&&<span style={{color:C.red,fontSize:12,fontWeight:700}}>не закрыл до 23:00 → засчитано до 19:00. Обратите внимание</span>}
-            {(e.order||e.stage)&&!au&&<span style={{color:C.accent,fontWeight:800,fontSize:12.5}}>{e.order?"№"+e.order:"без заказа"} · {crewStage(e.stage)[1]}</span>}
-            {e.by&&<span style={{fontSize:11,color:C.dim}}>({e.by})</span>}
-            <div style={{flex:1}}/>
-            {big&&<span style={{fontSize:11.5,color:odd?"#f59e0b":C.muted,fontWeight:odd?800:500}}>{odd?"⚠ другое устройство: ":"📱 "}{e.dev?e.dev.n+(e.dev.id?" #"+e.dev.id:""):"—"}</span>}
-            {big&&(e.g?<button onClick={()=>setFocus({g:e.g,name:name(e.emp),color:col,sub:`${K2[1]} ${cT(e.at)}`,t:Date.now()})} style={fBtn(C.green,false,{padding:"3px 9px",minHeight:0,fontSize:11.5})}>📍 карта ±{e.g[2]||"?"} м</button>
-              :<span style={{fontSize:11.5,color:C.red,fontWeight:700}}>📍 {e.ge||"нет геопозиции"}</span>)}
-            {e.g&&!big&&<a href={cMaps(e.g)} target="_blank" rel="noreferrer" style={{fontSize:11,color:C.dim}}>📍</a>}
-            {!au&&!e.gone&&<button onClick={()=>del(e)} title="Удалить запись" style={{background:"none",border:"none",color:C.dim,cursor:"pointer",fontSize:13}}>✕</button>}
-          </div>;})}</div>)
-      :<div style={{padding:24,color:C.dim,textAlign:"center"}}>Записей за период нет</div>}</div>
-    {fix&&<CrewFix fix={fix} setFix={setFix} emps={emps} shifts={shifts} K={K} me={me} fin={fin} db={db}/>}
-  </div>;}
-// ручная смена / закрыть зависшую
-function CrewFix({fix,setFix,emps,shifts,K,me,fin,db}){const opts=useMemo(()=>finOrderOpts((db&&db.orders)||[],fin),[db,fin]);const tm=s=>{const m=String(s||"").match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/);return m?+m[1]*60+(+(m[2]||0)):null;};
-  const at=(d,s)=>{const [y,mo,da]=d.split("-").map(Number);const m=tm(s);return m==null?null:new Date(y,mo-1,da,Math.floor(m/60),m%60).getTime();};
-  const L=(shifts[fix.emp]||[]).filter(s=>s.day===fix.date);const hang=L.find(s=>s.open||s.auto);
-  const save=()=>{const a=at(fix.date,fix.from),b=at(fix.date,fix.to);if(b==null||(!hang&&(a==null||b<=a))){window.alert("Проверьте время");return;}
-    if(hang){K.op(KX.ev({kind:"aclose",emp:fix.emp,at:Math.max(b,hang.start+60000),by:me}));if(hang.auto){/* авто-закрытую: вставляем закрытие до 23:00 */}}
-    else{const sid=fid();K.op(KX.ev({id:sid,kind:"astart",emp:fix.emp,at:a,order:fix.order||null,stage:fix.stage,by:me}));if(fix.lunch&&b-a>5*3600000)K.op(KX.ev({kind:"lunch",emp:fix.emp,at:a+Math.round((b-a)/2),by:me}));K.op(KX.ev({kind:"aclose",emp:fix.emp,at:b,by:me}));}
-    setFix(null);};
-  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setFix(null)}>
-    <div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(460px,100%)",padding:18})}>
-      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>✎ Смена вручную</div>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}>
-        <div style={{gridColumn:"1/-1"}}><div style={fLbl}>Сборщик</div><select value={fix.emp||""} onChange={e=>setFix({...fix,emp:e.target.value})} style={fIn()}>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
-        <div style={{gridColumn:"1/-1"}}><div style={fLbl}>Дата</div><input type="date" value={fix.date} onChange={e=>setFix({...fix,date:e.target.value})} style={fIn()}/></div>
-        {hang?<div style={{gridColumn:"1/-1",fontSize:13,color:"#f59e0b",fontWeight:700}}>{hang.auto?"Смена закрыта автоматически (! 19:00).":"Смена не закрыта."} Начало {cT(hang.start)}. Укажите, когда реально закончил:</div>
-          :<div><div style={fLbl}>Начало</div><input value={fix.from} onChange={e=>setFix({...fix,from:e.target.value})} style={fIn({textAlign:"center"})}/></div>}
-        <div style={hang?{gridColumn:"1/-1"}:{}}><div style={fLbl}>Конец</div><input value={fix.to} onChange={e=>setFix({...fix,to:e.target.value})} style={fIn({textAlign:"center"})}/></div>
-        {!hang&&<><div style={{gridColumn:"1/-1"}}><div style={fLbl}>Заказ</div><FinOrderPick value={fix.order} onChange={v=>setFix({...fix,order:v})} opts={opts} expense placeholder="№ (пусто = цех)"/></div>
-          <div style={{gridColumn:"1/-1"}}><div style={fLbl}>Тип работы</div><FinSeg value={fix.stage} onChange={v=>setFix({...fix,stage:v})} opts={CREW_STAGES.map(s=>[s[0],s[1]])}/></div>
-          <label style={{gridColumn:"1/-1",fontSize:13,color:C.text,display:"flex",gap:8,alignItems:"center"}}><input type="checkbox" checked={fix.lunch} onChange={e=>setFix({...fix,lunch:e.target.checked})}/> вычесть обед 1 час (если смена дольше 5 ч)</label></>}
-      </div>
-      <div style={{display:"flex",gap:8,marginTop:14}}><button onClick={save} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Сохранить</button><button onClick={()=>setFix(null)} style={fBtn(C.muted,false)}>Отмена</button></div>
-      <div style={{fontSize:11,color:C.dim,marginTop:8}}>Запись попадёт в журнал с пометкой «админ» ({me}). Часы перенесутся в табель автоматически.</div>
-    </div></div>;}
-
-function CrewMoney({emps,shifts,fin,F,db,me,now,onOpenOrder}){const [per,setPer]=useState(()=>fHalf(fToday()));const [mode,setMode]=useState("half");const [open,setOpen]=useState({});const [pw,setPw]=useState(null);const [payAcc,setPayAcc]=useState("cash");
-  const rng=mode==="half"?{from:per.start,to:per.end}:fMonthRange(per.start.slice(0,7));const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);const role=finRole(me);
-  const rows=emps.map(e=>{const S=crewStats(shifts[e.id],e,rng.from,rng.to,fin.pw.filter(x=>x.emp===e.id));const ps=fin.periods.filter(p=>p.emp===e.id&&p.start>=rng.from&&p.end<=rng.to);return {e,S,ps};});
-  const tot=rows.reduce((a,r)=>({h:a.h+r.S.hours,m:a.m+r.S.money,x:a.x+r.S.extra,t:a.t+r.S.total}),{h:0,m:0,x:0,t:0});
-  const byOrd={};rows.forEach(r=>Object.entries(r.S.byOrd).forEach(([o,ms])=>{const k=o||"—";const rate=finRateAt(r.e,rng.to);(byOrd[k]=byOrd[k]||{ms:0,m:0});byOrd[k].ms+=ms;byOrd[k].m+=ms/3600000*rate;}));
-  const shift=k=>{if(mode==="half")setPer(p=>fHalfShift(p.start,k));else{const [y,m]=per.start.split("-").map(Number);const d=new Date(y,m-1+k,1);setPer(fHalf(fIso(d)));}};
-  const stat=(p,to)=>F.op(FX.perStatus(p.id,to,me,to==="paid"?{acc:payAcc}:{}));
-  return <div>
-    <div style={crmBar}>
-      <FinSeg value={mode} onChange={setMode} opts={[["half","Полмесяца"],["month","Месяц"]]}/>
-      <button onClick={()=>shift(-1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>◀</button><div style={{fontWeight:900,color:C.text,minWidth:150,textAlign:"center"}}>{fDot(rng.from)} – {fDot(rng.to)}</div><button onClick={()=>shift(1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>▶</button>
-      <div style={{flex:1}}/><span style={{fontSize:11.5,color:C.dim}}>Счёт выплаты</span><select value={payAcc} onChange={e=>setPayAcc(e.target.value)} style={fIn({width:150})}>{fin.accounts.filter(a=>a.active!==false).map(a=><option key={a.id} value={a.id}>{a.name}</option>)}</select></div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:8,marginBottom:12}}><CrmKpi v={r2(tot.h)} l="Часы"/><CrmKpi v={fmtZ(tot.m)} l="По ставке"/><CrmKpi v={fmtZ(tot.x)} l="Доплаты"/><CrmKpi v={fmtZ(tot.t)} l="Итого к выплате" c={C.accent}/></div>
-    <div style={fCard({padding:0,overflowX:"auto",marginBottom:14})}><table className="fin-tbl" style={{minWidth:860}}><thead><tr style={{color:C.muted}}><th>Сборщик</th><th className="fin-num">Часы</th><th className="fin-num">Цех</th><th className="fin-num">Монтаж</th><th className="fin-num">Ставка</th><th className="fin-num">По ставке</th><th className="fin-num">Доплаты</th><th className="fin-num">Итого</th><th>Выплата</th><th/></tr></thead>
-      <tbody>{rows.map(r=>{const S=r.S;const o=open[r.e.id];return <React.Fragment key={r.e.id}><tr className="cl" onClick={()=>setOpen(x=>({...x,[r.e.id]:!x[r.e.id]}))}>
-        <td style={{color:C.text,fontWeight:800,whiteSpace:"nowrap"}}>{o?"▾":"▸"} <CrewAva name={r.e.name} color={crewColorOf(r.e.id,emps)} size={20}/> {r.e.name}{S.auto?<b style={{color:C.red}} title="есть авто-закрытые смены"> !{S.auto}</b>:""}</td>
-        <td className="fin-num" style={{color:C.text,fontWeight:800}}>{S.hours}</td><td className="fin-num" style={{color:C.muted}}>{r2((S.bySt.workshop||0)/3600000)}</td><td className="fin-num" style={{color:C.muted}}>{r2((S.bySt.install||0)/3600000)}</td>
-        <td className="fin-num" style={{color:C.accent}}>{finRateAt(r.e,rng.to)}</td><td className="fin-num" style={{color:C.text}}>{fmtF(S.money,0)}</td><td className="fin-num" style={{color:C.text}}>{fmtF(S.extra,0)}</td><td className="fin-num" style={{color:C.accent,fontWeight:900}}>{fmtF(S.total,0)}</td>
-        <td onClick={ev=>ev.stopPropagation()} style={{whiteSpace:"nowrap"}}>{r.ps.length?r.ps.map(p=>{const T=FIN_TS_ST[p.status];return <div key={p.id} style={{display:"flex",gap:5,alignItems:"center",fontSize:11.5}}><span style={{color:T[2],fontWeight:800}}>{fDot(p.start).slice(0,5)}: {T[0]}</span>
-          {role.approve&&(p.status==="draft"||p.status==="submitted")&&<button onClick={()=>stat(p,"approved")} style={fBtn(C.green,false,{padding:"1px 7px",minHeight:0,fontSize:11})}>✓ утвердить</button>}
-          {role.approve&&p.status==="approved"&&<button onClick={()=>window.confirm(`Отметить выплату ${r.e.name} за ${fDot(p.start)}–${fDot(p.end)}? В журнал финансов уйдёт расход.`)&&stat(p,"paid")} style={fBtn(C.accent,false,{padding:"1px 7px",minHeight:0,fontSize:11})}>💸 выплачено</button>}</div>;}):<span style={{color:C.dim,fontSize:11.5}}>—</span>}</td>
-        <td onClick={ev=>ev.stopPropagation()} style={{whiteSpace:"nowrap"}}><button onClick={()=>setPw({emp:r.e.id,date:fToday()>=rng.from&&fToday()<=rng.to?fToday():rng.from,order:null,amount:"",note:""})} style={fBtn(C.cyan,false,{padding:"2px 8px",minHeight:0,fontSize:11})}>＋ доплата</button>{" "}
-          <button onClick={()=>{const v=window.prompt(`Новая ставка ${r.e.name}, PLN/ч`,finRateAt(r.e,fToday()));if(!v)return;const d=window.prompt("Действует с даты (ГГГГ-ММ-ДД)",fToday());if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;F.op(FX.empUpsert({id:r.e.id,rates:[...(r.e.rates||[]),{rate:fNum(v),from:d}]}));}} style={fBtn(C.accent,false,{padding:"2px 8px",minHeight:0,fontSize:11})}>ставка</button></td></tr>
-        {o&&<tr><td colSpan={10} style={{background:fDk()?"rgba(255,255,255,0.02)":"rgba(0,0,0,0.02)"}}>
-          <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:14,padding:"6px 4px"}} className="ga-2">
-            <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>СМЕНЫ</div>{S.list.slice().reverse().map(s=><div key={s.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",borderBottom:`1px dashed ${C.border}`}}>
-              <span style={{color:C.muted,minWidth:78}}>{cDayLbl(s.day)}</span><span style={{color:C.text,fontVariantNumeric:"tabular-nums"}}>{cT(s.start)}–{s.open?"…":cT(s.endAt)}</span><b style={{color:C.text}}>{cHM(s.work)}</b>
-              <span style={{color:C.dim,flex:1}}>{[...new Set(s.segs.map(g=>g.order?"№"+g.order:"цех"))].join(", ")}</span>{s.auto&&<b style={{color:C.red}}>! авто</b>}{s.admin&&<span style={{color:C.dim}}>админ</span>}</div>)}
-              {!S.list.length&&<div style={{color:C.dim,fontSize:12}}>Смен нет</div>}</div>
-            <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>ПО ЗАКАЗАМ</div>{Object.entries(S.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,ms])=><div key={k} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0"}}><span onClick={()=>k&&onOpenOrder&&onOpenOrder(k)} style={{color:k?C.accent:C.muted,fontWeight:800,minWidth:80,cursor:k?"pointer":"default"}}>{k?"№"+k:"цех / без заказа"}</span><span style={{color:C.text}}>{cHM(ms)}</span><span style={{color:C.dim}}>{fmtZ(ms/3600000*finRateAt(r.e,rng.to))}</span></div>)}
-              {fin.pw.filter(x=>x.emp===r.e.id&&x.date>=rng.from&&x.date<=rng.to).map(x=><div key={x.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",color:C.cyan}}>＋ {fmtZ(x.amount)} <span style={{color:C.muted}}>{x.order?"№"+x.order:""} {x.note}</span></div>)}</div></div></td></tr>}
-      </React.Fragment>;})}</tbody></table></div>
-    <div style={fCard({padding:0,overflowX:"auto"})}><div style={{padding:"10px 12px",fontWeight:900,color:C.text,fontSize:13}}>Время сборщиков по заказам за период</div><table className="fin-tbl"><thead><tr style={{color:C.muted}}><th>Заказ</th><th className="fin-num">Часы</th><th className="fin-num">Стоимость часов</th></tr></thead>
-      <tbody>{Object.entries(byOrd).sort((a,b)=>b[1].ms-a[1].ms).map(([k,v])=><tr key={k} className="cl" onClick={()=>k!=="—"&&k&&onOpenOrder&&onOpenOrder(k)}><td style={{color:k&&k!=="—"?C.accent:C.muted,fontWeight:800}}>{k&&k!=="—"?"№"+k:"цех / без заказа"}</td><td className="fin-num" style={{color:C.text}}>{cHM(v.ms)}</td><td className="fin-num" style={{color:C.text}}>{fmtZ(v.m)}</td></tr>)}</tbody></table></div>
-    <div style={{fontSize:11.5,color:C.dim,marginTop:8,lineHeight:1.5}}>Часы считаются из смен; закрытые смены автоматически попадают в табели финансов (ставка, утверждение, выплата и себестоимость заказов работают как раньше). «Доплата» — сумма сборщику к заказу (идёт в сдельные).</div>
-    {pw&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setPw(null)}><div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(440px,100%)",padding:18})}>
-      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>＋ Доплата · {(emps.find(e=>e.id===pw.emp)||{}).name}</div>
-      <div style={{display:"grid",gap:8}}><div><div style={fLbl}>Дата</div><input type="date" value={pw.date} onChange={e=>setPw({...pw,date:e.target.value})} style={fIn()}/></div>
-        <div><div style={fLbl}>Заказ</div><FinOrderPick value={pw.order} onChange={v=>setPw({...pw,order:v})} opts={opts} expense placeholder="№ заказа (или без)"/></div>
-        <div><div style={fLbl}>Сумма, zł</div><input inputMode="decimal" value={pw.amount} onChange={e=>setPw({...pw,amount:e.target.value})} style={fIn({fontWeight:900,fontSize:16})}/></div>
-        <div><div style={fLbl}>За что</div><input value={pw.note} onChange={e=>setPw({...pw,note:e.target.value})} placeholder="сложный монтаж, выезд, разгрузка…" style={fIn()}/></div></div>
-      <div style={{display:"flex",gap:8,marginTop:14}}><button onClick={()=>{const a=fNum(pw.amount);if(!(a>0))return;if(F.op(FX.pwAdd({emp:pw.emp,date:pw.date,order:pw.order,amount:a,note:pw.note||"доплата",by:me})))setPw(null);}} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Добавить</button><button onClick={()=>setPw(null)} style={fBtn(C.muted,false)}>Отмена</button></div></div></div>}
-  </div>;}
-
-// ═══ КАЛЕНДАРЬ МОНТАЖА ═══
-const CAL_WD=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
-const calMon=d=>{const x=new Date(d+"T12:00");const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return fIso(x);};
-const calAdd=(d,k)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+k);return fIso(x);};
-function MontagePage(p){return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1600}}><FinStyle/><MontageCal {...p}/></div>;}
-function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
-  const can=CREW_ADMIN.includes(currentUser);const cd=K.data;const fin=F.fin;
-  const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
-  const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);
-  const shifts=useMemo(()=>cd?crewAllShifts(cd.ev,Date.now()):{},[cd]);
-  if(!cd||!fin)return <div style={{padding:20,color:C.muted}}><FinStyle/>Загружаю календарь…</div>;
-  const items=cd.plan.items||[];const abs=cd.plan.abs||[];const today=fToday();
-  const name=id=>(emps.find(e=>e.id===id)||fin.emps.find(e=>e.id===id)||{name:"?"}).name;const col=id=>crewColorOf(id,emps);
-  const ql=q.trim().toLowerCase();
-  const vis=it=>(fEmp==="all"||(it.crew||[]).includes(fEmp))&&(!ql||String(it.order||"").includes(ql)||String(it.note||"").toLowerCase().includes(ql)||((opts.find(o=>o.num===it.order)||{}).client||"").toLowerCase().includes(ql));
-  const dayItems=d=>items.filter(i=>i.date===d&&vis(i)).sort((a,b)=>String(a.time||"99").localeCompare(String(b.time||"99"))||montType(a.type)[1].localeCompare(montType(b.type)[1]));
-  const dayAbs=d=>abs.filter(a=>a.date===d&&(fEmp==="all"||a.emp===fEmp));
-  const busy=(d,emp,except)=>items.filter(i=>i.date===d&&i.id!==except&&(i.crew||[]).includes(emp));
-  const isAbs=(d,emp)=>abs.find(a=>a.date===d&&a.emp===emp);
-  const did=(d,emp,order)=>(shifts[emp]||[]).some(s=>s.day===d&&s.segs.some(g=>g.order&&g.order===order));
-  const conflict=it=>(it.crew||[]).some(e=>isAbs(it.date,e))?"abs":(it.crew||[]).some(e=>busy(it.date,e,it.id).length)?"busy":null;
-  // диапазон
-  let days=[];if(view==="month"){const m0=anchor.slice(0,7)+"-01";const st=calMon(m0);const [y,m]=anchor.split("-").map(Number);const last=fIso(new Date(y,m,0));for(let d=st;d<=last||days.length%7;d=calAdd(d,1))days.push(d);}
-  else{const st=calMon(anchor);for(let i=0;i<7;i++)days.push(calAdd(st,i));}
-  const move=k=>setAnchor(a=>{if(view==="month"){const [y,m]=a.split("-").map(Number);return fIso(new Date(y,m-1+k,1));}return calAdd(a,7*k);});
-  const title=view==="month"?new Date(anchor.slice(0,7)+"-15T12:00").toLocaleDateString("ru-RU",{month:"long",year:"numeric"}):`${fDot(days[0]).slice(0,5)} – ${fDot(days[6])}`;
-  const newAt=(d,emp)=>can&&setEd({date:d,days:1,type:"install",order:null,crew:emp?[emp]:[],time:"",note:""});
-  const onDrop=d=>{if(!drag||!can)return;const it=items.find(i=>i.id===drag);setDrag(null);if(!it||it.date===d)return;K.op(KX.planSet({id:it.id,date:d}));};
-  const Chip=({it,big})=>{const T=montType(it.type);const cf=conflict(it);const o=opts.find(x=>x.num===it.order);
-    return <div draggable={can&&!mob} onDragStart={e=>{setDrag(it.id);try{e.dataTransfer.setData("text","x");}catch{}}} onClick={e=>{e.stopPropagation();setEd({...it,days:1});}}
-      style={{background:`${T[2]}1c`,border:`1px solid ${cf==="abs"?C.red:cf==="busy"?"#f59e0b":T[2]+"55"}`,borderLeft:`4px solid ${T[2]}`,borderRadius:8,padding:big?"7px 9px":"4px 6px",cursor:"pointer",fontSize:big?13:11.5,lineHeight:1.3,color:C.text}}>
-      <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>{cf&&<b style={{color:cf==="abs"?C.red:"#f59e0b"}} title={cf==="abs"?"в бригаде есть отсутствующий":"сборщик занят ещё в одной записи этого дня"}>!</b>}
-        {it.order&&<b style={{color:C.accent}}>№{it.order}</b>}<span style={{color:T[2],fontWeight:800}}>{T[1]}</span>{it.time&&<span style={{color:C.muted}}>· {it.time}</span>}</div>
-      {(big&&o&&o.client)&&<div style={{fontSize:11.5,color:C.muted}}>{o.client}</div>}
-      {it.note&&<div style={{fontSize:big?12:10.5,color:C.muted,whiteSpace:big?"normal":"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{it.note}</div>}
-      {(it.crew||[]).length>0&&<div style={{display:"flex",gap:3,marginTop:3,flexWrap:"wrap"}}>{it.crew.map(e=><span key={e} title={name(e)} style={{display:"inline-flex",alignItems:"center",gap:3,fontSize:big?11.5:10,color:isAbs(it.date,e)?C.red:C.text,textDecoration:isAbs(it.date,e)?"line-through":"none"}}><CrewAva name={name(e)} color={col(e)} size={big?18:15} ring={it.date<=today&&it.order&&did(it.date,e,it.order)?"#22c55e":null}/>{big||it.crew.length<=2?name(e).split(" ")[0]:""}</span>)}</div>}
-    </div>;};
-  const free=d=>emps.filter(e=>!isAbs(d,e.id)&&!busy(d,e.id).length);
-  return <div>
-    {(()=>{const wk=calMon(today);const n=items.filter(i=>i.date>=wk&&i.date<=calAdd(wk,6)).length;const cf=items.filter(i=>i.date>=today&&conflict(i)).length;const R=can?montAssist({orders:db.orders,plan:items,abs,emps,shifts,today}):null;const hidden=(()=>{try{return JSON.parse(localStorage.getItem("garno_ai_hide")||"[]");}catch{return [];}})();const nAI=R?[...R.sugg,...R.warn.filter(w=>w.lvl!=="info"),...R.ask.filter(q=>q.lvl==="red")].filter(x=>!hidden.includes(x.key)).length:0;
-      return <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap",marginBottom:12}}><div><div style={{fontSize:20,fontWeight:800,color:C.text}}>📅 Календарь монтажа <span style={{fontSize:13,color:C.muted,fontWeight:600}}>({n} на этой неделе)</span></div>
-        <div style={{fontSize:13,color:C.muted,marginTop:2}}>{cf?<span style={{color:C.red,fontWeight:700}}>⚠ конфликтов впереди: {cf}</span>:"конфликтов нет"} · сборщиков: {emps.length}</div></div><div style={{flex:1}}/>
-        {can&&<button onClick={()=>setAi(true)} style={{...fBtn(C.accent,true,{padding:"10px 16px",fontSize:14}),display:"inline-flex",alignItems:"center",gap:8,boxShadow:nAI?`0 0 0 3px ${C.accentDim}`:"none"}}>🤖 Помощник планирования{nAI?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,padding:"0 7px",fontSize:11.5}}>{nAI}</span>:null}</button>}</div>;})()}
-    <div style={crmBar}>
-      <button onClick={()=>move(-1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>◀</button><div style={{fontWeight:900,color:C.text,minWidth:150,textAlign:"center",textTransform:"capitalize"}}>{title}</div><button onClick={()=>move(1)} style={fBtn(C.muted,false,{padding:"6px 12px"})}>▶</button>
-      <button onClick={()=>setAnchor(fToday())} style={fBtn(C.accent,false,{padding:"6px 12px"})}>Сегодня</button>
-      <FinSeg value={view} onChange={setView} opts={[["month","Месяц"],["week","Неделя"],["crew","По сборщикам"]]}/>
-      <select value={fEmp} onChange={e=>setFEmp(e.target.value)} style={fIn({width:170})}><option value="all">Все сборщики</option>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select>
-      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="№ заказа / клиент" style={fIn({width:160})}/><div style={{flex:1}}/>
-      {can&&<><button onClick={()=>setAbsEd({emp:(emps[0]||{}).id,from:today,to:today,type:"off"})} style={fBtn(C.red,false)}>⛔ Отсутствие</button><button onClick={()=>newAt(today)} style={fBtn(C.accent,true)}>＋ Запись</button></>}</div>
-    <div style={{display:"flex",gap:10,flexWrap:"wrap",fontSize:11,color:C.muted,marginBottom:8}}>{MONT_TYPES.map(t=><span key={t[0]}><span style={{display:"inline-block",width:9,height:9,borderRadius:3,background:t[2],marginRight:4}}/>{t[1]}</span>)}<span><b style={{color:C.red}}>!</b> конфликт</span><span><span style={{display:"inline-block",width:10,height:10,borderRadius:"50%",border:"2px solid #22c55e",marginRight:4,verticalAlign:-1}}/>работал по смене</span></div>
-    {view==="month"&&<div style={{display:"grid",gridTemplateColumns:"repeat(7,minmax(0,1fr))",gap:4}}>
-      {CAL_WD.map((w,i)=><div key={w} style={{textAlign:"center",fontSize:11,fontWeight:900,color:i===6?C.red:C.muted,padding:"2px 0"}}>{w}</div>)}
-      {days.map(d=>{const inM=d.slice(0,7)===anchor.slice(0,7);const sun=new Date(d+"T12:00").getDay()===0;const L=dayItems(d);const A=dayAbs(d);
-        return <div key={d} onClick={()=>newAt(d)} onDragOver={e=>e.preventDefault()} onDrop={()=>onDrop(d)} style={{minHeight:110,background:sun?"rgba(239,68,68,0.07)":C.card,border:`1px solid ${d===today?C.accent:C.border}`,borderRadius:10,padding:5,opacity:inM?1:0.45,display:"flex",flexDirection:"column",gap:3,cursor:can?"copy":"default",minWidth:0}}>
-          <div style={{display:"flex",alignItems:"center",gap:4}}><b style={{fontSize:12,color:d===today?C.accent:sun?C.red:C.text}}>{+d.slice(8)}</b><div style={{flex:1}}/>{A.length>0&&<span title={A.map(a=>name(a.emp)).join(", ")} style={{fontSize:10,color:C.red,fontWeight:800}}>⛔{A.length}</span>}</div>
-          {A.length>0&&<div style={{fontSize:10,color:C.red,lineHeight:1.2}}>{A.map(a=><span key={a.id} onClick={e=>{e.stopPropagation();can&&window.confirm(`Убрать отсутствие: ${name(a.emp)} ${fDot(a.date)}?`)&&K.op(KX.absDel(a.id));}}>{name(a.emp).split(" ")[0]} нет; </span>)}</div>}
-          {L.map(it=><Chip key={it.id} it={it}/>)}</div>;})}</div>}
-    {view==="week"&&<div style={{display:"grid",gridTemplateColumns:mob?"1fr":"repeat(7,minmax(0,1fr))",gap:8}}>
-      {days.map(d=>{const sun=new Date(d+"T12:00").getDay()===0;const L=dayItems(d);const A=dayAbs(d);const fr=free(d);
-        return <div key={d} onDragOver={e=>e.preventDefault()} onDrop={()=>onDrop(d)} style={fCard({padding:8,borderColor:d===today?C.accent:C.border,background:sun?"rgba(239,68,68,0.06)":C.card,minWidth:0})}>
-          <div style={{display:"flex",alignItems:"center",marginBottom:6}}><b style={{color:d===today?C.accent:sun?C.red:C.text,fontSize:13.5,textTransform:"capitalize"}}>{cDayLbl(d)}</b><div style={{flex:1}}/>{can&&<button onClick={()=>newAt(d)} style={fBtn(C.accent,false,{padding:"1px 9px",minHeight:0})}>＋</button>}</div>
-          <div style={{display:"flex",flexDirection:"column",gap:5}}>{L.map(it=><Chip key={it.id} it={it} big/>)}</div>
-          {A.length>0&&<div style={{fontSize:11.5,color:C.red,marginTop:6,fontWeight:700}}>⛔ {A.map(a=>`${name(a.emp)} — ${(ABS_TYPES.find(x=>x[0]===a.type)||ABS_TYPES[2])[1].toLowerCase()}`).join(", ")}</div>}
-          {!sun&&fr.length>0&&<div style={{fontSize:11,color:C.dim,marginTop:6}}>свободны: {fr.map(e=>e.name.split(" ")[0]).join(", ")}</div>}
-          {!L.length&&!A.length&&<div style={{fontSize:11.5,color:C.dim}}>—</div>}</div>;})}</div>}
-    {view==="crew"&&<div style={fCard({padding:0,overflowX:"auto"})}><table className="fin-tbl" style={{minWidth:900,tableLayout:"fixed"}}><thead><tr><th style={{width:130}}>Сборщик</th>{days.map(d=><th key={d} style={{color:d===today?C.accent:new Date(d+"T12:00").getDay()===0?C.red:C.muted,textTransform:"capitalize"}}>{cDayLbl(d)}</th>)}</tr></thead>
-      <tbody>{emps.filter(e=>fEmp==="all"||e.id===fEmp).map(e=><tr key={e.id}><td style={{fontWeight:800,color:C.text,whiteSpace:"nowrap"}}><CrewAva name={e.name} color={col(e.id)} size={20}/> {e.name}</td>
-        {days.map(d=>{const a=isAbs(d,e.id);const L=items.filter(i=>i.date===d&&(i.crew||[]).includes(e.id)&&vis(i));
-          return <td key={d} onClick={()=>!a&&newAt(d,e.id)} onDragOver={ev=>ev.preventDefault()} onDrop={()=>onDrop(d)} style={{verticalAlign:"top",background:a?"rgba(239,68,68,0.12)":L.length>1?"rgba(245,158,11,0.08)":"transparent",cursor:can?"copy":"default",padding:4}}>
-            {a&&<div onClick={ev=>{ev.stopPropagation();can&&window.confirm(`Убрать отсутствие ${e.name} ${fDot(d)}?`)&&K.op(KX.absDel(a.id));}} style={{fontSize:11,color:C.red,fontWeight:800}}>⛔ {(ABS_TYPES.find(x=>x[0]===a.type)||ABS_TYPES[2])[1]}</div>}
-            <div style={{display:"flex",flexDirection:"column",gap:3}}>{L.map(it=><Chip key={it.id} it={it}/>)}</div></td>;})}</tr>)}</tbody></table></div>}
-    {ai&&<MontAI db={db} K={K} emps={emps} shifts={shifts} today={today} can={can} onEdit={x=>setEd(x)} onClose={()=>setAi(false)}/>}
-    {ed&&<MontEdit ed={ed} setEd={setEd} K={K} emps={emps} opts={opts} can={can} busy={busy} isAbs={isAbs} name={name} col={col}/>}
-    {absEd&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setAbsEd(null)}><div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(420px,100%)",padding:18})}>
-      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>⛔ Отсутствие</div>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8}}><div style={{gridColumn:"1/-1"}}><div style={fLbl}>Сборщик</div><select value={absEd.emp} onChange={e=>setAbsEd({...absEd,emp:e.target.value})} style={fIn()}>{emps.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></div>
-        <div><div style={fLbl}>С</div><input type="date" value={absEd.from} onChange={e=>setAbsEd({...absEd,from:e.target.value,to:absEd.to<e.target.value?e.target.value:absEd.to})} style={fIn()}/></div><div><div style={fLbl}>По</div><input type="date" value={absEd.to} min={absEd.from} onChange={e=>setAbsEd({...absEd,to:e.target.value})} style={fIn()}/></div>
-        <div style={{gridColumn:"1/-1"}}><FinSeg value={absEd.type} onChange={v=>setAbsEd({...absEd,type:v})} opts={ABS_TYPES}/></div></div>
-      <div style={{display:"flex",gap:8,marginTop:14}}><button onClick={()=>{const L=[];for(let d=absEd.from;d<=absEd.to&&L.length<62;d=calAdd(d,1))L.push({emp:absEd.emp,date:d,type:absEd.type});K.op(KX.absAdd(L));setAbsEd(null);}} style={fBtn(C.red,true,{flex:1,padding:11})}>✓ Сохранить</button><button onClick={()=>setAbsEd(null)} style={fBtn(C.muted,false)}>Отмена</button></div></div></div>}
-  </div>;}
-function MontEdit({ed,setEd,K,emps,opts,can,busy,isAbs,name,col}){const isNew=!ed.id;const set=p=>setEd({...ed,...p});
-  const save=()=>{if(!ed.order&&!ed.note.trim()&&ed.type!=="store"){window.alert("Укажите заказ или описание");return;}const base={date:ed.date,type:ed.type,order:ed.order||null,crew:ed.crew||[],time:(ed.time||"").trim(),note:(ed.note||"").trim()};
-    if(isNew){const L=[];let d=ed.date;for(let i=0;L.length<Math.max(1,+ed.days||1)&&i<40;i++){if(new Date(d+"T12:00").getDay()!==0)L.push({...base,date:d});d=calAdd(d,1);}K.op(KX.planAdd(L));}
-    else K.op(KX.planSet({id:ed.id,...base}));setEd(null);};
-  const tog=e=>set({crew:(ed.crew||[]).includes(e)?ed.crew.filter(x=>x!==e):[...(ed.crew||[]),e]});
-  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:10}} onClick={()=>setEd(null)}>
-    <div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(560px,100%)",padding:18,maxHeight:"94vh",overflowY:"auto"})}>
-      <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>{isNew?"＋ Новая запись":"Запись"} · {cDayLbl(ed.date)}</div>
-      <fieldset disabled={!can} style={{border:"none",padding:0,margin:0,display:"grid",gap:10}}>
-        <div style={{display:"flex",gap:5,flexWrap:"wrap"}}>{MONT_TYPES.map(t=><button key={t[0]} onClick={()=>set({type:t[0]})} style={{background:ed.type===t[0]?t[2]:`${t[2]}1a`,color:ed.type===t[0]?"#00132f":t[2],border:`1px solid ${t[2]}88`,borderRadius:9,padding:"6px 11px",fontWeight:800,fontSize:12.5,cursor:"pointer"}}>{t[1]}</button>)}</div>
-        <div style={{display:"grid",gridTemplateColumns:isNew?"1fr 1fr 90px":"1fr 1fr",gap:8}}>
-          <div><div style={fLbl}>Дата</div><input type="date" value={ed.date} onChange={e=>set({date:e.target.value})} style={fIn()}/></div>
-          <div><div style={fLbl}>Время</div><input value={ed.time||""} onChange={e=>set({time:e.target.value})} placeholder="13:00 / после обеда" style={fIn()}/></div>
-          {isNew&&<div><div style={fLbl}>Дней</div><input type="number" min={1} max={20} value={ed.days} onChange={e=>set({days:e.target.value})} style={fIn({textAlign:"center"})}/></div>}</div>
-        <div><div style={fLbl}>Заказ</div><FinOrderPick value={ed.order} onChange={v=>set({order:v})} opts={opts} placeholder="№ заказа или пусто (склад, Вияр…)"/></div>
-        <div><div style={fLbl}>Бригада</div><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{emps.map(e=>{const on=(ed.crew||[]).includes(e.id);const a=isAbs(ed.date,e.id);const b=busy(ed.date,e.id,ed.id);
-          return <button key={e.id} onClick={()=>tog(e.id)} title={a?"отсутствует":b.length?"уже занят: "+b.map(x=>(x.order?"№"+x.order+" ":"")+montType(x.type)[1]).join(", "):""} style={{display:"inline-flex",alignItems:"center",gap:6,background:on?`${col(e.id)}33`:"transparent",border:`1.5px solid ${on?col(e.id):a?C.red:b.length?"#f59e0b":C.border}`,color:a?C.red:C.text,borderRadius:20,padding:"4px 10px 4px 4px",fontSize:12.5,fontWeight:on?800:600,cursor:"pointer",textDecoration:a?"line-through":"none"}}>
-            <CrewAva name={e.name} color={col(e.id)} size={22}/>{e.name}{b.length>0&&!a&&<span style={{color:"#f59e0b",fontSize:10.5}}>● {b.map(x=>x.order?"№"+x.order:montType(x.type)[1]).join(",")}</span>}</button>;})}</div></div>
-        <div><div style={fLbl}>Примечание</div><input value={ed.note||""} onChange={e=>set({note:e.target.value})} placeholder="Вияр 14–17, столешница, регулировка карго…" style={fIn()}/></div>
-      </fieldset>
-      {can?<div style={{display:"flex",gap:8,marginTop:14,flexWrap:"wrap"}}><button onClick={save} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Сохранить</button>
-        {!isNew&&<button onClick={()=>{K.op(KX.planAdd([{date:calAdd(ed.date,new Date(calAdd(ed.date,1)+"T12:00").getDay()===0?2:1),type:ed.type,order:ed.order,crew:ed.crew,time:ed.time,note:ed.note}]));setEd(null);}} style={fBtn(C.blue,false)}>⧉ На след. день</button>}
-        {!isNew&&<button onClick={()=>{if(window.confirm("Удалить запись?")){K.op(KX.planDel(ed.id));setEd(null);}}} style={fBtn(C.red,false)}>Удалить</button>}
-        <button onClick={()=>setEd(null)} style={fBtn(C.muted,false)}>Отмена</button></div>
-      :<div style={{marginTop:12,display:"flex",justifyContent:"flex-end"}}><button onClick={()=>setEd(null)} style={fBtn(C.muted,false)}>Закрыть</button></div>}
-    </div></div>;}
-
-// ═══ ПРИЛОЖЕНИЕ СБОРЩИКА (#smena) — без входа в CRM, вход по личному PIN ═══
-async function crewRpc(fn,body){const r=await fetchT(`${SB_URL}/rest/v1/rpc/${fn}`,{method:"POST",headers:{"Content-Type":"application/json",apikey:SB_KEY,Authorization:`Bearer ${SB_KEY}`},body:JSON.stringify(body||{})},20000);
-  const j=await r.json().catch(()=>null);if(!r.ok)throw new Error((j&&(j.message||j.hint))||`HTTP ${r.status}`);if(j&&j.err)throw Object.assign(new Error(j.err),{auth:true});return j;}
-const CREW_LS="garno_crew_me",CREW_Q="garno_crew_q";
-function CrewApp(){
-  const [me,setMe]=useState(()=>{try{return JSON.parse(localStorage.getItem(CREW_LS)||"null");}catch{return null;}});
-  useEffect(()=>{C=DARK;document.body.style.background="#00132f";},[]);
-  const out=()=>{try{localStorage.removeItem(CREW_LS);}catch{}setMe(null);};
-  return <div className="fin-g crew-app" style={{minHeight:"100dvh",background:"radial-gradient(120% 60% at 50% 0%,#0b2a5c 0%,#00132f 60%)",color:"#fff",fontFamily:"'DM Sans','Segoe UI',sans-serif",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
-    <FinStyle/><style>{`.crew-app *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}.crew-app input,.crew-app select{font-size:16px!important}@keyframes crewPulse{0%,100%{box-shadow:0 0 0 0 rgba(34,197,94,.45)}50%{box-shadow:0 0 0 18px rgba(34,197,94,0)}}`}</style>
-    {me?<CrewHome me={me} onOut={out}/>:<CrewLogin onIn={m=>{try{localStorage.setItem(CREW_LS,JSON.stringify(m));}catch{}setMe(m);}}/>}
-  </div>;}
-function CrewLogin({onIn}){const [list,setList]=useState(null);const [err,setErr]=useState("");const [pick,setPick]=useState(null);const [pin,setPin]=useState("");const [busy,setBusy]=useState(false);
-  useEffect(()=>{crewRpc("garno_crew_emps",{}).then(setList).catch(e=>setErr(e.message));},[]);
-  const go=async()=>{if(!pin||busy)return;setBusy(true);setErr("");try{const s=await crewRpc("garno_crew",{p_emp:pick.id,p_pin:pin,p_op:"state",p_arg:{}});onIn({id:pick.id,name:pick.name,pin,emps:list});}catch(e){setErr(e.message);}finally{setBusy(false);}};
-  return <div style={{maxWidth:460,margin:"0 auto",padding:"30px 16px"}}>
-    <div style={{textAlign:"center",marginBottom:22}}><div style={{fontFamily:"'Russo One',sans-serif",fontSize:30,color:"#e3b860",letterSpacing:2}}>GARNO</div><div style={{fontSize:15,color:"#cbd5e1"}}>Смены бригады</div></div>
-    {err&&<div style={{background:"rgba(239,68,68,0.15)",border:"1px solid rgba(239,68,68,0.5)",color:"#fca5a5",borderRadius:12,padding:"10px 12px",marginBottom:12,fontSize:14}}>⚠ {err}</div>}
-    {!pick?<>{!list&&!err&&<div style={{textAlign:"center",color:"#94a3b8"}}>Загрузка…</div>}
-      <div style={{fontSize:13,color:"#94a3b8",marginBottom:8}}>Кто вы?</div>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>{(list||[]).map((e,i)=><button key={e.id} onClick={()=>{setPick(e);setPin("");setErr("");}} style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.3)",borderRadius:16,padding:"16px 10px",color:"#fff",display:"flex",flexDirection:"column",alignItems:"center",gap:8,cursor:"pointer"}}>
-        <CrewAva name={e.name} color={CREW_COLORS[i%CREW_COLORS.length]} size={44}/><span style={{fontWeight:800,fontSize:15}}>{e.name}</span>{!e.pin&&<span style={{fontSize:10.5,color:"#f59e0b"}}>PIN не задан</span>}</button>)}</div></>
-    :<div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.3)",borderRadius:20,padding:22,textAlign:"center"}}>
-      <div style={{fontSize:20,fontWeight:900,marginBottom:14}}>{pick.name}</div>
-      <input autoFocus type="text" inputMode="numeric" className="g-pin" autoComplete="off" name="garno-crew-pin" data-lpignore="true" value={pin} onChange={e=>setPin(e.target.value.replace(/\D/g,""))} onKeyDown={e=>e.key==="Enter"&&go()} placeholder="PIN" style={{width:"100%",background:"rgba(255,255,255,0.08)",border:"1px solid rgba(191,164,126,0.5)",borderRadius:14,padding:14,color:"#fff",fontSize:28,textAlign:"center",letterSpacing:10,outline:"none"}}/>
-      <button onClick={go} disabled={busy} style={{width:"100%",marginTop:12,background:"linear-gradient(135deg,#bfa47e,#e3b860)",color:"#00132f",border:"none",borderRadius:14,padding:15,fontSize:17,fontWeight:900,cursor:"pointer"}}>{busy?"Проверяю…":"Войти"}</button>
-      <button onClick={()=>setPick(null)} style={{marginTop:10,background:"none",border:"none",color:"#94a3b8",fontSize:14,cursor:"pointer"}}>← другой сотрудник</button></div>}
-    <div style={{fontSize:12,color:"#64748b",textAlign:"center",marginTop:22,lineHeight:1.5}}>PIN выдаёт администратор. Чтобы открыть как приложение: Safari → «Поделиться» → «На экран Домой».</div>
-  </div>;}
-function CrewHome({me,onOut}){
-  const [S,setS]=useState(null);const [err,setErr]=useState("");const [now,setNow]=useState(Date.now());const [tab,setTab]=useState("shift");const [sheet,setSheet]=useState(null);const [ask,setAsk]=useState(null);const [busy,setBusy]=useState(false);const [toast,setToast]=useState("");
-  const [q,setQ]=useState(()=>{try{return JSON.parse(localStorage.getItem(CREW_Q)||"[]");}catch{return [];}});
-  const [consent,setConsent]=useState(()=>{try{return localStorage.getItem("garno_geo_ok")||"";}catch{return "";}});
-  const off=useRef(0);const call=(op,arg)=>crewRpc("garno_crew",{p_emp:me.id,p_pin:me.pin,p_op:op,p_arg:arg||{}});
-  const load=async()=>{try{const s=await call("state");off.current=s.now-Date.now();setS(s);setErr("");}catch(e){if(e.auth){window.alert(e.message);onOut();}else setErr(e.message);}};
-  const saveQ=L=>{setQ(L);try{localStorage.setItem(CREW_Q,JSON.stringify(L));}catch{}};
-  const flushQ=async()=>{let L=[];try{L=JSON.parse(localStorage.getItem(CREW_Q)||"[]");}catch{}if(!L.length)return;const rest=[];for(const e of L){try{await call("ev",e);}catch(x){if(x.auth)continue;rest.push(e);}}saveQ(rest);if(rest.length<L.length)load();};
-  useEffect(()=>{load();flushQ();const id=setInterval(()=>setNow(Date.now()),1000);const r=setInterval(()=>{if(document.visibilityState==="visible"){load();flushQ();}},60000);
-    const vis=()=>{if(document.visibilityState==="visible"){load();flushQ();}};document.addEventListener("visibilitychange",vis);return()=>{clearInterval(id);clearInterval(r);document.removeEventListener("visibilitychange",vis);};},[]);
-  const tnow=now+off.current;
-  const evs=useMemo(()=>{const srv=(S&&S.ev)||[];const ids=new Set(srv.map(e=>e.id));return [...srv,...q.filter(e=>!ids.has(e.id)).map(e=>({...e,emp:me.id,pending:true}))];},[S,q]);
-  const shifts=useMemo(()=>crewShifts(evs,tnow),[evs,Math.floor(tnow/15000)]);
-  const open=shifts.find(s=>s.open);const cur=open?crewCalc(open,tnow):null;const today=fIso(new Date(tnow));
-  const todayMs=shifts.filter(s=>s.day===today).reduce((a,s)=>a+(s.open?crewCalc(s,tnow).work:s.work),0);
-  const lastAuto=shifts.filter(s=>s.auto&&tnow-s.endAt<3*86400000).slice(-1)[0];
-  // позиция раз в 5 минут, пока открыто приложение и идёт смена
-  useEffect(()=>{if(!open||consent!=="yes")return;const ping=async()=>{if(document.visibilityState!=="visible")return;const g=await crewGeo(10000);if(g.g)call("pos",{g:g.g,dev:crewDev()}).catch(()=>{});};ping();const id=setInterval(ping,CREW_PING);return()=>clearInterval(id);},[!!open,consent]);
-  const flash=m=>{setToast(m);setTimeout(()=>setToast(""),2500);};
-  const send=async(kind,extra)=>{setBusy(true);const g=consent==="yes"||kind==="start"||kind==="close"?await crewGeo():{ge:"без геопозиции"};
-    const e={id:fid(),kind,at:Date.now()+off.current,dev:crewDev(),...(g.g?{g:g.g}:{ge:g.ge}),...(extra||{})};
-    if(g.g&&consent!=="yes"){setConsent("yes");try{localStorage.setItem("garno_geo_ok","yes");}catch{}}
-    try{await call("ev",e);await load();flash(kind==="start"?"✓ Смена начата":kind==="close"?"✓ Смена закрыта":kind==="lunch"?"🍽 Приятного аппетита":"✓ Заказ сменён");}
-    catch(x){if(x.auth){window.alert(x.message);onOut();return;}saveQ([...q,e]);flash("⏳ Нет связи — отправлю, когда появится интернет");}
-    finally{setBusy(false);setAsk(null);setSheet(null);}};
-  const orders=(S&&S.orders)||[];const plan=((S&&S.plan)||[]).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.time||"").localeCompare(String(b.time||"")));
-  const ename=id=>((me.emps||[]).find(e=>e.id===id)||{name:"?"}).name;
-  const B=(bg,x={})=>({width:"100%",border:"none",borderRadius:18,padding:"16px",fontSize:17,fontWeight:900,cursor:"pointer",color:"#00132f",background:bg,...x});
-  const card={background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14};
-  if(!S&&!err)return <div style={{padding:40,textAlign:"center",color:"#94a3b8"}}>Загрузка…</div>;
-  return <div style={{maxWidth:520,margin:"0 auto",padding:"12px 14px 96px"}}>
-    <div style={{display:"flex",alignItems:"center",gap:10,marginBottom:12}}><CrewAva name={me.name} color="#e3b860" size={38}/><div style={{flex:1}}><div style={{fontWeight:900,fontSize:17}}>{me.name}</div><div style={{fontSize:12,color:"#94a3b8"}}>{new Date(tnow).toLocaleDateString("ru-RU",{weekday:"long",day:"numeric",month:"long"})}</div></div>
-      <button onClick={()=>{load();flushQ();}} style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",color:"#fff",borderRadius:12,width:40,height:40,fontSize:16}}>↻</button>
-      <button onClick={()=>window.confirm("Выйти из аккаунта на этом телефоне?")&&onOut()} style={{background:"none",border:"none",color:"#64748b",fontSize:13}}>выйти</button></div>
-    {err&&<div style={{...card,borderColor:"rgba(239,68,68,0.5)",color:"#fca5a5",marginBottom:10,fontSize:13}}>⚠ Нет связи с сервером: {err}</div>}
-    {q.length>0&&<div style={{...card,borderColor:"rgba(245,158,11,0.5)",color:"#fbbf24",marginBottom:10,fontSize:13}}>⏳ {q.length} действ. ждут отправки — нужен интернет</div>}
-    {lastAuto&&!open&&<div style={{...card,background:"rgba(239,68,68,0.12)",borderColor:"rgba(239,68,68,0.55)",marginBottom:10,fontSize:13.5}}><b style={{color:"#f87171"}}>! Смена {fDot(lastAuto.day)} не была закрыта</b><br/>Она закрыта автоматически на 19:00. Если работали дольше — скажите администратору.</div>}
-    {tab==="shift"&&<>
-      {consent!=="yes"&&<div style={{...card,marginBottom:12,borderColor:"rgba(56,189,248,0.5)"}}><div style={{fontWeight:900,marginBottom:6}}>📍 Геопозиция</div><div style={{fontSize:13.5,color:"#cbd5e1",lineHeight:1.5}}>Приложение передаёт место только когда вы нажимаете «Начать / Обед / Закрыть смену» и пока оно открыто во время смены. В фоне и после смены — нет.</div>
-        <button onClick={async()=>{const g=await crewGeo();if(g.g){setConsent("yes");try{localStorage.setItem("garno_geo_ok","yes");}catch{}flash("✓ Доступ к геопозиции есть");}else{setConsent("no");window.alert("Геопозиция: "+g.ge+".\nВключите: Настройки → Конфиденциальность → Службы геолокации → Safari (или это приложение) → «При использовании».");}}} style={B("#38bdf8",{marginTop:10,padding:12,fontSize:15})}>Разрешить геопозицию</button></div>}
-      <div style={{...card,textAlign:"center",padding:"22px 14px",marginBottom:12,borderColor:open?(cur.onLunch?"rgba(245,158,11,0.6)":"rgba(34,197,94,0.6)"):"rgba(191,164,126,0.25)"}}>
-        <div style={{fontSize:13,color:"#94a3b8",fontWeight:800,textTransform:"uppercase",letterSpacing:1}}>Отработано сегодня</div>
-        <div style={{fontSize:52,fontWeight:900,fontVariantNumeric:"tabular-nums",letterSpacing:1,color:open?(cur.onLunch?"#f59e0b":"#4ade80"):"#fff",lineHeight:1.15}}>{cHMS(todayMs)}</div>
-        {open?<div style={{marginTop:6,fontSize:15}}>{cur.onLunch?<span style={{color:"#f59e0b",fontWeight:900}}>🍽 Обед до {cT(open.lunch.to)} · ещё {cAgo(open.lunch.to-tnow)}</span>
-          :<><span style={{color:"#4ade80",fontWeight:900}}>● На смене</span> с {cT(open.start)}<div style={{marginTop:6,fontSize:16}}><b style={{color:"#e3b860"}}>{cur.cur.order?"№"+cur.cur.order:"Без заказа"}</b> · {crewStage(cur.cur.stage)[1]}{(orders.find(o=>o.num===cur.cur.order)||{}).client?<div style={{fontSize:13,color:"#94a3b8"}}>{(orders.find(o=>o.num===cur.cur.order)||{}).client}</div>:null}</div></>}</div>
-        :<div style={{marginTop:6,fontSize:14,color:"#94a3b8"}}>Смена не начата</div>}</div>
-      {!open&&<button disabled={busy} onClick={()=>setSheet({kind:"start",order:(plan.find(p=>p.date===today&&p.order)||{}).order||null,stage:(()=>{const tp=plan.find(p=>p.date===today);return tp&&montType(tp.type)[3]||"workshop";})()})} style={B("linear-gradient(135deg,#22c55e,#4ade80)",{padding:"24px 16px",fontSize:22,animation:"crewPulse 2.2s infinite"})}>▶ Начать смену</button>}
-      {open&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
-        {!open.lunch&&<button disabled={busy} onClick={()=>setAsk({kind:"lunch",t:"Начать обед?",s:"Обед — 1 час. Время обеда не оплачивается."})} style={B("linear-gradient(135deg,#f59e0b,#fbbf24)")}>🍽 Обед</button>}
-        <button disabled={busy||cur.onLunch} onClick={()=>setSheet({kind:"switch",order:cur.cur.order,stage:cur.cur.stage})} style={B("rgba(56,189,248,0.9)",{gridColumn:open.lunch?"1/-1":"auto",opacity:cur.onLunch?0.4:1})}>🔁 Сменить заказ</button></div>}
-      {open&&cur.lunchDone&&<button disabled={busy} onClick={()=>setAsk({kind:"close",t:"Закрыть смену?",s:`Сегодня отработано ${cHM(todayMs)}. Будет записано время, место и телефон, с которого закрыта смена.`})} style={B("linear-gradient(135deg,#dc2626,#ef4444)",{marginTop:12,padding:"26px 16px",fontSize:22,color:"#fff"})}>■ Закрыть смену</button>}
-      {open&&!cur.lunchDone&&!cur.onLunch&&<button disabled={busy} onClick={()=>setAsk({kind:"close",t:"Закрыть смену без обеда?",s:`Обед не отмечен. Отработано ${cHM(todayMs)}.`})} style={{marginTop:14,width:"100%",background:"none",border:"1px solid rgba(239,68,68,0.5)",color:"#f87171",borderRadius:14,padding:12,fontSize:14,fontWeight:800}}>■ Закрыть смену без обеда</button>}
-      {plan.filter(p=>p.date===today).length>0&&<div style={{...card,marginTop:14}}><div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ПЛАН НА СЕГОДНЯ</div>{plan.filter(p=>p.date===today).map(p=><CrewPlanRow key={p.id} p={p} orders={orders} ename={ename} me={me}/>)}</div>}
-      <div style={{fontSize:11.5,color:"#64748b",textAlign:"center",marginTop:16,lineHeight:1.5}}>Если не закрыть смену до 23:00, она закроется автоматически на 19:00 и будет отмечена для администратора.</div>
-    </>}
-    {tab==="log"&&<CrewMyLog shifts={shifts} evs={evs}/>}
-    {tab==="money"&&<CrewMyMoney S={S} shifts={shifts} tnow={tnow}/>}
-    {tab==="plan"&&<div>{plan.length?plan.map(p=><div key={p.id} style={{...card,marginBottom:8}}><div style={{fontSize:12.5,color:p.date===today?"#e3b860":"#94a3b8",fontWeight:800,textTransform:"capitalize"}}>{cDayLbl(p.date)}{p.date===today?" · сегодня":""}</div><CrewPlanRow p={p} orders={orders} ename={ename} me={me}/></div>):<div style={{...card,color:"#94a3b8",textAlign:"center"}}>В календаре монтажа для вас пока ничего нет</div>}
-      {((S&&S.abs)||[]).length>0&&<div style={{...card,marginTop:8,color:"#f87171",fontSize:13}}>⛔ Отсутствие: {(S.abs||[]).map(a=>fDot(a.date).slice(0,5)).join(", ")}</div>}</div>}
-    {toast&&<div style={{position:"fixed",left:"50%",bottom:"calc(90px + env(safe-area-inset-bottom))",transform:"translateX(-50%)",background:"#0b2a5c",border:"1px solid #e3b860",color:"#fff",borderRadius:14,padding:"10px 16px",fontWeight:800,zIndex:50,whiteSpace:"nowrap"}}>{toast}</div>}
-    <div style={{position:"fixed",left:0,right:0,bottom:0,background:"rgba(0,10,30,0.96)",borderTop:"1px solid rgba(191,164,126,0.25)",display:"flex",paddingBottom:"env(safe-area-inset-bottom)",zIndex:40}}>
-      {[["shift","⏱","Смена"],["log","📒","Журнал"],["money","💰","Часы и деньги"],["plan","📅","План"]].map(([k,i,l])=><button key={k} onClick={()=>setTab(k)} style={{flex:1,background:"none",border:"none",color:tab===k?"#e3b860":"#94a3b8",padding:"9px 2px 8px",display:"flex",flexDirection:"column",alignItems:"center",gap:2,fontSize:11,fontWeight:tab===k?900:600}}><span style={{fontSize:20}}>{i}</span>{l}</button>)}</div>
-    {sheet&&<CrewPick sheet={sheet} setSheet={setSheet} orders={orders} plan={plan.filter(p=>p.date===today)} busy={busy} onGo={(o,st)=>setAsk({kind:sheet.kind,t:sheet.kind==="start"?"Действительно начать смену?":"Сменить заказ?",s:`${o?"№"+o+((orders.find(x=>x.num===o)||{}).client?" · "+(orders.find(x=>x.num===o)||{}).client:""):"Без заказа"} · ${crewStage(st)[1]}`,extra:{order:o||null,stage:st}})}/>}
-    {ask&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:60,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>!busy&&setAsk(null)}>
-      <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"20px 16px calc(20px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520}}>
-        <div style={{fontSize:20,fontWeight:900,marginBottom:6}}>{ask.t}</div><div style={{fontSize:14.5,color:"#cbd5e1",marginBottom:16,lineHeight:1.45}}>{ask.s}</div>
-        <button disabled={busy} onClick={()=>send(ask.kind,ask.extra)} style={B(ask.kind==="close"?"linear-gradient(135deg,#dc2626,#ef4444)":ask.kind==="lunch"?"linear-gradient(135deg,#f59e0b,#fbbf24)":"linear-gradient(135deg,#22c55e,#4ade80)",{color:ask.kind==="close"?"#fff":"#00132f"})}>{busy?"📍 Определяю место…":"Да, подтверждаю"}</button>
-        <button disabled={busy} onClick={()=>setAsk(null)} style={{width:"100%",marginTop:8,background:"none",border:"none",color:"#94a3b8",fontSize:15,padding:10}}>Отмена</button></div></div>}
-  </div>;}
-function CrewPlanRow({p,orders,ename,me}){const T=montType(p.type);const o=orders.find(x=>x.num===p.order);
-  return <div style={{display:"flex",gap:8,alignItems:"flex-start",padding:"5px 0"}}><span style={{width:5,alignSelf:"stretch",borderRadius:3,background:T[2]}}/><div style={{flex:1}}>
-    <div style={{fontWeight:900,fontSize:15}}>{p.order&&<span style={{color:"#e3b860"}}>№{p.order} </span>}<span style={{color:T[2]}}>{T[1]}</span>{p.time&&<span style={{color:"#94a3b8",fontWeight:600}}> · {p.time}</span>}</div>
-    {o&&o.client&&<div style={{fontSize:13,color:"#cbd5e1"}}>{o.client}</div>}{p.note&&<div style={{fontSize:13,color:"#94a3b8"}}>{p.note}</div>}
-    {(p.crew||[]).length>1&&<div style={{fontSize:12,color:"#94a3b8",marginTop:2}}>с вами: {(p.crew||[]).filter(x=>x!==me.id).map(ename).join(", ")}</div>}</div></div>;}
-function CrewPick({sheet,setSheet,orders,plan,onGo,busy}){const [q,setQ]=useState("");const [o,setO]=useState(sheet.order||null);const [st,setSt]=useState(sheet.stage||"workshop");const ql=q.trim().toLowerCase();
-  const L=orders.filter(x=>!ql||x.num.includes(ql)||String(x.client||"").toLowerCase().includes(ql)).slice(0,ql?40:12);
-  const row=(num,label,sub,onClick,on)=><button key={num+label} onClick={onClick} style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",background:on?"rgba(227,184,96,0.18)":"rgba(255,255,255,0.04)",border:`1.5px solid ${on?"#e3b860":"rgba(255,255,255,0.1)"}`,borderRadius:13,padding:"11px 12px",color:"#fff",marginBottom:6}}>
-    <b style={{color:"#e3b860",fontSize:16,minWidth:58}}>{num}</b><span style={{flex:1,fontSize:14}}>{label}{sub&&<div style={{fontSize:12,color:"#94a3b8"}}>{sub}</div>}</span>{on&&<span style={{color:"#e3b860",fontSize:18}}>✓</span>}</button>;
-  return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:55,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>setSheet(null)}>
-    <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"16px 14px calc(16px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520,maxHeight:"90dvh",display:"flex",flexDirection:"column"}}>
-      <div style={{fontSize:19,fontWeight:900,marginBottom:10}}>{sheet.kind==="start"?"Начать смену":"Сменить заказ"}</div>
-      <div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ТИП РАБОТЫ</div>
-      <div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:8,marginBottom:12}}>{CREW_STAGES.map(s=><button key={s[0]} onClick={()=>setSt(s[0])} style={{background:st===s[0]?s[3]:"rgba(255,255,255,0.05)",color:st===s[0]?"#00132f":"#fff",border:`1.5px solid ${s[3]}`,borderRadius:13,padding:"12px",fontSize:16,fontWeight:900}}>{s[0]==="install"?"🔧 ":"🏭 "}{s[1]}</button>)}</div>
-      <div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЗАКАЗ</div>
-      <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 № заказа или фамилия клиента" style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:12,padding:"11px 12px",color:"#fff",outline:"none",marginBottom:8}}/>
-      <div style={{overflowY:"auto",flex:1,minHeight:120}}>
-        {!ql&&plan.filter(p=>p.order).map(p=>row("№"+p.order,"по плану: "+montType(p.type)[1]+(p.time?" · "+p.time:""),(orders.find(x=>x.num===p.order)||{}).client,()=>{setO(p.order);if(montType(p.type)[3])setSt(montType(p.type)[3]);},o===p.order))}
-        {row("—","Без заказа (цех, склад)",null,()=>setO(null),o===null)}
-        {L.map(x=>row("№"+x.num,x.client||"",null,()=>setO(x.num),o===x.num))}</div>
-      <button disabled={busy} onClick={()=>onGo(o,st)} style={{marginTop:10,width:"100%",border:"none",borderRadius:16,padding:16,fontSize:17,fontWeight:900,color:"#00132f",background:"linear-gradient(135deg,#22c55e,#4ade80)"}}>Далее →</button></div></div>;}
-function CrewMyLog({shifts,evs}){const list=[...shifts].reverse().slice(0,45);
-  return <div>{list.map(s=><div key={s.id} style={{background:s.auto?"rgba(239,68,68,0.1)":"rgba(255,255,255,0.05)",border:`1px solid ${s.auto?"rgba(239,68,68,0.5)":"rgba(191,164,126,0.2)"}`,borderRadius:16,padding:12,marginBottom:8}}>
-    <div style={{display:"flex",alignItems:"center"}}><b style={{textTransform:"capitalize",fontSize:15}}>{cDayLbl(s.day)}</b><div style={{flex:1}}/><b style={{fontSize:17,color:s.open?"#4ade80":"#fff",fontVariantNumeric:"tabular-nums"}}>{cHM(s.work)}</b></div>
-    {s.auto&&<div style={{color:"#f87171",fontWeight:800,fontSize:13,marginTop:4}}>! Не закрыта до 23:00 — засчитано до 19:00</div>}
-    <div style={{marginTop:6,display:"flex",flexDirection:"column",gap:3}}>{s.evs.map(e=>{const K=CREW_KIND[e.kind]||["•",e.kind,"#94a3b8"];return <div key={e.id} style={{display:"flex",gap:8,fontSize:13,color:"#cbd5e1"}}><span style={{minWidth:42,fontVariantNumeric:"tabular-nums",color:"#fff"}}>{cT(e.at)}</span><span style={{color:K[2],fontWeight:800}}>{K[0]} {K[1]}</span>{e.order&&<span style={{color:"#e3b860"}}>№{e.order}</span>}{e.stage&&<span>{crewStage(e.stage)[1]}</span>}{e.pending&&<span style={{color:"#fbbf24"}}>⏳</span>}{(e.kind==="start"||e.kind==="close")&&<span style={{color:e.g?"#4ade80":"#f87171"}}>{e.g?"📍":"📍✕"}</span>}</div>;})}
-      {s.auto&&<div style={{fontSize:13,color:"#f87171"}}><span style={{minWidth:42,display:"inline-block"}}>19:00</span> ! закрыта автоматически</div>}</div></div>)}
-    {!list.length&&<div style={{textAlign:"center",color:"#94a3b8",padding:30}}>Смен пока нет</div>}</div>;}
-function CrewMyMoney({S,shifts,tnow}){if(!S)return null;const emp=S.emp;const pw=S.pw||[];const d=fIso(new Date(tnow));const h=fHalf(d);const [y,m]=d.split("-").map(Number);const cm=fMonthRange(d.slice(0,7));const pm=fMonthRange(fIso(new Date(y,m-2,1)).slice(0,7));
-  const mn=d=>new Date(d+"T12:00").toLocaleDateString("ru-RU",{month:"long"});const blocks=[[`Эта половина месяца · ${fDot(h.start).slice(0,5)}–${fDot(h.end).slice(0,5)}`,h.start,h.end],[`Этот месяц · ${mn(cm.from)}`,cm.from,cm.to],[`Прошлый месяц · ${mn(pm.from)}`,pm.from,pm.to]];
-  const st=(from,to)=>{const ps=(S.periods||[]).filter(p=>p.start>=from&&p.end<=to);if(!ps.length)return null;return ps.map(p=>{const T=FIN_TS_ST[p.status]||FIN_TS_ST.draft;return <span key={p.id} style={{color:p.status==="paid"?"#4ade80":"#fbbf24",fontWeight:800,marginRight:8}}>{fDot(p.start).slice(0,5)}–{fDot(p.end).slice(0,5)}: {p.status==="paid"?"выплачено ✓":p.status==="approved"?"утверждено, ждёт выплаты":"не выплачено"}</span>;});};
-  const cm2=crewStats(shifts,emp,cm.from,cm.to,pw);
-  return <div>
-    <div style={{fontSize:13,color:"#94a3b8",marginBottom:8}}>Ставка сейчас: <b style={{color:"#e3b860"}}>{finRateAt(emp,d)} zł/ч</b></div>
-    {blocks.map(([t,a,b])=>{const X=crewStats(shifts,emp,a,b,pw);return <div key={t} style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}>
-      <div style={{fontSize:13,color:"#94a3b8",fontWeight:800}}>{t}</div>
-      <div style={{display:"flex",alignItems:"baseline",gap:14,marginTop:4}}><div><span style={{fontSize:30,fontWeight:900}}>{cHM(X.ms)}</span> <span style={{color:"#94a3b8"}}>ч</span></div><div style={{flex:1}}/><div style={{fontSize:24,fontWeight:900,color:"#e3b860"}}>{fmtZ(X.total)}</div></div>
-      {X.extra>0&&<div style={{fontSize:12.5,color:"#94a3b8"}}>по ставке {fmtZ(X.money)} + доплаты {fmtZ(X.extra)}</div>}
-      <div style={{fontSize:12.5,marginTop:4}}>{st(a,b)}</div></div>;})}
-    <div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЭТОТ МЕСЯЦ ПО ТИПАМ РАБОТ</div>
-      {CREW_STAGES.map(s=><div key={s[0]} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:s[3],fontWeight:800}}>{s[1]}</span><b>{cHM(cm2.bySt[s[0]]||0)}</b></div>)}</div>
-    <div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЭТОТ МЕСЯЦ ПО ЗАКАЗАМ</div>
-      {Object.entries(cm2.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,v])=><div key={k} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:k?"#e3b860":"#94a3b8",fontWeight:800}}>{k?"№"+k:"Без заказа"}</span><b>{cHM(v)}</b></div>)}
-      {!Object.keys(cm2.byOrd).length&&<div style={{color:"#64748b"}}>—</div>}</div>
-    {pw.filter(x=>x.date>=pm.from).length>0&&<div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ДОПЛАТЫ</div>
-      {pw.filter(x=>x.date>=pm.from).sort((a,b)=>a.date<b.date?1:-1).map((x,i)=><div key={i} style={{display:"flex",gap:8,fontSize:14,padding:"3px 0"}}><span style={{color:"#94a3b8",minWidth:46}}>{fDot(x.date).slice(0,5)}</span><span style={{flex:1}}>{x.order?<b style={{color:"#e3b860"}}>№{x.order} </b>:null}{x.note}</span><b>{fmtZ(+x.amount)}</b></div>)}</div>}
-  </div>;}
-
-// ── открытие разделов «Монтаж» и «Бригада» для всех: 02.12.2026 15:00 (Варшава) ──
-const CREW_OPEN_AT=new Date("2026-12-02T15:00:00+01:00").getTime();
-const crewOpen=()=>{if(Date.now()>=CREW_OPEN_AT)return true;try{return localStorage.getItem("garno_crew_early")==="1";}catch{return false;}};
-const navOn=n=>(n.key!=="crew"&&n.key!=="montage")||crewOpen();
-const VZ={ws:"#c08a2e",inst:"#3a8fd6"}; // цвета графиков: проверены на дальтонизм и контраст (тёмная/светлая тема)
-function CrmKpi({v,l,c,sub}){return <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:"12px 14px",minWidth:0}}>
-  <div style={{fontSize:24,fontWeight:900,color:c||C.text,lineHeight:1.1,fontVariantNumeric:"tabular-nums"}}>{v}</div>
-  <div style={{fontSize:10,fontWeight:800,color:C.muted,textTransform:"uppercase",letterSpacing:0.6,marginTop:4}}>{l}</div>{sub&&<div style={{fontSize:11,color:C.dim,marginTop:2}}>{sub}</div>}</div>;}
-const crmBar={background:C.card,border:`1px solid ${C.border}`,borderRadius:16,padding:10,display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:12};
-
-// ═══ ПОМОЩНИК ПЛАНИРОВАНИЯ МОНТАЖЕЙ ═══
-// Работает в браузере по правилам и баллам (без внешнего ИИ): приоритет заказов → свободные сборщики →
-// опыт монтажа / знание заказа / загрузка недели / привычные пары. Только ПРЕДЛАГАЕТ: в календарь
-// попадает лишь то, что нажали «Принять». Нет данных — формулирует вопрос менеджеру заказа.
-const AI_FIELD=["install","fix","deliv","measure"];
-const aiWork=d=>new Date(d+"T12:00").getDay()!==0;
-const aiNextWork=(d,k=1)=>{let x=d;let n=0;while(n<k){x=calAdd(x,1);if(aiWork(x))n++;}return x;};
-const aiDiff=(a,b)=>Math.round((new Date(a+"T12:00")-new Date(b+"T12:00"))/86400000);
-function aiOrder(o){const f=o.f||{};return {num:String(o.num),client:o.client||"",mgr:(o.resp||{}).manager||"",amount:+f.amount||+o.amount||0,mp:f.montagePlan||null,mf:f.montageFact||null,ap:f.assemblyPlan||null,af:f.assemblyFact||null,days:+f.montageDays||0,dep:f.deposit||f.depositDate||null,done:!!f.montageFact||o.status==="done"||o.status==="closed"||o.deleted};}
-function montAssist({orders,plan,abs,emps,shifts,today}){
-  const H=calAdd(today,21);const out={sugg:[],warn:[],ask:[]};const nm=id=>(emps.find(e=>e.id===id)||{name:"?"}).name.split(" ")[0];
-  const items=plan||[];const A=abs||[];const absOn=(d,e)=>A.some(a=>a.date===d&&a.emp===e);
-  const occ={};items.forEach(i=>(i.crew||[]).forEach(e=>{(occ[i.date]=occ[i.date]||{})[e]=(occ[i.date][e]||0)+1;}));
-  const isFree=(d,e)=>!absOn(d,e)&&!(occ[d]||{})[e];
-  // профиль сборщика за 90 дней: доля монтажа, заказы, пары
-  const lim=calAdd(today,-90);const prof={};emps.forEach(e=>{const L=(shifts[e.id]||[]).filter(s=>s.day>=lim);let ins=0,all=0;const ord=new Set();L.forEach(s=>{all+=s.work;Object.entries(s.by).forEach(([k,ms])=>{const [o,st]=k.split("|");if(st==="install")ins+=ms;if(o)ord.add(o);});});
-    items.filter(i=>(i.crew||[]).includes(e.id)&&i.order).forEach(i=>ord.add(String(i.order)));prof[e.id]={inst:all?ins/all:(items.some(i=>(i.crew||[]).includes(e.id)&&(i.type==="install"||i.type==="fix"))?0.5:0.3),ord};});
-  const pair={};items.filter(i=>i.date>=calAdd(today,-120)&&(i.crew||[]).length>1).forEach(i=>{const c=i.crew;for(const a of c)for(const b of c)if(a!==b)pair[a+"|"+b]=(pair[a+"|"+b]||0)+1;});
-  const wk=d=>calMon(d);const load=(e,d)=>{const w=wk(d);let n=0;for(let i=0;i<7;i++){const x=calAdd(w,i);if((occ[x]||{})[e])n++;}return n;};
-  const ords=(orders||[]).map(aiOrder).filter(o=>!o.done);const byNum={};ords.forEach(o=>{byNum[o.num]=o;});
-  const ask=(o,text,lvl)=>out.ask.push({key:`a:${o.num}:${text.slice(0,24)}`,num:o.num,mgr:o.mgr||"—",client:o.client,text,lvl:lvl||"info"});
-  // ── 1) вопросы и спрос ──
-  const demand=[];
-  ords.forEach(o=>{const planned=items.filter(i=>String(i.order)===o.num&&(i.type==="install"||i.type==="fix"));const fut=planned.filter(i=>i.date>=today);
-    if(o.mp&&o.ap&&!o.af&&o.mp<o.ap){out.warn.push({key:`w:ap:${o.num}`,lvl:"red",num:o.num,text:`№${o.num}: монтаж ${fDot(o.mp)} раньше сборки на производстве ${fDot(o.ap)}`});ask(o,`Монтаж стоит на ${fDot(o.mp)}, а сборка на производстве — ${fDot(o.ap)}. Какую дату монтажа ставим?`,"red");}
-    if(o.mp&&o.mp<today&&!fut.length){const was=planned.some(i=>i.date<today);ask(o,was?`Монтаж по плану был ${fDot(o.mp)} — он сделан? Отметьте факт монтажа в заказе или дайте новую дату.`:`Плановый монтаж ${fDot(o.mp)} прошёл, в календаре его нет. Монтаж сделан или переносим?`,"red");if(!was)demand.push({o,urgent:true,overdue:aiDiff(today,o.mp)});return;}
-    if(!o.mp){if(o.ap||o.af||o.dep){ask(o,`Нет плановой даты монтажа${o.ap?` (сборка на производстве ${fDot(o.ap)})`:""}. Когда клиенту удобно?`,o.ap&&aiDiff(o.ap,today)<=14?"red":"info");if(o.ap&&!fut.length)demand.push({o,noDate:true});}return;}
-    if(fut.length){const d0=fut.map(i=>i.date).sort()[0];if(d0!==o.mp)out.warn.push({key:`w:mp:${o.num}:${d0}`,lvl:"info",num:o.num,text:`№${o.num}: в календаре монтаж ${fDot(d0)}, в заказе — ${fDot(o.mp)}. Обновить дату в заказе?`});return;}
-    if(o.mp<=H)demand.push({o});});
-  demand.forEach(x=>{const o=x.o;const tgt=x.noDate?aiNextWork(o.ap,3):o.mp;x.target=tgt<today?aiNextWork(today):tgt;x.days=o.days||(o.amount&&o.amount<25000?1:o.amount&&o.amount<60000?2:o.amount?3:2);x.est=!o.days;
-    x.pri=(x.urgent?100+(x.overdue||0):60-Math.max(0,aiDiff(x.target,today)))+Math.min(15,o.amount/10000);});
-  demand.sort((a,b)=>b.pri-a.pri);
-  // ── 2) подбор даты и бригады ──
-  demand.forEach(x=>{const o=x.o;let best=null;const earliest=[aiNextWork(today),o.af?null:o.ap?aiNextWork(o.ap):null].filter(Boolean).sort().slice(-1)[0];
-    let start=calAdd(x.target,-2);if(start<earliest)start=earliest;
-    for(let k=0,d=start;k<14;k++,d=calAdd(d,1)){if(!aiWork(d))continue;const days=[d];while(days.length<x.days)days.push(aiNextWork(days[days.length-1]));if(days[days.length-1]>calAdd(H,10))break;
-      const cand=emps.filter(e=>days.every(dd=>isFree(dd,e.id)));if(!cand.length)continue;
-      const sc=e=>{const p=prof[e.id]||{inst:0.3,ord:new Set()};return p.inst*4+(p.ord.has(o.num)?4:0)-load(e.id,d)*0.9;};
-      const r=[...cand].sort((a,b)=>sc(b)-sc(a));let crew=[r[0]];
-      if(r.length>1){const rest=r.slice(1).sort((a,b)=>(sc(b)+(pair[crew[0].id+"|"+b.id]||0)*0.6)-(sc(a)+(pair[crew[0].id+"|"+a.id]||0)*0.6));crew.push(rest[0]);}
-      const dist=aiDiff(d,x.target);const s=-(dist<0?-dist*1.5:dist*2.5)-(new Date(d+"T12:00").getDay()===6?3:0)+crew.reduce((a,e)=>a+sc(e),0)+(crew.length<2?-6:0);
-      if(!best||s>best.s)best={s,days,crew};}
-    if(!best){out.warn.push({key:`w:nocrew:${o.num}`,lvl:"orange",num:o.num,text:`№${o.num}: на ближайшие 2 недели нет свободной бригады — нужен перенос других работ или доп. люди`});return;}
-    best.days.forEach(d=>best.crew.forEach(e=>{(occ[d]=occ[d]||{})[e.id]=1;}));
-    const why=[];if(x.urgent)why.push(`просрочен: монтаж был запланирован на ${fDot(o.mp)}`);else if(x.noDate)why.push(`даты нет — предлагаю через 3 раб. дня после сборки (${fDot(o.ap)})`);else why.push(`дата монтажа в заказе: ${fDot(o.mp)}${best.days[0]!==o.mp?` → ближайший слот со свободной бригадой ${fDot(best.days[0])}`:""}`);
-    if(o.ap&&!o.af)why.push(`сборка на производстве по плану ${fDot(o.ap)}`);
-    best.crew.forEach(e=>{const p=prof[e.id];const bits=[];if(p.ord.has(o.num))bits.push("уже работал на этом заказе");if(p.inst>=0.5)bits.push(`${Math.round(p.inst*100)}% времени на монтажах`);bits.push(`на неделе занят ${load(e.id,best.days[0])-best.days.length>0?load(e.id,best.days[0])-best.days.length:0} дн.`);why.push(`${nm(e.id)}: ${bits.join(", ")}`);});
-    if(best.crew.length===2&&pair[best.crew[0].id+"|"+best.crew[1].id])why.push("эта пара уже работала вместе");if(best.crew.length<2)why.push("⚠ свободен только один сборщик");
-    if(x.est)ask(o,`Сколько дней займёт монтаж? Я заложил ${x.days} дн. (по сумме заказа${o.amount?" "+fmtZ(o.amount):""}).`,"info");
-    out.sugg.push({key:`s:${o.num}:${best.days[0]}:${best.crew.map(e=>e.id).join(",")}`,num:o.num,client:o.client,mgr:o.mgr,days:best.days,crew:best.crew.map(e=>e.id),why,urgent:!!x.urgent||aiDiff(best.days[0],today)<=3,est:x.est,pri:x.pri});});
-  // ── 3) проверка уже составленного плана ──
-  items.filter(i=>i.date>=today&&i.date<=H).forEach(i=>{const T=montType(i.type);const lbl=`${fDot(i.date).slice(0,5)} ${i.order?"№"+i.order+" ":""}${T[1]}`;
-    (i.crew||[]).forEach(e=>{if(absOn(i.date,e)){const rep=emps.filter(x=>!(i.crew||[]).includes(x.id)&&isFree(i.date,x.id)).sort((a,b)=>(prof[b.id].inst-load(b.id,i.date)*0.2)-(prof[a.id].inst-load(a.id,i.date)*0.2))[0];
-      out.warn.push({key:`w:abs:${i.id}:${e}`,lvl:"red",text:`${lbl}: ${nm(e)} в этот день отсутствует`,fix:rep?{label:`Заменить на ${nm(rep.id)}`,item:{id:i.id,crew:(i.crew||[]).map(x=>x===e?rep.id:x)}}:null,item:i});}});
-    (i.crew||[]).forEach(e=>{const two=items.filter(j=>j.id!==i.id&&j.date===i.date&&(j.crew||[]).includes(e));if(two.length&&i.id<two[0].id&&(AI_FIELD.includes(i.type)||AI_FIELD.includes(two[0].type)))out.warn.push({key:`w:dbl:${i.id}:${e}`,lvl:"orange",text:`${fDot(i.date).slice(0,5)}: ${nm(e)} одновременно в «${i.order?"№"+i.order:T[1]}» и «${two[0].order?"№"+two[0].order:montType(two[0].type)[1]}»${i.time||two[0].time?"":" — время не указано"}`,item:i});});
-    if((i.type==="install"||i.type==="fix")&&!(i.crew||[]).length){const fr=emps.filter(x=>isFree(i.date,x.id)).sort((a,b)=>prof[b.id].inst-prof[a.id].inst).slice(0,2);out.warn.push({key:`w:empty:${i.id}`,lvl:"orange",text:`${lbl}: не назначена бригада`,fix:fr.length?{label:`Назначить ${fr.map(x=>nm(x.id)).join(" + ")}`,item:{id:i.id,crew:fr.map(x=>x.id)}}:null,item:i});}
-    else if(i.type==="install"&&(i.crew||[]).length===1)out.warn.push({key:`w:one:${i.id}`,lvl:"info",text:`${lbl}: монтаж одним человеком — так задумано?`,item:i});
-    if(!aiWork(i.date))out.warn.push({key:`w:sun:${i.id}`,lvl:"info",text:`${lbl}: запланировано на воскресенье`,item:i});
-    const o=byNum[String(i.order)];if(o&&(i.type==="install")&&o.ap&&!o.af&&i.date<=o.ap)out.warn.push({key:`w:early:${i.id}`,lvl:"red",text:`${lbl}: монтаж раньше сборки на производстве (${fDot(o.ap)})`,item:i});});
-  emps.forEach(e=>{const w=calMon(today);for(let k=0;k<3;k++){const ws=calAdd(w,7*k);let n=0;for(let i=0;i<7;i++)if((occ[calAdd(ws,i)]||{})[e.id])n++;if(n>=6)out.warn.push({key:`w:load:${e.id}:${ws}`,lvl:"orange",text:`${nm(e.id)}: неделя с ${fDot(ws).slice(0,5)} — ${n} рабочих дней подряд, нет выходного`});}});
-  // план не выполнен (прошлые 7 дней)
-  items.filter(i=>i.date<today&&i.date>=calAdd(today,-7)&&i.order&&(i.type==="install"||i.type==="fix")&&(i.crew||[]).length).forEach(i=>{const did=(i.crew||[]).some(e=>(shifts[e]||[]).some(s=>s.day===i.date&&s.segs.some(g=>String(g.order)===String(i.order))));
-    if(!did)out.warn.push({key:`w:miss:${i.id}`,lvl:"info",text:`${fDot(i.date).slice(0,5)} №${i.order}: по плану был ${montType(i.type)[1].toLowerCase()}, но смен по этому заказу нет — работа перенесена?`,item:i});});
-  // простой: свободные люди при несобранном спросе
-  const idle=[];for(let k=1,d=today;k<=5;){d=calAdd(d,1);if(!aiWork(d))continue;k++;const fr=emps.filter(e=>isFree(d,e.id));if(fr.length)idle.push(`${fDot(d).slice(0,5)}: ${fr.map(e=>nm(e.id)).join(", ")}`);}
-  if(idle.length)out.warn.push({key:`w:idle:${today}`,lvl:"info",text:`Свободны без плана — ${idle.join(" · ")}`});
-  const ord={red:0,orange:1,info:2};out.warn.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);out.ask.sort((a,b)=>ord[a.lvl]-ord[b.lvl]);
-  return out;}
-function MontAI({db,K,emps,shifts,today,can,onEdit,onClose}){const cd=K.data;const [hide,setHide]=useState(()=>{try{return JSON.parse(localStorage.getItem("garno_ai_hide")||"[]");}catch{return [];}});const [sec,setSec]=useState("sugg");
-  const R=useMemo(()=>montAssist({orders:db.orders,plan:cd.plan.items,abs:cd.plan.abs,emps,shifts,today}),[db.orders,cd,emps,shifts,today]);
-  const hid=k=>hide.includes(k);const doHide=k=>{const n=[...hide.filter(x=>x!==k),k].slice(-400);setHide(n);try{localStorage.setItem("garno_ai_hide",JSON.stringify(n));}catch{}};
-  const S=R.sugg.filter(x=>!hid(x.key)),W=R.warn.filter(x=>!hid(x.key)),Q=R.ask.filter(x=>!hid(x.key));
-  const nm=id=>(emps.find(e=>e.id===id)||{name:"?"}).name;const LV={red:C.red,orange:"#f59e0b",info:C.blue};
-  const accept=s=>{K.op(KX.planAdd(s.days.map(d=>({date:d,type:"install",order:s.num,crew:s.crew,time:"",note:"🤖 предложено помощником",ai:true}))));doHide(s.key);};
-  const byMgr={};Q.forEach(q=>{(byMgr[q.mgr]=byMgr[q.mgr]||[]).push(q);});
-  const copy=(m,L)=>{const t=`${m}, вопросы по монтажам:\n`+L.map(q=>`• №${q.num}${q.client?" ("+q.client+")":""}: ${q.text}`).join("\n");try{navigator.clipboard.writeText(t);window.alert("Скопировано — можно вставить в чат менеджеру.");}catch{window.prompt("Скопируйте",t);}};
-  const tabs=[["sugg","💡 Предложения",S.length],["warn","⚠ Проверка плана",W.filter(w=>w.lvl!=="info").length||W.length],["ask","❓ Вопросы менеджерам",Q.length]];
-  return <div style={{position:"fixed",top:0,right:0,bottom:0,width:"min(460px,100vw)",background:fDk()?"#0a1a3a":"#fff",borderLeft:`1px solid ${C.accentBorder}`,boxShadow:"-20px 0 60px rgba(0,0,0,.5)",zIndex:900,display:"flex",flexDirection:"column",paddingTop:"env(safe-area-inset-top)"}}>
-    <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${C.border}`}}><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:22}}>🤖</span><div style={{flex:1}}><div style={{fontWeight:900,fontSize:16,color:C.text}}>Помощник планирования</div><div style={{fontSize:11.5,color:C.muted}}>Только предлагает — в календарь попадает то, что вы приняли</div></div><button onClick={onClose} style={{background:"none",border:"none",color:C.muted,fontSize:20,cursor:"pointer"}}>✕</button></div>
-      <div style={{display:"flex",gap:4,marginTop:10}}>{tabs.map(([k,l,n])=><button key={k} onClick={()=>setSec(k)} style={{flex:1,background:sec===k?C.accentDim:"transparent",border:`1px solid ${sec===k?C.accent:C.border}`,color:sec===k?C.accent:C.muted,borderRadius:10,padding:"6px 4px",fontSize:11.5,fontWeight:800,cursor:"pointer"}}>{l} {n?<span style={{color:k==="warn"&&W.some(w=>w.lvl==="red")?C.red:undefined}}>· {n}</span>:""}</button>)}</div></div>
-    <div style={{flex:1,overflowY:"auto",padding:12,display:"flex",flexDirection:"column",gap:8}}>
-      {sec==="sugg"&&<>{can&&S.filter(s=>s.urgent).length>1&&<button onClick={()=>S.filter(s=>s.urgent).forEach(accept)} style={fBtn(C.accent,true)}>✓ Принять все срочные ({S.filter(s=>s.urgent).length})</button>}
-        {S.map(s=><div key={s.key} style={{background:C.card,border:`1px solid ${s.urgent?C.red+"88":C.border}`,borderLeft:`4px solid ${s.urgent?C.red:VZ.inst}`,borderRadius:12,padding:10}}>
-          <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><b style={{color:C.accent,fontSize:15}}>№{s.num}</b><span style={{color:C.text,fontWeight:700,fontSize:13}}>{s.client}</span>{s.urgent&&<span style={{fontSize:10.5,fontWeight:900,color:C.red}}>СРОЧНО</span>}<div style={{flex:1}}/><span style={{fontSize:11,color:C.dim}}>{s.mgr}</span></div>
-          <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:6}}>{s.days.map(d=><span key={d} style={{fontSize:12,fontWeight:800,color:VZ.inst,background:`${VZ.inst}1f`,border:`1px solid ${VZ.inst}66`,borderRadius:7,padding:"1px 7px",textTransform:"capitalize"}}>🔧 {cDayLbl(d)}</span>)}{s.est&&<span style={{fontSize:11,color:"#f59e0b"}}>дни — оценка</span>}</div>
-          <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}>{s.crew.map(e=><span key={e} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12.5,fontWeight:800,color:C.text}}><CrewAva name={nm(e)} color={crewColorOf(e,emps)} size={20}/>{nm(e)}</span>)}</div>
-          <ul style={{margin:"6px 0 0",paddingLeft:16,fontSize:11.5,color:C.muted,lineHeight:1.45}}>{s.why.map((w,i)=><li key={i}>{w}</li>)}</ul>
-          {can&&<div style={{display:"flex",gap:6,marginTop:8}}><button onClick={()=>accept(s)} style={fBtn(C.green,true,{flex:1,padding:"6px 10px"})}>✓ Принять</button><button onClick={()=>onEdit({date:s.days[0],days:s.days.length,type:"install",order:s.num,crew:s.crew,time:"",note:"🤖 предложено помощником"})} style={fBtn(C.accent,false,{padding:"6px 10px"})}>✎ Изменить</button><button onClick={()=>doHide(s.key)} style={fBtn(C.muted,false,{padding:"6px 10px"})}>Скрыть</button></div>}</div>)}
-        {!S.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>Новых предложений нет: всё с датой монтажа на 3 недели вперёд уже в календаре.</div>}</>}
-      {sec==="warn"&&<>{W.map(w=><div key={w.key} style={{background:C.card,border:`1px solid ${C.border}`,borderLeft:`4px solid ${LV[w.lvl]}`,borderRadius:12,padding:"9px 10px"}}>
-          <div style={{fontSize:13,color:C.text,lineHeight:1.4}}><b style={{color:LV[w.lvl]}}>{w.lvl==="red"?"⛔ ":w.lvl==="orange"?"⚠ ":"ℹ "}</b>{w.text}</div>
-          <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>{can&&w.fix&&<button onClick={()=>{K.op(KX.planSet(w.fix.item));doHide(w.key);}} style={fBtn(C.green,true,{padding:"4px 10px",minHeight:0,fontSize:12})}>✓ {w.fix.label}</button>}
-            {w.item&&<button onClick={()=>onEdit({...w.item,days:1})} style={fBtn(C.accent,false,{padding:"4px 10px",minHeight:0,fontSize:12})}>Открыть</button>}<button onClick={()=>doHide(w.key)} style={fBtn(C.muted,false,{padding:"4px 10px",minHeight:0,fontSize:12})}>Понятно</button></div></div>)}
-        {!W.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>В плане на 3 недели проблем не вижу ✓</div>}</>}
-      {sec==="ask"&&<>{Object.entries(byMgr).map(([m,L])=><div key={m} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:10}}>
-          <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}><Avatar name={m} color={MGR_COLOR[m]} size={22}/><b style={{color:C.text,flex:1}}>{m}</b><button onClick={()=>copy(m,L)} style={fBtn(C.accent,false,{padding:"3px 9px",minHeight:0,fontSize:11.5})}>📋 Скопировать вопросы</button></div>
-          {L.map(q=><div key={q.key} style={{display:"flex",gap:6,padding:"5px 0",borderTop:`1px dashed ${C.border}`,fontSize:12.5,color:C.text,lineHeight:1.4}}><b style={{color:q.lvl==="red"?C.red:C.accent,whiteSpace:"nowrap"}}>№{q.num}</b><span style={{flex:1}}>{q.text}</span><button onClick={()=>doHide(q.key)} title="Уже спросил / неактуально" style={{background:"none",border:"none",color:C.dim,cursor:"pointer"}}>✓</button></div>)}</div>)}
-        {!Q.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>Вопросов к менеджерам нет</div>}
-        <div style={{fontSize:11,color:C.dim,lineHeight:1.45}}>Это подсказки: помощник никому ничего не отправляет. Данные он берёт из заказов (плановая дата монтажа, сборка на производстве, сумма) — чем полнее заказы, тем точнее план.</div></>}
-    </div>
-    {hide.length>0&&<div style={{padding:"8px 12px",borderTop:`1px solid ${C.border}`,fontSize:11.5,color:C.dim}}>Скрыто: {hide.length} · <button onClick={()=>{setHide([]);try{localStorage.removeItem("garno_ai_hide");}catch{}}} style={{background:"none",border:"none",color:C.blue,cursor:"pointer",fontSize:11.5}}>показать снова</button></div>}
-  </div>;}
-
-// ═══ АНАЛИТИКА БРИГАДЫ ═══
-function CrewStats({emps,shifts,cd,fin,now,onOpenOrder}){const [days,setDays]=useState(30);const today=fToday();const from=calAdd(today,-(days-1));
-  const ax={fill:C.muted,fontSize:11};const tip={contentStyle:{background:fDk()?"#0b1f45":"#fff",border:`1px solid ${C.borderMd}`,borderRadius:10,color:C.text,fontSize:12},labelStyle:{color:C.text,fontWeight:800},itemStyle:{color:C.text}};
-  const D=useMemo(()=>{const all=[];emps.forEach(e=>(shifts[e.id]||[]).filter(s=>s.day>=from&&s.day<=today).forEach(s=>all.push({...s,e})));
-    const h=ms=>r2(ms/3600000);const byDay=[];for(let d=from;d<=today;d=calAdd(d,1)){const L=all.filter(s=>s.day===d);byDay.push({d:fDot(d).slice(0,5),ws:h(L.reduce((a,s)=>a+(s.by?Object.entries(s.by).filter(([k])=>k.endsWith("|workshop")).reduce((x,[,v])=>x+v,0):0),0)),inst:h(L.reduce((a,s)=>a+Object.entries(s.by).filter(([k])=>k.endsWith("|install")).reduce((x,[,v])=>x+v,0),0))});}
-    const byEmp=emps.map(e=>{const L=all.filter(s=>s.e.id===e.id);const st=k=>h(L.reduce((a,s)=>a+Object.entries(s.by).filter(([x])=>x.endsWith("|"+k)).reduce((x,[,v])=>x+v,0),0));
-      const mins=t=>{const x=new Date(t);return x.getHours()*60+x.getMinutes();};const avg=a=>a.length?a.reduce((x,y)=>x+y,0)/a.length:null;const hm=m=>m==null?"—":`${Math.floor(m/60)}:${String(Math.round(m%60)).padStart(2,"0")}`;
-      const closed=L.filter(s=>!s.open);const pl=(cd.plan.items||[]).filter(i=>i.date>=from&&i.date<today&&i.order&&(i.crew||[]).includes(e.id)&&(i.type==="install"||i.type==="fix"||i.type==="workshop"||i.type==="prep"));
-      const okP=pl.filter(i=>L.some(s=>s.day===i.date&&s.segs.some(g=>String(g.order)===String(i.order)))).length;
-      const devs={};L.forEach(s=>{const id=s.startEv&&s.startEv.dev&&s.startEv.dev.id;if(id)devs[id]=(devs[id]||0)+1;});const main=Object.keys(devs).sort((a,b)=>devs[b]-devs[a])[0];
-      return {e,name:e.name.split(" ")[0],ws:st("workshop"),inst:st("install"),n:L.length,start:hm(avg(L.map(s=>mins(s.start)))),end:hm(avg(closed.map(s=>mins(s.endAt)))),len:closed.length?cHM(avg(closed.map(s=>s.work))):"—",
-        auto:L.filter(s=>s.auto).length,nogeo:L.filter(s=>s.startEv&&!s.startEv.g&&!s.admin).length,odev:L.filter(s=>main&&s.startEv&&s.startEv.dev&&s.startEv.dev.id&&s.startEv.dev.id!==main).length,plan:pl.length?Math.round(okP/pl.length*100):null};}).filter(r=>r.n>0||true);
-    const ord={};all.forEach(s=>Object.entries(s.by).forEach(([k,ms])=>{const o=k.split("|")[0];if(!o)return;(ord[o]=ord[o]||{h:0,c:0});ord[o].h+=ms/3600000;ord[o].c+=ms/3600000*finRateAt(s.e,s.day);}));
-    const topO=Object.entries(ord).map(([o,v])=>({o:"№"+o,num:o,h:r2(v.h),c:Math.round(v.c)})).sort((a,b)=>b.h-a.h).slice(0,10);
-    const wd=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((n,i)=>{const ds=[];for(let d=from;d<=today;d=calAdd(d,1))if((new Date(d+"T12:00").getDay()+6)%7===i)ds.push(d);const tot=all.filter(s=>ds.includes(s.day)).reduce((a,s)=>a+s.work,0);return {n,h:ds.length?r2(tot/3600000/ds.length):0};});
-    const tot=all.reduce((a,s)=>a+s.work,0);const inst=byEmp.reduce((a,r)=>a+r.inst,0);
-    const plAll=byEmp.reduce((a,r)=>a,0);
-    return {all,byDay,byEmp,topO,wd,tot:h(tot),totMs:tot,n:all.length,avgLen:all.filter(s=>!s.open).length?cHM(all.filter(s=>!s.open).reduce((a,s)=>a+s.work,0)/all.filter(s=>!s.open).length):"—",instPct:tot?Math.round(inst/h(tot)*100):0,
-      auto:all.filter(s=>s.auto).length,nogeo:byEmp.reduce((a,r)=>a+r.nogeo,0),odev:byEmp.reduce((a,r)=>a+r.odev,0),plan:(()=>{const x=byEmp.filter(r=>r.plan!=null);return x.length?Math.round(x.reduce((a,r)=>a+r.plan,0)/x.length):null;})()};},[emps,shifts,cd,days,today]);
-  const Box=({t,sub,children,h=260})=><div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,padding:"12px 12px 6px",minWidth:0}}><div style={{fontWeight:800,color:C.text,fontSize:13.5}}>{t}</div>{sub&&<div style={{fontSize:11,color:C.dim,marginBottom:4}}>{sub}</div>}<div style={{height:h}}>{children}</div></div>;
-  const Leg=()=><div style={{display:"flex",gap:14,fontSize:11.5,color:C.muted,margin:"0 0 6px"}}><span><span style={{display:"inline-block",width:10,height:10,borderRadius:3,background:VZ.ws,marginRight:5}}/>Цех</span><span><span style={{display:"inline-block",width:10,height:10,borderRadius:3,background:VZ.inst,marginRight:5}}/>Монтаж</span></div>;
-  return <div>
-    <div style={crmBar}><FinSeg value={days} onChange={setDays} opts={[[7,"7 дней"],[30,"30 дней"],[90,"90 дней"]]}/><span style={{fontSize:12,color:C.dim}}>{fDot(from)} – {fDot(today)} · считается по сменам из приложения</span></div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(128px,1fr))",gap:8,marginBottom:12}}>
-      <CrmKpi v={cHM(D.totMs)} l="Часов отработано"/><CrmKpi v={D.n} l="Смен"/><CrmKpi v={D.avgLen} l="Средняя смена"/><CrmKpi v={D.instPct+"%"} l="Доля монтажа" c={VZ.inst}/>
-      <CrmKpi v={D.plan==null?"—":D.plan+"%"} l="Выполнение плана" sub="записи календаря со сменой по заказу"/><CrmKpi v={D.auto} l="Авто-закрытий" c={D.auto?C.red:undefined}/><CrmKpi v={D.nogeo} l="Без геопозиции" c={D.nogeo?"#f59e0b":undefined}/><CrmKpi v={D.odev} l="С чужого телефона" c={D.odev?"#f59e0b":undefined}/></div>
-    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(min(520px,100%),1fr))",gap:12}}>
-      <Box t="Часы по дням" sub="все сборщики, цех и монтаж"><Leg/><ResponsiveContainer width="100%" height="88%"><BarChart data={D.byDay} barCategoryGap={days>40?1:3}><CartesianGrid stroke={C.border} vertical={false}/><XAxis dataKey="d" tick={ax} interval={days>40?6:days>10?2:0} tickLine={false} axisLine={{stroke:C.border}}/><YAxis tick={ax} width={30} tickLine={false} axisLine={false} allowDecimals={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={(v,n)=>[v+" ч",n]}/><Bar dataKey="ws" name="Цех" stackId="a" fill={VZ.ws} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/><Bar dataKey="inst" name="Монтаж" stackId="a" fill={VZ.inst} radius={[4,4,0,0]} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/></BarChart></ResponsiveContainer></Box>
-      <Box t="Часы по сборщикам" sub="за период" h={Math.max(200,D.byEmp.length*34+60)}><Leg/><ResponsiveContainer width="100%" height="88%"><BarChart data={D.byEmp} layout="vertical" barCategoryGap={6}><CartesianGrid stroke={C.border} horizontal={false}/><XAxis type="number" tick={ax} tickLine={false} axisLine={{stroke:C.border}}/><YAxis type="category" dataKey="name" tick={{...ax,fill:C.text}} width={70} tickLine={false} axisLine={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={(v,n)=>[v+" ч",n]}/><Bar dataKey="ws" name="Цех" stackId="a" fill={VZ.ws} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/><Bar dataKey="inst" name="Монтаж" stackId="a" fill={VZ.inst} radius={[0,4,4,0]} stroke={fDk()?"#0b1f45":"#fff"} strokeWidth={1}/></BarChart></ResponsiveContainer></Box>
-      <Box t="Топ-10 заказов по часам сборщиков" sub="нажмите на столбец — откроется заказ" h={Math.max(200,D.topO.length*30+40)}><ResponsiveContainer width="100%" height="100%"><BarChart data={D.topO} layout="vertical" barCategoryGap={6}><CartesianGrid stroke={C.border} horizontal={false}/><XAxis type="number" tick={ax} tickLine={false} axisLine={{stroke:C.border}}/><YAxis type="category" dataKey="o" tick={{...ax,fill:C.accent}} width={54} tickLine={false} axisLine={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={(v,n,p)=>[`${v} ч · ${fmtZ(p.payload.c)}`,"Часы · стоимость"]}/><Bar dataKey="h" fill={VZ.inst} radius={[0,4,4,0]} onClick={p=>p&&p.num&&onOpenOrder&&onOpenOrder(p.num)} style={{cursor:"pointer"}}/></BarChart></ResponsiveContainer></Box>
-      <Box t="Средние часы бригады по дням недели" sub="сколько часов в среднем отрабатывается в этот день"><ResponsiveContainer width="100%" height="100%"><BarChart data={D.wd}><CartesianGrid stroke={C.border} vertical={false}/><XAxis dataKey="n" tick={ax} tickLine={false} axisLine={{stroke:C.border}}/><YAxis tick={ax} width={30} tickLine={false} axisLine={false} allowDecimals={false}/><Tooltip {...tip} cursor={{fill:"rgba(255,255,255,0.05)"}} formatter={v=>[v+" ч","В среднем"]}/><Bar dataKey="h" fill={VZ.ws} radius={[4,4,0,0]}/></BarChart></ResponsiveContainer></Box>
-    </div>
-    <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:16,marginTop:12,overflowX:"auto"}}><div style={{padding:"12px 12px 4px",fontWeight:800,color:C.text,fontSize:13.5}}>Дисциплина и качество данных</div>
-      <table className="fin-tbl" style={{minWidth:780}}><thead><tr style={{color:C.muted}}><th>Сборщик</th><th className="fin-num">Смен</th><th className="fin-num">Цех, ч</th><th className="fin-num">Монтаж, ч</th><th className="fin-num">Ср. начало</th><th className="fin-num">Ср. конец</th><th className="fin-num">Ср. смена</th><th className="fin-num">Выполнение плана</th><th className="fin-num">Авто-закрытий</th><th className="fin-num">Без гео</th><th className="fin-num">Чужой телефон</th></tr></thead>
-        <tbody>{D.byEmp.map(r=><tr key={r.e.id}><td style={{color:C.text,fontWeight:800,whiteSpace:"nowrap"}}><CrewAva name={r.e.name} color={crewColorOf(r.e.id,emps)} size={20}/> {r.e.name}</td><td className="fin-num" style={{color:C.text}}>{r.n}</td><td className="fin-num" style={{color:C.text}}>{r.ws}</td><td className="fin-num" style={{color:C.text}}>{r.inst}</td><td className="fin-num" style={{color:C.text}}>{r.start}</td><td className="fin-num" style={{color:C.text}}>{r.end}</td><td className="fin-num" style={{color:C.text}}>{r.len}</td>
-          <td className="fin-num" style={{color:r.plan==null?C.dim:r.plan>=80?C.green:r.plan>=50?"#f59e0b":C.red,fontWeight:800}}>{r.plan==null?"—":r.plan+"%"}</td><td className="fin-num" style={{color:r.auto?C.red:C.dim,fontWeight:r.auto?900:500}}>{r.auto||"—"}</td><td className="fin-num" style={{color:r.nogeo?"#f59e0b":C.dim}}>{r.nogeo||"—"}</td><td className="fin-num" style={{color:r.odev?"#f59e0b":C.dim}}>{r.odev||"—"}</td></tr>)}</tbody></table></div>
-  </div>;}
+        <span style={{fontSize:11.5,color:C.dim,alignSelf:"center"}}>{fL("Ставка фиксируется в строке табеля при утверждении. Сборщики вносят часы с телефона по ссылке","Stawka zapisywana przy zatwierdzeniu. Link dla montażystów")} <b>{typeof location!=="undefined"?location.origin+location.pathname:""}#tabel</b></span></div></td></tr></tbody></table></div>;}
 
 
 function SettingsPage({db,updateDb,lang,t,srcList,setDomains,currentUser}){
@@ -11307,7 +10546,45 @@ function SettingsPage({db,updateDb,lang,t,srcList,setDomains,currentUser}){
   );
 }
 
-function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOpenLead,initialModal,orders=[],orderTaskTypes=[]}){
+// ═══ ЗАМЕТКИ (вкладка в «Задачах»): личные и общие, Ctrl+B — жирный ═══
+function TaskNotes({notes,updateDb,me,lang}){const pl=lang==="pl";const L=(ru,p)=>pl?p:ru;const [sel,setSel]=useState(null);const [q,setQ]=useState("");const [scope,setScope]=useState("all");
+  const vis=(notes||[]).filter(n=>!n.del&&(n.by===me||n.shared)).filter(n=>scope==="all"||(scope==="mine"?n.by===me:n.shared))
+    .filter(n=>!q.trim()||(n.title+" "+n.text).toLowerCase().includes(q.trim().toLowerCase())).sort((a,b)=>(b.pin?1:0)-(a.pin?1:0)||(b.updatedAt||0)-(a.updatedAt||0));
+  const cur=(notes||[]).find(n=>n.id===sel)||null;const mineCur=cur&&cur.by===me;
+  const save=(id,patch)=>updateDb(p=>({...p,notes:(p.notes||[]).map(n=>n.id===id?{...n,...patch,updatedAt:Date.now(),editBy:me}:n)}));
+  const add=()=>{const n={id:Date.now()*1000+Math.floor(Math.random()*1000),title:"",text:"",by:me,shared:false,pin:false,createdAt:Date.now(),updatedAt:Date.now()};updateDb(p=>({...p,notes:[n,...(p.notes||[])]}));setSel(n.id);};
+  const del=n=>{if(!window.confirm(L(`Удалить заметку «${n.title||"без названия"}»?`,`Usunąć notatkę «${n.title||"bez tytułu"}»?`)))return;updateDb(p=>({...p,notes:(p.notes||[]).filter(x=>x.id!==n.id),deletedNoteIds:[...new Set([...(p.deletedNoteIds||[]),n.id])]}),true);setSel(null);};
+  const inp={background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:10,padding:"9px 11px",fontSize:13,outline:"none",width:"100%",boxSizing:"border-box",fontFamily:"inherit"};
+  return <div style={{display:"grid",gridTemplateColumns:"minmax(240px,340px) minmax(0,1fr)",gap:12,flex:1,minHeight:0}} className="tn-grid">
+    <style>{`@media(max-width:760px){.tn-grid{grid-template-columns:1fr!important}}`}</style>
+    <div style={{display:"flex",flexDirection:"column",gap:8,minHeight:0}}>
+      <div style={{display:"flex",gap:6}}><input value={q} onChange={e=>setQ(e.target.value)} placeholder={L("🔍 Поиск по заметкам","🔍 Szukaj w notatkach")} style={inp}/><button onClick={add} style={{background:C.accent,color:"#00132f",border:"none",borderRadius:10,padding:"0 14px",fontWeight:900,cursor:"pointer",whiteSpace:"nowrap"}}>＋ {L("Заметка","Notatka")}</button></div>
+      <div style={{display:"flex",gap:4}}>{[["all",L("Все","Wszystkie")],["mine",L("Мои","Moje")],["shared",L("Общие","Wspólne")]].map(([k,l])=><button key={k} onClick={()=>setScope(k)} style={{flex:1,background:scope===k?C.accentDim:"transparent",border:`1px solid ${scope===k?C.accent:C.border}`,color:scope===k?C.accent:C.muted,borderRadius:8,padding:"5px 0",fontSize:12,fontWeight:700,cursor:"pointer"}}>{l}</button>)}</div>
+      <div style={{flex:1,minHeight:0,overflowY:"auto",display:"flex",flexDirection:"column",gap:6}}>
+        {vis.map(n=><div key={n.id} onClick={()=>setSel(n.id)} style={{background:sel===n.id?C.accentDim:C.card,border:`1px solid ${sel===n.id?C.accent:C.border}`,borderRadius:12,padding:"9px 11px",cursor:"pointer"}}>
+          <div style={{display:"flex",alignItems:"center",gap:6}}>{n.pin&&<span>📌</span>}<b style={{color:C.text,fontSize:13.5,flex:1,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{n.title||L("Без названия","Bez tytułu")}</b>{n.shared&&<span title={L("видят все","widzą wszyscy")} style={{fontSize:11,color:C.cyan}}>👥</span>}</div>
+          <div style={{fontSize:12,color:C.muted,marginTop:3,display:"-webkit-box",WebkitLineClamp:2,WebkitBoxOrient:"vertical",overflow:"hidden",whiteSpace:"pre-wrap"}}>{notePlain(n.text)||"—"}</div>
+          <div style={{fontSize:10.5,color:C.dim,marginTop:4}}>{n.by}{n.by!==me?` · ${L("общая","wspólna")}`:""} · {new Date(n.updatedAt||n.createdAt).toLocaleString(pl?"pl-PL":"ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>)}
+        {!vis.length&&<div style={{color:C.dim,textAlign:"center",padding:24,fontSize:13}}>{L("Заметок пока нет. Здесь удобно хранить контакты, важную информацию и шаблоны — для себя или для всех.","Brak notatek.")}</div>}
+      </div></div>
+    <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:14,display:"flex",flexDirection:"column",gap:10,minHeight:300}}>
+      {!cur?<div style={{color:C.dim,margin:"auto",fontSize:13}}>{L("Выберите заметку слева или создайте новую","Wybierz notatkę lub utwórz nową")}</div>
+      :<>{mineCur?<input key={"t"+cur.id} defaultValue={cur.title} onBlur={e=>e.target.value!==cur.title&&save(cur.id,{title:e.target.value})} placeholder={L("Название","Tytuł")} style={{...inp,fontSize:16,fontWeight:800}}/>:<div style={{fontSize:16,fontWeight:800,color:C.text}}>{cur.title||L("Без названия","Bez tytułu")}</div>}
+        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",fontSize:12,color:C.muted}}>
+          {mineCur&&<label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={!!cur.shared} onChange={e=>save(cur.id,{shared:e.target.checked})}/> 👥 {L("видят все","widzą wszyscy")}</label>}
+          {mineCur&&<label style={{display:"flex",alignItems:"center",gap:6,cursor:"pointer"}}><input type="checkbox" checked={!!cur.pin} onChange={e=>save(cur.id,{pin:e.target.checked})}/> 📌 {L("закрепить","przypnij")}</label>}
+          {!mineCur&&<span>{L("автор","autor")}: {cur.by} · {L("только чтение","tylko odczyt")}</span>}<div style={{flex:1}}/>
+          {mineCur&&<button onClick={()=>del(cur)} style={{background:"transparent",border:`1px solid ${C.red}66`,color:C.red,borderRadius:8,padding:"4px 10px",fontSize:12,cursor:"pointer"}}>🗑 {L("Удалить","Usuń")}</button>}</div>
+        {mineCur?<NoteEdit key={"x"+cur.id} text={cur.text} onSave={v=>save(cur.id,{text:v})} inp={inp} L={L}/>
+          :<div style={{whiteSpace:"pre-wrap",fontSize:13.5,color:C.text,lineHeight:1.55}}><NoteRich text={cur.text}/></div>}</>}
+    </div></div>;}
+function NoteEdit({text,onSave,inp,L}){const [v,setV]=useState(text||"");const t=useRef(null);
+  const ch=x=>{setV(x);clearTimeout(t.current);t.current=setTimeout(()=>onSave(x),900);};
+  useEffect(()=>()=>{clearTimeout(t.current);},[]);
+  return <><textarea value={v} onChange={e=>ch(e.target.value)} onBlur={()=>{clearTimeout(t.current);if(v!==text)onSave(v);}} onKeyDown={e=>noteBoldKey(e,ch)} placeholder={L("Текст заметки… выделите слово и нажмите Ctrl+B — жирный","Tekst… Ctrl+B — pogrubienie")} style={{...inp,flex:1,minHeight:260,resize:"vertical",lineHeight:1.55}}/>
+    {noteMarks(v).length>0&&<div style={{fontSize:12,color:C.muted}}>{L("Важное","Ważne")}: <NoteRich text={noteMarks(v).map(x=>`**${x}**`).join("  ")}/></div>}</>;}
+
+function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOpenLead,initialModal,orders=[],orderTaskTypes=[],notes=[]}){
   const [fOrd,setFOrd]=useState('all'); // all | orders | leads | <orderId>
   const [viewUser,setViewUser]=useState(currentUser||'all');
   const [view,setView]=useState('board'); // board | calendar | report
@@ -11618,7 +10895,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
         </div>
         <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
           <div style={{display:'flex',background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:3,gap:2}}>
-            {[['board','☰',lang==='pl'?'Tablica':'Доска'],['calendar','◷',lang==='pl'?'Kalendarz':'Календарь'],['report','◎',lang==='pl'?'Raport':'Отчёт']].map(([k,ic,lb])=>(
+            {[['board','☰',lang==='pl'?'Tablica':'Доска'],['calendar','◷',lang==='pl'?'Kalendarz':'Календарь'],['report','◎',lang==='pl'?'Raport':'Отчёт'],['notes','✎',lang==='pl'?'Notatki':'Заметки']].map(([k,ic,lb])=>(
               <button key={k} onClick={()=>setView(k)} style={{padding:'5px 11px',borderRadius:6,border:'none',background:view===k?C.accentDim:'transparent',color:view===k?C.accent:C.muted,fontSize:12,fontWeight:700,cursor:'pointer'}}>{ic} {lb}</button>))}
           </div>
           <button onClick={()=>setTypesOpen(v=>!v)} style={{background:typesOpen?C.accentDim:'transparent',border:`1px solid ${C.border}`,color:typesOpen?C.accent:C.muted,borderRadius:8,padding:'7px 12px',fontSize:12,fontWeight:700,cursor:'pointer'}}>◆ {lang==='pl'?'Typy':'Типы'} ({(taskTypes||[]).length})</button>
@@ -11635,6 +10912,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
 
       {/* ── ОТЧЁТ ── */}
       {view==='report'&&<TaskReport tasks={tasks} taskTypes={taskTypes} lang={lang} t={t}/>}
+      {view==='notes'&&<TaskNotes notes={notes} updateDb={updateDb} me={currentUser} lang={lang}/>}
 
       {/* ── КАЛЕНДАРЬ ── */}
       {view==='calendar'&&<TaskCalendar tasks={filtered} taskTypes={taskTypes} month={calMonth} setMonth={setCalMonth} lang={lang} onOpen={(task)=>{markSeen(task.id);setModal({task});}} visits={leadsWithVisits(leads||[]).filter(l=>viewUser==='all'||l.manager===viewUser)} onOpenLead={onOpenLead}/>}
@@ -12003,9 +11281,6 @@ function SalesPage({sales,setSales,setSalesNow,updateDb,t,lang,leads,onOpenLead,
 
 // ─── MAIN APP ─────────────────────────────────────────────────────────────────
 export default function App(){
-  const [crew,setCrew]=useState(isCrewHash);
-  useEffect(()=>{const h=()=>setCrew(isCrewHash());window.addEventListener("hashchange",h);return()=>window.removeEventListener("hashchange",h);},[]);
-  if(crew)return <ErrorBoundary><CrewApp/></ErrorBoundary>; // приложение сборщика: вход по личному PIN, CRM не загружается
   return <ErrorBoundary><AuthGate/></ErrorBoundary>;
 }
 
@@ -12102,6 +11377,8 @@ const NAV_ANIM=[ // [иконка, часть, анимация, длитель�
   ["settings",".gear","Gear",.9,0],
 ];
 const NAV_CSS=`
+.aurum .g-side>div:first-child>div.cz-mark:first-child{background:linear-gradient(135deg,#7f1d1d,#b91c1c)!important;color:#fff!important;box-shadow:0 8px 24px rgba(185,28,28,.45)!important}
+.aurum .g-side.cz{border-color:rgba(185,28,28,.45)!important}
 .ni .p{transform-box:fill-box;transform-origin:center}
 .ni-alerts .bell{transform-origin:50% 0}.ni-alerts .wave{opacity:0}
 .ni-orders .lidl{transform-origin:0% 100%}.ni-orders .lidr{transform-origin:100% 100%}.ni-orders .pop{opacity:0}
@@ -12216,8 +11493,6 @@ function GarnoCRM(){
   const {db,status,syncLabel,syncError,refresh,updateDb,setDomains,domainsState}=useDatabase();
   useAurumSheen();
   const F=useFin(!!db); // финансы: отдельная строка базы (id=3), грузятся после основной
-  const K=useCrewStore(!!db); // смены бригады и календарь монтажа: строка id=4
-  useCrewSync(F,K); // закрытые смены → табели
   const [orderFocus,setOrderFocus]=useState(null);
   const [jrOpen,setJrOpen]=useState(false);const [jrNote,setJrNote]=useState("");const [vaNow,setVaNow]=useState(Date.now());
   useEffect(()=>{const id=setInterval(()=>setVaNow(Date.now()),60000);return()=>clearInterval(id);},[]);
@@ -12234,7 +11509,6 @@ function GarnoCRM(){
   const [search,setSearch]=useState("");
   const [collapsed,setCollapsed]=useState(()=>typeof window!=="undefined"&&window.innerWidth<700); // телефон: меню свёрнуто, больше места под таблицы
   const [showAdd,setShowAdd]=useState(false);
-  const [waTest,setWaTest]=useState(false); // 🤖 тестовый чат Dawid «как в WhatsApp» (только DAWID_USERS)
   const [currentUser,setCurrentUser]=useState(()=>localStorage.getItem("garno_user")||null);
   const [theme,setTheme]=useState(()=>localStorage.getItem("garno_theme")||"dark");
 
@@ -12248,12 +11522,6 @@ function GarnoCRM(){
   const dbRef=useRef(db);      dbRef.current=db;
   const updRef=useRef(updateDb); updRef.current=updateDb;
   const [penWarn,setPenWarn]=useState([]);
-  // 🤖 Автопросчёт Dawid — только во вкладке Дани: по одному лиду, блокировка 10 мин, не больше 3 попыток на лид
-  const dwAuto=useRef(false);const [dwTick,setDwTick]=useState(0);
-  useEffect(()=>{const t=setInterval(()=>setDwTick(x=>x+1),60000);return()=>clearInterval(t);},[]);
-  useEffect(()=>{if(!CALC_ON||!db||!Array.isArray(db.leads)||!currentUser||dwAuto.current)return;const now=Date.now();
-    const l=db.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
-    dwAuto.current=true;dawidAutoCalc(l,updateDb).catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser,dwTick]);
   // ⚖ Баллы: раз в 5 минут ищем новые авто-нарушения и записываем их в общую базу (без дублей)
   useEffect(()=>{if(!currentUser)return;
     const run=()=>{const d=dbRef.current;if(!d||!d.treeStartAt||!Array.isArray(d.leads))return; // база ещё не загружена
@@ -12366,7 +11634,6 @@ function GarnoCRM(){
 
   const saveUser=(u)=>{localStorage.setItem("garno_user",u);setCurrentUser(u);};
   // Язык CRM по менеджеру: Mateusz — польский, остальные — русский (можно переключить вручную)
-  useEffect(()=>{ setLang(currentUser==="Mateusz"?"pl":"ru"); },[currentUser]);
   // ── GARNO TODAY: утренний брифинг раз в день на менеджера ──
   const [showToday,setShowToday]=useState(false);
   useEffect(()=>{
@@ -12394,6 +11661,10 @@ function GarnoCRM(){
   // Журнал дожимов открывается сам: по вторникам, а с последнего вторника месяца — каждый день (раз в день)
   useEffect(()=>{if(!db||!currentUser||!MANAGERS.includes(currentUser))return;const cy=jrCycle(Date.now());if(!(new Date().getDay()===2||cy.control))return;
     const k="garno_jr_seen_"+currentUser;try{if(localStorage.getItem(k)===getToday())return;if(jrList(db.leads||[],currentUser,Date.now()).items.length){localStorage.setItem(k,getToday());setJrOpen(true);}}catch{}},[!!db,currentUser]);
+  // Лид отменён → его автозадачи «2 контакт» закрываются (не висят в «сделать»)
+  useEffect(()=>{if(!db)return;const dead=new Set((db.leads||[]).filter(l=>l.action==="cancelled").map(l=>l.id));if(!dead.size)return;
+    const ids=new Set((db.tasks||[]).filter(x=>(x.status||"all")!=="done"&&x.leadId!=null&&dead.has(x.leadId)&&/^2 (контакт|kontakt)/i.test(String(x.title||""))).map(x=>x.id));if(!ids.size)return;
+    updateDb(p=>({...p,tasks:(p.tasks||[]).map(x=>ids.has(x.id)&&(x.status||"all")!=="done"?{...x,status:"done",doneAt:Date.now(),updatedAt:Date.now(),comment:`${x.comment?x.comment+" · ":""}${lang==="pl"?"zamknięte: lead anulowany":"закрыта: лид отменён"}`}:x)}),true);},[db&&db.leads,db&&db.tasks]);
   if(status==="loading") return(
     <div style={{display:"flex",height:"100vh",background:C.bg,alignItems:"center",justifyContent:"center",flexDirection:"column",gap:16,fontFamily:"'DM Sans','Segoe UI',sans-serif"}}>
       <style>{`*{box-sizing:border-box;}@keyframes pulse{0%,100%{opacity:1}50%{opacity:0.3}}`}</style>
@@ -12487,9 +11758,15 @@ function GarnoCRM(){
     return {...p,leads:[{...l,id},...(p.leads??[])],nextNum:(p.nextNum??leads.length+1)+1};
   },true);};
   const addSale=(s)=>setSalesNow(p=>[s,...p]);
+  // ⧉ Копия лида: тот же клиент и источник (атрибуция рекламы сохраняется), новая история
+  const copyLead=(l)=>{const now=new Date();const createdAt=now.toLocaleDateString("ru-RU");const id=Date.now()*1000+Math.floor(Math.random()*1000);
+    const nl={id,leadId:makeLeadId(nextNum,createdAt),createdAt,dateOverride:getToday(),score:0,qualification:"unqualified",action:"undefined",isDone:false,quoteAmt:null,updatedAt:Date.now(),createdBy:currentUser||"—",copyOf:l.id,
+      notes:`⧉ ${lang==="pl"?"Kopia leada":"Копия лида"} ${l.leadId||""} (${l.createdAt||""})`,history:[{date:nowStr(),action:`⧉ ${lang==="pl"?"Kopia leada":"Копия лида"} ${l.leadId||""} — ${lang==="pl"?"nowa sprzedaż":"новая продажа"}`,by:currentUser||"—"}]};
+    ["name","phone","email","source","adSource","channel","clientLang","manager","origin","fbp","fbc","ua","pageUrl","entryMode","clientLangBy","clientLangAuto"].forEach(k=>{if(l[k]!=null)nl[k]=l[k];});
+    addLead(nl);setSelLead(null);setTimeout(()=>setSelLead(nl),350);};
 
   return(
-    <div className={theme==="light"?"garno-root":"garno-root aurum"} style={{display:"flex",height:"100vh",background:C.bg,color:C.text,fontFamily:"'DM Sans','Segoe UI',sans-serif",overflow:"hidden",fontSize:13,transition:"background 0.2s,color 0.2s"}}>
+    <div className={theme==="light"?"garno-root":"garno-root aurum"} style={{display:"flex",height:"100vh",background:C.bg,color:C.text,fontFamily:"'DM Sans','Segoe UI',sans-serif",overflow:"hidden",fontSize:13,transition:"background 0.2s,color 0.2s",borderTop:"3px solid #b91c1c",boxShadow:"inset 0 0 0 1px rgba(185,28,28,0.25)"}}>
       <style>{AURUM_CSS+NAV_CSS}</style>
       <style>{`
         *{box-sizing:border-box;}
@@ -12579,15 +11856,14 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v7 · бригада открыта</span>
-            <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v4.1 · правки 03.12</span>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
         </div>
         <MobileTabs page={page} setPage={setPage} onMenu={()=>setCollapsed(c=>!c)} lang={lang} freshLeads={freshCount()} pushDue={pushDueTodayCount} unreadTasks={unreadTasksCount}/>
       </>:<Sidebar page={page} setPage={setPage} lang={lang} collapsed={collapsed} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t}/>}
       <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",overflow:"hidden"}}>
-        <TopBar updBtn={<>{jrBtn}{CALC_ON&&dawidOK(currentUser)&&<button className="m-hide" onClick={()=>setWaTest(true)} title={lang==="pl"?"Test Dawida jak w WhatsApp":"Тест Dawid как в WhatsApp"} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:"1px solid rgba(37,211,102,.5)",borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#25d366"}}>🤖 {lang==="pl"?"Test WhatsApp":"Тест WhatsApp"}</button>}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
+        <TopBar updBtn={<>{jrBtn}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
         {syncError&&<div style={{background:"rgba(248,113,113,0.15)",borderBottom:`1px solid rgba(248,113,113,0.4)`,padding:"8px 16px",fontSize:12,color:"#f87171",display:"flex",alignItems:"center",gap:10,flexShrink:0}}><span style={{fontSize:16}}>⚠️</span><span style={{flex:1}}>{syncError}</span><span style={{fontSize:10,color:"rgba(248,113,113,0.7)"}}>Данные в безопасности — сохранены локально</span></div>}
         <div className="g-main" style={{flex:1,overflowY:"auto"}}>
           {jrNote&&<div style={{position:"fixed",top:70,left:"50%",transform:"translateX(-50%)",zIndex:5600,background:"#e3b860",color:"#00132f",fontWeight:900,borderRadius:12,padding:"10px 18px",boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>✍ {jrNote}</div>}
@@ -12598,15 +11874,13 @@ function GarnoCRM(){
           {page==="orders"     && <OrdersPage db={db} updateDb={updateDb} leads={leads} sales={sales} tasks={tasks} currentUser={currentUser} lang={lang} t={t} onOpenLead={setSelLead} mgr={mgr} F={F} focusNum={orderFocus} onFocused={()=>setOrderFocus(null)}/>}
           {page==="finance"    && <FinancePage db={db} F={F} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
           {page==="timesheets" && <TimesheetsPage db={db} F={F} currentUser={currentUser} lang={lang} updateDb={updateDb} onOpenLead={setSelLead}/>}
-          {page==="crew"&&crewOpen() && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
-          {page==="montage"&&crewOpen() && <MontagePage db={db} F={F} K={K} currentUser={currentUser}/>}
           
           {ALERTS_PAGE_ON&&page==="alerts"     && <AlertsPage chatHistory={chatHist} setChatHistory={setChatHistory} tasks={tasks} updateDb={updateDb} currentUser={currentUser} t={t} lang={lang} leads={leads} onOpenLead={setSelLead} onGoTasks={()=>setPage("tasks")}/>}
           {(page==="salescenter"||page==="funnel"||page==="analytics")&& <SalesCenterTabs goals={db.goals||[]} initialTab={page==="salescenter"?"center":"funnel"} srcList={srcList} funnels={db.funnels||[]} leads={mLeads} sales={mSales} tasks={tasks} chatHistory={chatHist} currentUser={currentUser} t={t} lang={lang} onOpenLead={setSelLead} updateDb={updateDb} setPage={setPage} setSales={setSales} setSalesNow={setSalesNow}/>}
           {page==="sales"      && <SalesSection leads={leads} sales={sales} setSales={setSales} setSalesNow={setSalesNow} updateDb={updateDb} t={t} lang={lang} onOpenLead={setSelLead} currentUser={currentUser}/>}
           {page==="tests"      && <TestsPage db={db} updateDb={updateDb} currentUser={currentUser} lang={lang} onOpenLead={setSelLead}/>}
           {page==="settings"   && <SettingsPage db={db} updateDb={updateDb} lang={lang} t={t} srcList={srcList} setDomains={setDomains} currentUser={currentUser}/>}
-          {page==="tasks"      && <TasksPage orders={db.orders||[]} orderTaskTypes={db.orderTaskTypes||[]} tasks={tasks} updateDb={updateDb} currentUser={currentUser} lang={lang} t={t} leads={leads} taskTypes={db.taskTypes||[]} onOpenLead={setSelLead} initialModal={taskPreset} />}
+          {page==="tasks"      && <TasksPage notes={db.notes||[]} orders={db.orders||[]} orderTaskTypes={db.orderTaskTypes||[]} tasks={tasks} updateDb={updateDb} currentUser={currentUser} lang={lang} t={t} leads={leads} taskTypes={db.taskTypes||[]} onOpenLead={setSelLead} initialModal={taskPreset} />}
         </div>
       </div>
       {jrOpen&&<DzJournal leads={leads} me={currentUser} lang={lang} updateDb={updateDb} onOpenLead={(l,note)=>{setJrOpen(false);setSelLead(l);if(note){setJrNote(note);setTimeout(()=>setJrNote(""),7000);}}} onClose={(forced)=>{setJrOpen(false);if(forced){try{localStorage.setItem("garno_jr_masc_"+currentUser,new Date().toISOString().slice(0,7));}catch{}}}}/>}
@@ -12620,9 +11894,7 @@ function GarnoCRM(){
       {activeAlert && <AlertPopup alert={activeAlert} onAccept={alertAccept} onSnooze={alertSnooze} onOpen={alertOpen} onDismiss={alertDismiss} onForward={alertForward} currentUser={currentUser} lang={lang}/>}
       {showToday && currentUser && currentUser!=="all" && <GarnoTodayPopup leads={leads} sales={sales} tasks={db.tasks||[]} currentUser={currentUser} lang={lang} setPage={setPage} onOpenLead={setSelLead} onClose={closeToday}/>}
       {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" className="m-fab m-hide" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
-      {selLead  && <LeadDetail abTests={db.abTests||[]} funnels={db.funnels||[]} lead={selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
-      {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} leads={leads} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
-        renderCalc={p=><CalcModal lead={{...p.lead,id:"dawid-test"}} calc={p.calc} fresh={true} lang={lang} currentUser={currentUser} onSave={()=>p.onClose()} onClose={p.onClose} onKP={null}/>}/>}
+      {selLead  && <LeadDetail onCopy={copyLead} abTests={db.abTests||[]} funnels={db.funnels||[]} lead={selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
       {showAdd  && <AddLeadModal onClose={()=>setShowAdd(false)} onAdd={addLead} srcList={srcList} t={t} lang={lang} nextNum={nextNum} currentUser={currentUser}/>}
     </div>
   );
