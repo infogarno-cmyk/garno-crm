@@ -10517,7 +10517,7 @@ const CREW_HASH=["#smena","#tabel","#brigada"];
 const isCrewHash=()=>typeof location!=="undefined"&&CREW_HASH.includes(location.hash);
 const CREW_STAGES=[["workshop","Цех","Warsztat","#e3b860"],["install","Монтаж","Montaż","#38bdf8"]];
 const crewStage=k=>CREW_STAGES.find(s=>s[0]===k)||CREW_STAGES[0];
-const CREW_KIND={start:["▶","Начало смены","#22c55e"],astart:["▶","Смена внесена админом","#22c55e"],lunch:["🍽","Обед","#f59e0b"],switch:["🔁","Сменил заказ","#38bdf8"],close:["■","Закрыл смену","#ef4444"],aclose:["■","Закрыта админом","#ef4444"],auto:["!","Закрыта автоматически","#ef4444"],del:["✕","Запись удалена","#94a3b8"],extra:["💸","Доплата","#2dd4bf"],fuel:["⛽","Бензин","#fb923c"]};
+const CREW_KIND={start:["▶","Начало смены","#22c55e"],astart:["▶","Смена внесена админом","#22c55e"],lunch:["🍽","Обед","#f59e0b"],lunchend:["☕","Обед закончен раньше","#f59e0b"],switch:["🔁","Сменил заказ","#38bdf8"],close:["■","Закрыл смену","#ef4444"],aclose:["■","Закрыта админом","#ef4444"],auto:["!","Закрыта автоматически","#ef4444"],del:["✕","Запись удалена","#94a3b8"],extra:["💸","Доплата","#2dd4bf"],fuel:["⛽","Бензин","#fb923c"]};
 const CREW_XT=[["viyar","Вияр","🪵"],["factory","Фабрика","🏭"],["delivery","Доставка","🚚"],["bonus","Премия","🎁"]];
 const crewXt=k=>CREW_XT.find(x=>x[0]===k)||["other","Доплата","💸"];
 // ставка за км на дату (история в cfg.kmRates [{rate,from}])
@@ -10564,6 +10564,7 @@ function crewShifts(evs,now){const del=new Set((evs||[]).filter(e=>e.kind==="del
     if(k==="start"||k==="astart"){if(cur)continue;cur={id:e.id,emp:e.emp,start:e.at,startEv:e,segs:[{from:e.at,order:e.order||null,stage:e.stage||"workshop",ev:e}],evs:[e],lunch:null,admin:k==="astart"};}
     else if(!cur)continue;
     else if(k==="lunch"){if(!cur.lunch)cur.lunch={from:e.at,to:e.at+CREW_LUNCH,ev:e};cur.evs.push(e);}
+    else if(k==="lunchend"){if(cur.lunch&&!cur.lunch.early&&e.at>cur.lunch.from&&e.at<cur.lunch.to)cur.lunch={...cur.lunch,to:e.at,early:true,endEv:e};cur.evs.push(e);}
     else if(k==="switch"){cur.segs.push({from:e.at,order:e.order||null,stage:e.stage||cur.segs[cur.segs.length-1].stage,ev:e});cur.evs.push(e);}
     else if(k==="close"||k==="aclose"){cur.evs.push(e);end(Math.max(e.at,cur.start),e,false);}}
   if(cur)autoChk(now);if(cur){cur.open=true;cur.end=null;out.push(cur);}
@@ -11012,7 +11013,7 @@ function CrewHome({me,onOut}){
   const send=async(kind,extra)=>{setBusy(true);const g=consent==="yes"||kind==="start"||kind==="close"?await crewGeo():{ge:"без геопозиции"};
     const e={id:fid(),kind,at:Date.now()+off.current,dev:crewDev(),...(g.g?{g:g.g}:{ge:g.ge}),...(extra||{})};
     if(g.g&&consent!=="yes"){setConsent("yes");try{localStorage.setItem("garno_geo_ok","yes");}catch{}}
-    try{await call("ev",e);await load();flash(kind==="start"?"✓ Смена начата":kind==="close"?"✓ Смена закрыта":kind==="lunch"?"🍽 Приятного аппетита":kind==="extra"?"✓ Доплата записана":kind==="fuel"?"✓ Бензин записан":"✓ Заказ сменён");}
+    try{await call("ev",e);await load();flash(kind==="start"?"✓ Смена начата":kind==="close"?"✓ Смена закрыта":kind==="lunch"?"🍽 Приятного аппетита":kind==="lunchend"?"✓ Обед закончен — работаем":kind==="extra"?"✓ Доплата записана":kind==="fuel"?"✓ Бензин записан":"✓ Заказ сменён");}
     catch(x){if(x.auth){window.alert(x.message);onOut();return;}saveQ([...q,e]);flash("⏳ Нет связи — отправлю, когда появится интернет");}
     finally{setBusy(false);setAsk(null);setSheet(null);setXs(null);}};
   const orders=(S&&S.orders)||[];const plan=((S&&S.plan)||[]).slice().sort((a,b)=>a.date<b.date?-1:a.date>b.date?1:String(a.time||"").localeCompare(String(b.time||"")));
@@ -11037,6 +11038,7 @@ function CrewHome({me,onOut}){
           :<><span style={{color:"#4ade80",fontWeight:900}}>● На смене</span> с {cT(open.start)}<div style={{marginTop:6,fontSize:16}}><b style={{color:"#e3b860"}}>{cur.cur.order?"№"+cur.cur.order:"Без заказа"}</b> · {crewStage(cur.cur.stage)[1]}{(orders.find(o=>o.num===cur.cur.order)||{}).client?<div style={{fontSize:13,color:"#94a3b8"}}>{(orders.find(o=>o.num===cur.cur.order)||{}).client}</div>:null}</div></>}</div>
         :<div style={{marginTop:6,fontSize:14,color:"#94a3b8"}}>Смена не начата</div>}</div>
       {!open&&<button disabled={busy} onClick={()=>setSheet({kind:"start",order:(plan.find(p=>p.date===today&&p.order)||{}).order||null,stage:(()=>{const tp=plan.find(p=>p.date===today);return tp&&montType(tp.type)[3]||"workshop";})()})} style={B("linear-gradient(135deg,#22c55e,#4ade80)",{padding:"24px 16px",fontSize:22,animation:"crewPulse 2.2s infinite"})}>▶ Начать смену</button>}
+      {open&&cur.onLunch&&<button disabled={busy} onClick={()=>setAsk({kind:"lunchend",t:"Закончить обед?",s:`Обед длился ${cAgo(tnow-open.lunch.from)}. С этой минуты снова идёт рабочее время.`})} style={B("linear-gradient(135deg,#f59e0b,#fbbf24)",{padding:"22px 16px",fontSize:20,marginBottom:10})}>☕ Закончить обед раньше</button>}
       {open&&<div style={{display:"grid",gridTemplateColumns:"1fr 1fr",gap:10}}>
         {!open.lunch&&<button disabled={busy} onClick={()=>setAsk({kind:"lunch",t:"Начать обед?",s:"Обед — 1 час. Время обеда не оплачивается."})} style={B("linear-gradient(135deg,#f59e0b,#fbbf24)")}>🍽 Обед</button>}
         <button disabled={busy||cur.onLunch} onClick={()=>setSheet({kind:"switch",order:cur.cur.order,stage:cur.cur.stage})} style={B("rgba(56,189,248,0.9)",{gridColumn:open.lunch?"1/-1":"auto",opacity:cur.onLunch?0.4:1})}>🔁 Сменить заказ</button></div>}
@@ -11060,7 +11062,7 @@ function CrewHome({me,onOut}){
     {ask&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:60,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>!busy&&setAsk(null)}>
       <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"20px 16px calc(20px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520}}>
         <div style={{fontSize:20,fontWeight:900,marginBottom:6}}>{ask.t}</div><div style={{fontSize:14.5,color:"#cbd5e1",marginBottom:16,lineHeight:1.45}}>{ask.s}</div>
-        <button disabled={busy} onClick={()=>send(ask.kind,ask.extra)} style={B(ask.kind==="close"?"linear-gradient(135deg,#dc2626,#ef4444)":ask.kind==="lunch"?"linear-gradient(135deg,#f59e0b,#fbbf24)":ask.kind==="extra"?"linear-gradient(135deg,#14b8a6,#2dd4bf)":ask.kind==="fuel"?"linear-gradient(135deg,#f97316,#fb923c)":"linear-gradient(135deg,#22c55e,#4ade80)",{color:ask.kind==="close"?"#fff":"#00132f"})}>{busy?"📍 Определяю место…":"Да, подтверждаю"}</button>
+        <button disabled={busy} onClick={()=>send(ask.kind,ask.extra)} style={B(ask.kind==="close"?"linear-gradient(135deg,#dc2626,#ef4444)":(ask.kind==="lunch"||ask.kind==="lunchend")?"linear-gradient(135deg,#f59e0b,#fbbf24)":ask.kind==="extra"?"linear-gradient(135deg,#14b8a6,#2dd4bf)":ask.kind==="fuel"?"linear-gradient(135deg,#f97316,#fb923c)":"linear-gradient(135deg,#22c55e,#4ade80)",{color:ask.kind==="close"?"#fff":"#00132f"})}>{busy?"📍 Определяю место…":"Да, подтверждаю"}</button>
         <button disabled={busy} onClick={()=>setAsk(null)} style={{width:"100%",marginTop:8,background:"none",border:"none",color:"#94a3b8",fontSize:15,padding:10}}>Отмена</button></div></div>}
   </div>;}
 function CrewPlanRow({p,orders,ename,me}){const T=montType(p.type);const o=orders.find(x=>x.num===p.order);
@@ -12687,7 +12689,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.2 · защита от смешивания баз</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.3 · обед можно закончить раньше</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
