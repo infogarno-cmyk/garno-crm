@@ -1,3 +1,4 @@
+import { useRules } from "./engine.js";
 // ─── DAWID · браузерная часть: собрать файлы лида и спросить /api/dawid ───────
 // Файлы лида лежат в закрытом хранилище Supabase; CRM уже умеет их скачивать (leadFileUrl).
 // Фото уменьшаем до 1568 px (так их видит Claude), PDF — до 2,5 МБ. Весь запрос — не больше ~3,8 МБ
@@ -64,5 +65,6 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term }) {
   } catch (e) { const er = new Error("Нет связи с сервером Dawid"); er.code = "NET"; throw er; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const er = new Error(j.message || `Сервер Dawid: HTTP ${r.status}`); er.code = j.error || (r.status === 404 ? "NO_API" : "HTTP"); throw er; }
-  return { params: j.params, model: j.model, files: j.files || files.map(f => f.name), skipped };
+  useRules(j.brain && j.brain.rules);   // один Dawid: числа правил из офиса (нет ответа — значения по умолчанию)
+  return { params: j.params, model: j.model, files: j.files || files.map(f => f.name), skipped, rulesV: j.brain ? j.brain.v : null };
 }
