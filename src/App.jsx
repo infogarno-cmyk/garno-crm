@@ -5872,6 +5872,21 @@ const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).filter(h=>!isDawidHist(
 // (фото/план + переписка → параметры → просчёт по правилам менеджеров), кладёт просчёт в карточку (в нём план и КП)
 // и ставит «Ждёт цену». Если размеры не подтверждены — статус не трогаем, пишем в историю.
 const dawidSig=c=>JSON.stringify([(c.items||[]).map(i=>[i.code,i.wall,i.x,i.w,i.qty]),c.total,c.disc||0]);
+// КП-файлы Dawid в карточке: должен остаться ровно ОДИН (самый свежий). Лишние убираем через deletedFiles —
+// иначе mergeData (объединение files по пути) возвращает «удалённый» файл с сервера, и в карточке снова два КП.
+const isDwKp=f=>!!(f&&f.path&&f.by==="Dawid"&&(f.kp||/^KP_Garno_.*\.pdf$/i.test(String(f.name||""))));
+const dwKpDedupe=(files,deleted,keepPath)=>{
+  const kp=(files||[]).filter(isDwKp);if(kp.length<2)return null;
+  const keep=(keepPath&&kp.find(f=>f.path===keepPath))||kp.slice().sort((a,b)=>(b.at||0)-(a.at||0))[0];
+  const drop=kp.filter(f=>f!==keep);
+  return {drop,files:(files||[]).filter(f=>!drop.includes(f)),deletedFiles:[...new Set([...(deleted||[]),...drop.map(f=>f.path)])]};};
+// самоочистка: в карточке больше одного КП Dawid (старые дубли / гонка двух вкладок) → оставляем самый свежий. true — что-то почистили
+function dwHealKp(db,updateDb,now){
+  const dup=((db&&db.leads)||[]).find(x=>x&&(x.files||[]).filter(isDwKp).length>1&&!(x.dawidCalcLock&&now-x.dawidCalcLock<3*60000));if(!dup)return false;
+  const dd=dwKpDedupe(dup.files,dup.deletedFiles);if(!dd)return false;
+  updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==dup.id)return x;const d2=dwKpDedupe(x.files,x.deletedFiles);
+    return d2?{...x,files:d2.files,deletedFiles:d2.deletedFiles,updatedAt:Date.now(),history:[...(x.history||[]),{date:nowStr(),action:"🧹 Dawid: лишнее КП убрано из «Фото / файлов» (оставлено последнее)",by:"Dawid"}]}:x;})}),true);
+  setTimeout(()=>dd.drop.forEach(f=>f&&f.path&&deleteLeadFile(f.path)),4000);return true;}
 async function dawidAutoCalc(l,updateDb){
   const lock=Date.now();
   updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:lock,dawidCalcTries:(x.dawidCalcTries||0)+1}:x)}),true);
@@ -5897,10 +5912,15 @@ async function dawidAutoCalc(l,updateDb){
     const meta=await uploadLeadFile(l.id,new File([pdf],name,{type:"application/pdf"}),{raw:true});
     const fm={...meta,id:Date.now()+Math.random(),by:"Dawid",at:Date.now(),kp:true,calcId:c.id};const drop=[];
     updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==l.id)return x;
-      const old=(x.files||[]).filter(f=>f&&f.kp&&f.by==="Dawid"&&!(x.calcs||[]).some(k=>k&&k.id===f.calcId));drop.push(...old);
-      return {...x,files:[...(x.files||[]).filter(f=>!old.includes(f)),fm],updatedAt:Date.now(),
-        history:[...(x.history||[]),{date:nowStr(),action:`📄 Dawid: КП (PDF) добавлено в «Фото / файлы»: ${name}`,by:"Dawid"}]};})}),true);
-    drop.forEach(f=>f&&f.path&&deleteLeadFile(f.path));
+      const f0=[...(x.files||[]).filter(f=>!(f&&f.path===fm.path)),fm];const dd=dwKpDedupe(f0,x.deletedFiles,fm.path); // мой КП остаётся, прежние КП Dawid — убираем
+      if(dd)drop.push(...dd.drop);
+      const hist=[{date:nowStr(),action:`📄 Dawid: КП (PDF) добавлено в «Фото / файлы»: ${name}`,by:"Dawid"}];
+      const u={...x,files:dd?dd.files:f0,deletedFiles:dd?dd.deletedFiles:x.deletedFiles,updatedAt:Date.now()};
+      // КП уже в карточке → «Ждёт цену» (даже если размеры не подтверждены — тогда менеджер видит предупреждение в просчёте и истории)
+      if(!x.action||["undefined","inWork","quote"].includes(x.action)){u.action="waitPrice";u.quoteSince=x.quoteSince||Date.now();u.quoteReadyAt=Date.now();u.quoteReadyBy="Dawid";
+        hist.push({date:nowStr(),action:`🤖 Dawid: КП загружено → Ждёт цену${ok?"":" · ⚠ размеры не подтверждены — проверить просчёт перед звонком"}`,by:"Dawid"});}
+      u.history=[...(x.history||[]),...hist];return u;})}),true);
+    setTimeout(()=>drop.forEach(f=>f&&f.path&&deleteLeadFile(f.path)),4000); // updater срабатывает позже самого вызова — удаляем из хранилища с задержкой
   }catch(e){console.warn("Dawid KP PDF",e);
     updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,history:[...(x.history||[]),{date:nowStr(),action:"⚠ Dawid: КП-файл не создался — откройте «📄 КП» у просчёта и нажмите «📎 В карточку лида»",by:"Dawid"}]}:x)}),true);}
 }
@@ -7303,10 +7323,11 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
   // Dawid посчитал, пока карточка открыта: подтягиваем просчёт, историю и статус, чтобы «Сохранить» их не затёрло
   useEffect(()=>{if(!lead.dawidCalcAt)return;setForm(f=>f.dawidCalcAt===lead.dawidCalcAt?f:{...f,calcs:lead.calcs,history:lead.history,action:lead.action,quoteSince:lead.quoteSince,quoteReadyAt:lead.quoteReadyAt,quoteReadyBy:lead.quoteReadyBy,dawidNeedCalc:lead.dawidNeedCalc,dawidCalcAt:lead.dawidCalcAt,dawidCalcTries:lead.dawidCalcTries,dawidCalcLock:lead.dawidCalcLock});},[lead.dawidCalcAt]);
   // КП-файл от Dawid (и другие файлы/записи Dawid) приходят чуть позже — тоже подтягиваем в открытую карточку
-  const dwFilesSig=(lead.files||[]).map(f=>f&&f.path).join("|")+"#"+(lead.history||[]).filter(h=>h&&h.by==="Dawid").length;
-  useEffect(()=>{setForm(f=>{const ff=f.files||[];const addF=(lead.files||[]).filter(x=>x&&x.path&&!ff.some(y=>y&&y.path===x.path)&&!(f.deletedFiles||[]).includes(x.path));
+  const dwFilesSig=(lead.files||[]).map(f=>f&&f.path).join("|")+"#"+(lead.history||[]).filter(h=>h&&h.by==="Dawid").length+"#"+(lead.deletedFiles||[]).length;
+  useEffect(()=>{setForm(f=>{const deadDw=new Set(lead.deletedFiles||[]);const ff0=f.files||[];const ff=ff0.filter(y=>!(isDwKp(y)&&deadDw.has(y.path)));
+      const addF=(lead.files||[]).filter(x=>x&&x.path&&!ff.some(y=>y&&y.path===x.path)&&!(f.deletedFiles||[]).includes(x.path));
     const fh=f.history||[];const addH=(lead.history||[]).filter(h=>h&&h.by==="Dawid"&&!fh.some(y=>y&&y.date===h.date&&y.action===h.action));
-    return addF.length||addH.length?{...f,files:[...ff,...addF],history:[...fh,...addH]}:f;});},[dwFilesSig]);
+    return addF.length||addH.length||ff.length!==ff0.length?{...f,files:[...ff,...addF],history:[...fh,...addH],deletedFiles:[...new Set([...(f.deletedFiles||[]),...ff0.filter(y=>!ff.includes(y)).map(y=>y.path)])]}:f;});},[dwFilesSig]);
   const [showSale,setShowSale]=useState(false);
   const [showVisit,setShowVisit]=useState(false);
   const [showPush,setShowPush]=useState(false);
@@ -12542,8 +12563,15 @@ function GarnoCRM(){
   const dwAuto=useRef(false);const [dwTick,setDwTick]=useState(0);
   useEffect(()=>{const t=setInterval(()=>setDwTick(x=>x+1),60000);return()=>clearInterval(t);},[]);
   useEffect(()=>{if(!CALC_ON||!db||!Array.isArray(db.leads)||!currentUser||dwAuto.current)return;const now=Date.now();
+    if(dwHealKp(db,updateDb,now))return; // старые дубли КП Dawid в карточке — чистим
     const l=db.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
-    dwAuto.current=true;dawidAutoCalc(l,updateDb).catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser,dwTick]);
+    // Считает вкладка Дани (почти сразу). Если её нет онлайн — через 2 минуты считает любая другая вкладка. Перед стартом
+    // ещё раз смотрим свежую базу: вдруг лид уже взяли в работу — иначе две вкладки считают одно и то же и кладут два КП.
+    dwAuto.current=true;const wait=(dawidOK(currentUser)?0:120000)+Math.random()*(dawidOK(currentUser)?3000:15000);
+    (async()=>{await new Promise(r=>setTimeout(r,wait));
+      const cur=((dbRef.current||{}).leads||[]).find(x=>x&&x.id===l.id);const t=Date.now();
+      if(!cur||!cur.dawidNeedCalc||(cur.dawidCalcTries||0)>=3||(cur.dawidCalcLock&&t-cur.dawidCalcLock<10*60000))return;
+      await dawidAutoCalc(cur,updRef.current||updateDb);})().catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser,dwTick]);
   // ⚖ Баллы: раз в 5 минут ищем новые авто-нарушения и записываем их в общую базу (без дублей)
   useEffect(()=>{if(!currentUser)return;
     const run=()=>{const d=dbRef.current;if(!d||!d.treeStartAt||!Array.isArray(d.leads))return; // база ещё не загружена

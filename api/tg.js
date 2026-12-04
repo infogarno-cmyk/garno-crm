@@ -5,7 +5,7 @@
 // Переменные Vercel: TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY, SUPABASE_SERVICE_KEY. DAWID_TEST=0 — выключить пометку «🧪 ТЕСТ».
 // Вебхук включается кнопкой в CRM («Тест WhatsApp» → Telegram → Подключить), max_connections=1 — сообщения идут по очереди.
 
-const { dawidTurn, buildLeadNotes, formBlock } = require("../lib/dawid-chat.js");
+const { dawidTurn, buildLeadNotes, formBlock, detectLang, langScore } = require("../lib/dawid-chat.js");
 const tg = require("../lib/tg.js");
 const sb = require("../lib/sb.js");
 
@@ -140,14 +140,38 @@ module.exports = async function handler(req, res) {
       if (buf) images.push({ type: m.type, data: buf.toString("base64"), name: m.name });
     }
     st.seen = st.files.length;
-    const extra = TG_EXTRA + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
+    // размеры на плане были не ясны — модель видит картинку только в сообщении, где она пришла, поэтому, пока не
+    // уточнили, показываем последние файлы клиента снова (иначе «як на малюнку» принималось вслепую)
+    let reshown = false;
+    if (!images.length && st.brain && st.brain.info && st.brain.info.sizes_status === "unclear" && st.files.length) {
+      for (const m of st.files.slice(-2)) {
+        const buf = await sb.getFile(m.path).catch(() => null);
+        if (buf) images.push({ type: m.type, data: buf.toString("base64"), name: m.name });
+      }
+      reshown = images.length > 0;
+    }
+    // язык ответа: русский/украинский определяем по настоящим словам клиента (не по служебным пометкам) — модель ошибалась
+    // и продолжала по-украински, когда клиент писал по-русски
+    const said = /^\/start\b/.test(String(msg.text || "")) ? "" : String(msg.text || msg.caption || "");
+    const prevLang = st.brain && st.brain.info && st.brain.info.lang;
+    const LANG_NAME = { ru: "по-русски (на «Вы»)", uk: "по-украински" };
+    let langSet = null;
+    if (said) {
+      const sc = langScore(said), det = detectLang(said, prevLang);
+      if (det === "ru" && sc.ru > sc.uk) langSet = "ru";
+      else if (det === "uk" && sc.uk > sc.ru && prevLang !== "uk") langSet = "uk";
+    }
+    const langHint = langSet ? `\nЯЗЫК ОТВЕТА: клиент пишет ${LANG_NAME[langSet]} — отвечай ${LANG_NAME[langSet]}, в save_info поставь lang "${langSet}".` : "";
+    const dimsKey = i => JSON.stringify([i && i.shape, i && i.walls_cm, i && i.island_cm, i && i.dishwasher_cm, i && i.fridge, i && i.oven]);
+    const prevDims = dimsKey(st.brain && st.brain.info);
+    const extra = TG_EXTRA + langHint + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
       (st.crm && st.crmTrust ? `\n\n${formBlock(st.crm)}`
         : st.crm ? "\n\nПо этому номеру есть заявка с сайта, но номер написан вручную — её данные клиенту НЕ называй. Чтобы подтянуть заявку, предложи нажать кнопку «📱 Поділитися номером» под полем ввода; если не хочет — расспроси о кухне с нуля."
         : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
     const wasEnded = !!(st.brain && (st.brain.done || st.brain.handoff));
     let r;
     try {
-      r = await dawidTurn({ key: process.env.ANTHROPIC_API_KEY, history: st.history.slice(-40), message: { text, images }, state: st.brain, extra, followup: true, timeoutMs: 45000 });
+      r = await dawidTurn({ key: process.env.ANTHROPIC_API_KEY, history: st.history.slice(-40), message: { text, images, reshown }, state: st.brain, extra, followup: true, timeoutMs: 45000 });
     } catch (e) {
       st.history.push({ role: "client", text, files: unseen.length || undefined }); st.lastError = String(e.message || e).slice(0, 300); st.seen = st.files.length - unseen.length;
       await sb.saveJSON(path, st);
@@ -155,6 +179,7 @@ module.exports = async function handler(req, res) {
       return ok();
     }
     st.brain = r.state; st.lastError = "";
+    if (langSet) st.brain.info = { ...st.brain.info, lang: langSet }; // язык по словам клиента важнее, чем «на глаз» модели
     st.history.push({ role: "client", text, files: unseen.length || undefined });
     const lang = L3((st.brain.info && st.brain.info.lang) || lang0);
     if (r.reply) {
@@ -192,7 +217,9 @@ module.exports = async function handler(req, res) {
     const talked = st.history.some(h => h.role === "client" && (h.files || (h.text && !/^\(клиент открыл бота/.test(h.text))));
     // автопросчёт: разговор только что закончился (или клиент попросил менеджера) либо клиент прислал фото/план/рисунок —
     // Dawid сам считает в CRM, менеджеру нажимать ничего не нужно
-    const needCalc = (!!(r.done || r.handoff) && !wasEnded) || unseen.length > 0;
+    // Считаем ТОЛЬКО когда разговор закончился (клиент ответил на уточнения) либо после конца пришли новые файлы/размеры.
+    // Раньше расчёт стартовал уже от самого первого фото посреди разговора → считали «на шару», потом ещё раз в конце (два КП).
+    const needCalc = (!!(r.done || r.handoff) && !wasEnded) || (wasEnded && (unseen.length > 0 || dimsKey(st.brain && st.brain.info) !== prevDims));
     if (scoreTarget && talked) {
       try { const v = await sb.setDawidScore(scoreTarget, st.brain && st.brain.info, true, needCalc); if (v != null) st.score = v; }
       catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
