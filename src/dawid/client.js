@@ -51,7 +51,24 @@ export async function collectFiles(lead, leadFileUrl, onStep) {
 }
 
 // auth — строка «Bearer <token>» из CRM (SB_HDR.Authorization)
-export async function askDawid({ lead, leadFileUrl, auth, onStep, term }) {
+// Один лид — один просчёт: пока заявка, заметки и файлы те же, Dawid не перечитывает карточку заново
+// (модель каждый раз читает чуть по-разному, и цена прыгала). Берёт прошлое чтение и пересчитывает по свежим правилам.
+const READS = new Map();
+export function readKey(lead) {
+  const files = pickLeadFiles(lead).map(f => `${f.path}|${f.at || ""}`).join(",");
+  const str = `${lead.notes || ""}#${lead.source || ""}#${files}`;
+  let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return "r" + (h >>> 0).toString(36) + "." + str.length;
+}
+export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = false }) {
+  const key = readKey(lead);
+  const prev = !fresh && (READS.get(key) || ((lead.calcs || []).map(c => c && c.dawid && c.dawid.raw).find(r => r && r._key === key)));
+  if (prev) {
+    onStep && onStep("Dawid уже читал эту карточку — пересчитываю по свежим правилам");
+    const br = await fetch("/api/dawid", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" }, body: JSON.stringify({ brainOnly: true }) }).then(r => r.json()).catch(() => null);
+    useRules(br && br.brain && br.brain.rules);
+    return { params: prev, model: "повтор чтения", files: [], skipped: [], rulesV: br && br.brain ? br.brain.v : null, cached: true };
+  }
   onStep && onStep("собираю фото и планы");
   const { files, skipped } = await collectFiles(lead, leadFileUrl, onStep);
   onStep && onStep(files.length ? `Dawid смотрит ${files.length} файл(ов) и заявку` : "Dawid читает заявку");
@@ -65,6 +82,7 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term }) {
   } catch (e) { const er = new Error("Нет связи с сервером Dawid"); er.code = "NET"; throw er; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const er = new Error(j.message || `Сервер Dawid: HTTP ${r.status}`); er.code = j.error || (r.status === 404 ? "NO_API" : "HTTP"); throw er; }
+  if (j.params) { j.params._key = key; READS.set(key, j.params); }
   useRules(j.brain && j.brain.rules);   // один Dawid: числа правил из офиса (нет ответа — значения по умолчанию)
   return { params: j.params, model: j.model, files: j.files || files.map(f => f.name), skipped, rulesV: j.brain ? j.brain.v : null };
 }

@@ -139,6 +139,7 @@ module.exports = async function handler(req, res) {
 
   let body = req.body;
   if (typeof body === "string") { try { body = JSON.parse(body); } catch { body = {}; } }
+  if (body && body.brainOnly) { const br = await brain(); return res.status(200).json({ brain: br ? { v: br.v, rules: br.rules } : null }); }
   const lead = (body && body.lead) || {};
   const files = ((body && body.files) || []).filter(f => f && OK_TYPES.test(f.type || "") && typeof f.data === "string").slice(0, 8);
 
