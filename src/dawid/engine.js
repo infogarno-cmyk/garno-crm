@@ -6,7 +6,7 @@
 // Исключение — мойки: в каталоге CRM 1940/2010, в бланке менеджеров 1540/1610;
 // в просчёте Dawid ставится цена бланка (только здесь, каталог менеджеров не меняется).
 
-export const DAWID_VERSION = 3;
+export const DAWID_VERSION = 4;   // v4: перебор расстановок → самая дешёвая из допустимых, заполнение без дыр
 
 export const RULES = {
   cat: 0,                                   // ламинат — самый дешёвый материал
@@ -48,8 +48,82 @@ function freeIntervals(occ, s, e) {
 // ── главный вход ─────────────────────────────────────────────────────────────
 // params — объект от /api/dawid (или из заметок, если API недоступен)
 // ctx — функции и данные CRM: { CALC_BY_CODE, calcPriceOf, planWalls, planBad, calcTotals }
+// Один просчёт: Dawid перебирает все разумные расстановки (где мойка, где плита, с какого края колонны),
+// отбрасывает недопустимые и берёт САМУЮ ДЕШЁВУЮ из допустимых — и пишет, почему именно её.
+// То, что известно из данных клиента (координата мойки/плиты, стена колонн с плана), не перебирается.
 export function buildDawidCalc(params, ctx, meta = {}) {
-  const P = normalizeParams(params);
+  const P0 = normalizeParams(params);
+  const vars = variantsOf(P0, ctx);
+  const tried = [];
+  for (const v of vars) {
+    let c = null;
+    try { c = buildOne(v.P, ctx, meta, params); } catch (e) { tried.push({ label: v.label, err: String(e && e.message || e) }); continue; }
+    tried.push({ label: v.label, c, total: Number(c.total) || 0, bad: validate(c, v.P, ctx) });
+  }
+  const ok = tried.filter(t => t.c && !t.bad.length).sort((a, b) => a.total - b.total || fillOf(a.c) - fillOf(b.c));
+  const any = tried.filter(t => t.c).sort((a, b) => a.bad.length - b.bad.length || a.total - b.total);
+  const best = ok[0] || any[0];
+  if (!best) throw new Error("Dawid не смог расставить кухню ни в одном варианте");
+  const c = best.c, d = c.dawid, rub = n => Math.round(n).toLocaleString("ru-RU");
+  const next = ok.find(t => t !== best && t.total > best.total);
+  d.variants = tried.map(t => ({ label: t.label, total: t.total ?? null, ok: !!(t.c && !t.bad.length), why: t.err ? [t.err] : t.bad })).sort((a, b) => (b.ok - a.ok) || (a.total ?? 1e9) - (b.total ?? 1e9));
+  d.choice = ok.length
+    ? `Выбрал: ${best.label}. Это самая дешёвая из ${ok.length} допустимых расстановок${next ? ` — следующая («${next.label}») дороже на ${rub(next.total - best.total)} zł` : ""}.` +
+      (tried.length > ok.length ? ` Отброшено ${tried.length - ok.length}: ${[...new Set(tried.filter(t => !t.c || t.bad.length).flatMap(t => t.err ? [t.err] : t.bad))].slice(0, 4).join("; ")}.` : "")
+    : `Допустимой расстановки нет — взял вариант с наименьшим числом проблем: ${best.label} (${best.bad.join("; ")}). Проверьте план.`;
+  d.log.unshift(d.choice);
+  if (!ok.length) d.flags.unshift("Ни одна расстановка не прошла проверку — " + best.bad.join("; "));
+  return c;
+}
+
+const fillOf = c => (c.dawid && c.dawid.fillers) || 0;
+const cornersOf = W => { const out = []; for (let k = 0; k < W.length - 1; k++) if (W[k].c1 && W[k + 1].c0) out.push(k); return out; };
+function variantsOf(P, ctx) {
+  const n = P.walls.length;
+  const W = ctx.planWalls({ shape: P.shape, lens: P.walls.map(w => String(Math.round(w.len))), gap: "120" });
+  const win = P.walls.map((w, i) => (w.windows || []).length ? i : null).filter(i => i != null);
+  // мойка: координата из данных — как есть; иначе под окном (если окно известно), иначе любая стена и любой угол (угловая мойка)
+  let sinks;
+  if (P.sink && (P.sink.wall === "island" || P.sink.center != null)) sinks = [{ s: P.sink, l: P.sink.wall === "island" ? "мойка в острове" : `мойка на стене ${P.sink.wall + 1} (по данным)` }];
+  else {
+    const ws = win.length ? win : [...Array(n).keys()];
+    sinks = ws.map(i => ({ s: { wall: i, center: null }, l: `мойка на стене ${i + 1}${win.length ? " под окном" : ""}` }));
+    if (!win.length) cornersOf(W).forEach(k => sinks.push({ s: { wall: k, center: W[k].len - 50 }, l: `мойка в углу ${k + 1} (угловая)` }));
+  }
+  const hobs = P.hob && (P.hob.wall === "island" || P.hob.center != null)
+    ? [{ h: P.hob, l: P.hob.wall === "island" ? "плита в острове" : `плита на стене ${P.hob.wall + 1} (по данным)` }]
+    : [...Array(n).keys()].map(i => ({ h: { wall: i, center: null }, l: `плита на стене ${i + 1}` }));
+  const hasTall = P.fridge !== "none" || P.oven === "column" || P.oven === "column_microwave" || P.pantry === true;
+  let talls = [{ t: [P.tallWall, P.tallEnd], l: "" }];
+  if (hasTall && P.tallWall == null) {
+    talls = [];
+    W.forEach((w, i) => { if (!w.c0) talls.push({ t: [i, "start"], l: `колонны в начале стены ${i + 1}` }); if (!w.c1) talls.push({ t: [i, "end"], l: `колонны в конце стены ${i + 1}` }); });
+    if (!talls.length) talls = [{ t: [null, null], l: "" }];
+  } else if (hasTall) talls = [{ t: [P.tallWall, P.tallEnd], l: `колонны на стене ${P.tallWall + 1} (по данным)` }];
+  const out = [];
+  for (const a of sinks) for (const b of hobs) for (const t of talls)
+    out.push({ P: { ...P, sink: a.s, hob: b.h, tallWall: t.t[0], tallEnd: t.t[1] }, label: [a.l, b.l, t.l].filter(Boolean).join(", ") });
+  return out.slice(0, 60);
+}
+
+// что считается недопустимым (менеджер так не поставит)
+function validate(c, P, ctx) {
+  const bad = [], its = c.items.filter(x => x.wall != null);
+  const f = c.dawid.flags.join(" | ");
+  if (/Мойку не удалось|Плиту не удалось/.test(f)) bad.push("мойка или плита не встала");
+  if (/Нет места под посудомойку/.test(f) && P.dishwasher) bad.push("нет места под посудомойку у мойки");
+  if (/Наложение секций/.test(f)) bad.push("секции налезают друг на друга");
+  const hob = its.find(x => x.hob), sink = its.find(x => x.g === "cm" || x.g === "cmu"), tall = its.filter(x => x.zone === "tall" && x.g !== "ant");
+  const gap = (a, b) => a.wall !== b.wall ? 1e9 : Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w));
+  if (hob && sink && gap(hob, sink) < 30) bad.push("плита вплотную к мойке");
+  if (hob && tall.some(t => gap(hob, t) < 30)) bad.push("плита вплотную к колонне");
+  if (hob) { const w = P.walls[hob.wall]; if (w && (w.windows || []).some(o => hob.x + 30 > o.from && hob.x + 30 < o.to)) bad.push("плита под окном (некуда вытяжку)"); }
+  if ((c.dawid.bigGaps || 0) > 0) bad.push("дыра в ряду шире 15 см");
+  return bad;
+}
+
+// одна расстановка — по правилам менеджеров
+function buildOne(P, ctx, meta, params) {
   const dimFlags = checkDims(P);
   const log = [];          // какие правила сработали — показываем во вкладке Dawid
   const flags = [];        // что проверить менеджеру
@@ -137,10 +211,17 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     let x = a + Math.round((desired - a) / 30) * 30;
     return Math.max(a, Math.min(e - w, x));
   };
-  const placeNear = (wall, desired, w) => {
+  // место под мойку/плиту: ближе к желаемому, но так, чтобы остатки слева и справа закрывались шкафами без дыр
+  // (side — сколько ещё займёт соседняя техника: посудомойка у мойки)
+  const placeNear = (wall, desired, w, side = 0) => {
     const fi = freeIntervals(floor[wall], fs[wall], fe[wall]).filter(([a, b]) => b - a >= w);
     let best = null;
-    for (const [a, b] of fi) { const x = snap(a, b, desired, w); if (x == null) continue; const d = Math.abs(x + w / 2 - (desired + w / 2)); if (!best || d < best.d) best = { x, d }; }
+    for (const [a, b] of fi) for (let x = a; x <= b - w; x++) {
+      const L = x - a, R = b - x - w;
+      const un = side ? Math.min(R >= side ? unfill(L) + unfill(R - side) : 1e6, L >= side ? unfill(L - side) + unfill(R) : 1e6) : unfill(L) + unfill(R);
+      const d = Math.abs(x - desired) / 100 + un * 3;
+      if (!best || d < best.d - 1e-9) best = { x, d };
+    }
     return best ? best.x : null;
   };
   const sideFree = (wall, x0, x1) => { // свободно слева и справа от [x0,x1]
@@ -153,11 +234,11 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     sinkWall = W[P.sink.wall] ? P.sink.wall : (W.length > 1 ? 1 : 0);
     let desired = W[P.sink.wall] && P.sink.center != null ? P.sink.center - 30 : null;
     if (desired == null) { const win = ((P.walls[sinkWall] || {}).windows || [])[0]; desired = win ? (win.from + win.to) / 2 - 30 : (fs[sinkWall] + fe[sinkWall]) / 2 - 30; }
-    sinkX = placeNear(sinkWall, desired, 60);
+    sinkX = placeNear(sinkWall, desired, 60, dw || 0);
     if (sinkX == null) { // на указанной стене нет места → ставим мойку на другую стену, а не оставляем кухню без мойки
       for (let k = 0; k < W.length; k++) {
         if (k === sinkWall) continue;
-        const x = placeNear(k, (fs[k] + fe[k]) / 2 - 30, 60);
+        const x = placeNear(k, (fs[k] + fe[k]) / 2 - 30, 60, dw || 0);
         if (x != null) { flags.push(`Мойка не поместилась на стене ${sinkWall + 1} — поставлена на стену ${k + 1}, проверьте`); sinkWall = k; sinkX = x; break; }
       }
     }
@@ -197,8 +278,9 @@ export function buildDawidCalc(params, ctx, meta = {}) {
       const hobIt = add(hobCode, hobWall, hx, P.oven === "under_hob" ? "Духовка под плитой → С-60DiS" : "Духовка в пенале → плита над ящиками С-60KIS");
       if (hobIt) hobIt.hob = true; // над этим шкафом — варочная панель (для 3D)
       const sf = sideFree(hobWall, hx, hx + 60); let nk = 0;
-      if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFor(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
-      else { const lw = sf.left >= 45 ? kisFor(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; } }
+      const kisFit = g => fitWidths(Math.floor(g)).filter(v => [90, 80, 60, 45].includes(v)).sort((p, q) => q - p)[0] || null;
+      if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFit(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
+      else { const lw = sf.left >= 45 ? kisFit(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; } }
       if (nk) log.push(`Возле плиты шкафы с ящиками (самой большой ширины): ${nk} шт.`);
     } else flags.push("Плиту не удалось поставить — проверьте план");
   }
@@ -223,23 +305,26 @@ export function buildDawidCalc(params, ctx, meta = {}) {
   const lowFree = W.reduce((a, w, i) => a + freeIntervals(floor[i], fs[i], fe[i]).reduce((s2, [p, q]) => s2 + (q - p), 0), 0);
   const lowAll = lowFree + items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0);
   const kisTarget = Math.max(1, Math.min(5, Math.round(lowAll / 160)));
+  let bigGaps = 0;
   W.forEach((w, i) => {
     for (const [a, b] of freeIntervals(floor[i], fs[i], fe[i])) {
-      let x = a, g = b - a;
-      while (g >= 60) {
-        // как менеджеры: меньше шкафов, но шире — промежуток 75–119 см закрываем одним шкафом с ящиками
-        if (kisNow() < kisTarget && g >= 60) { const kw = kisFor(Math.min(g, g >= 120 ? 60 : 90)); add(kisCode(kw), i, x, null); x += kw; g -= kw; continue; }
-        if (g >= 75 && g < 120) { const c2 = g >= 90 ? "С2-90" : "С2-80"; const cw = g >= 90 ? 90 : 80; add(c2, i, x, null); x += cw; g -= cw; continue; }
-        if (kisNow() === 0 && g >= 60) { const kw = kisFor(Math.min(g, 90)); add(kisCode(kw), i, x, null); x += kw; g -= kw; continue; }
-        add("С-60", i, x, null); x += 60; g -= 60;
+      let x = a; const g = b - a;
+      // подбираем ширины так, чтобы ряд закрылся почти без остатка: меньше остаток → меньше шкафов → дешевле
+      const ws = fitWidths(Math.floor(g));
+      ws.sort((p, q) => q - p);
+      for (const cw of ws) {
+        let code;
+        if (cw >= 45 && cw !== 30 && (kisNow() < kisTarget || kisNow() === 0) && [45, 60, 80, 90].includes(cw)) code = kisCode(cw);
+        else code = cw === 90 ? "С2-90" : cw === 80 ? "С2-80" : cw === 60 ? "С-60" : cw === 45 ? "С-45" : "С-30";
+        add(code, i, x, null); x += cw;
       }
-      if (g >= 45) { add("С-45", i, x, null); x += 45; g -= 45; }
-      else if (g >= 30) { add("С-30", i, x, null); x += 30; g -= 30; }
-      if (g >= 1) fillers++;
+      const left = b - x;
+      if (left >= 1) fillers++;
+      if (left > 15) bigGaps++;   // до 15 см закрывает бленда (фальшпанель), шире — дыра
     }
   });
   log.push(`Шкафов с ящиками ${kisNow()} (1 на 1,6 м низа, как у менеджеров)`);
-  log.push("Остальное место — С-60; промежуток 75–119 см — один шкаф с ящиками KIS; хотя бы один KIS в кухне; остаток С-45 / С-30, меньше 30 см — бленда");
+  log.push("Остальное место закрыто подбором ширин (90/80/60/45/30) почти без остатка: шкафы с ящиками — по норме, остальное — с дверками; остаток до 15 см — бленда");
 
   // ── 7. Верх ────────────────────────────────────────────────────────────────
   const upWalls = W.map((w, i) => P.walls[i].uppers !== false);
@@ -309,13 +394,24 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     notes: `🤖 Dawid: ${P.summary || ""}`.trim(), plan,
     dawid: {
       v: DAWID_VERSION, at: Date.now(), model: meta.model || null, source: meta.source || "api",
-      summary: P.summary || "", params: P, assumptions: P.assumptions || [], questions: P.questions || [],
+      summary: P.summary || "", params: P, raw: params,   // raw — как прочитала модель: по нему тот же лид пересчитывается без нового чтения assumptions: P.assumptions || [], questions: P.questions || [],
       confidence: P.confidence || null, log, flags: [...dimFlags.flags, ...flags], files: meta.files || [],
-      dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts, slots,
+      dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts, slots, fillers, bigGaps,
     },
   };
   if (ctx.calcTotals) Object.assign(calc, ctx.calcTotals(calc));
   return calc;
+}
+
+// ширины шкафов, которые закрывают промежуток g с наименьшим остатком (при равном — меньше шкафов)
+const WIDTHS = [90, 80, 60, 45, 30];
+const unfill = g => { if (g < 0) return 1e6; if (g < 30) return g; const ws = fitWidths(Math.floor(g)); return g - ws.reduce((a, b) => a + b, 0); };
+function fitWidths(g) {
+  if (g < 30) return [];
+  const best = new Array(g + 1).fill(null); best[0] = [];
+  for (let s = 0; s <= g; s++) { if (!best[s]) continue; for (const w of WIDTHS) { const t = s + w; if (t <= g && (!best[t] || best[t].length > best[s].length + 1)) best[t] = [...best[s], w]; } }
+  for (let s = g; s >= 0; s--) if (best[s]) return best[s];
+  return [];
 }
 
 // ── проверка размеров (второй проход чертежа + откуда размер) ─────────────────
