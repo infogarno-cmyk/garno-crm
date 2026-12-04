@@ -112,6 +112,18 @@ const TOOL = {
 
 const OK_TYPES = /^(image\/(jpeg|png|webp|gif)|application\/pdf)$/;
 
+// Один Dawid: правила и подсказки чтения берутся из офиса — те же, по которым он считает ночью и которые сам оптимизирует.
+// Офис не ответил за 3 с — считаем по значениям по умолчанию (как раньше), просчёт не ломается.
+const BRAIN_URL = process.env.DAWID_BRAIN_URL || "https://dkhkowkgiricjxkcngbf.supabase.co/functions/v1/gcalc";
+async function brain() {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 3000);
+  try {
+    const r = await fetch(BRAIN_URL, { method: "POST", signal: ac.signal, headers: { "content-type": "application/json" }, body: JSON.stringify({ brain: true }) });
+    const j = await r.json().catch(() => ({}));
+    return r.ok && j && j.ok ? { v: Number(j.v) || 1, rules: j.rules || {}, hints: String(j.hints || "") } : null;
+  } catch (e) { return null; } finally { clearTimeout(t); }
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const key = process.env.ANTHROPIC_API_KEY;
@@ -144,6 +156,9 @@ module.exports = async function handler(req, res) {
   ].join("\n\n");
   content.push({ type: "text", text: txt });
 
+  const br = await brain();
+  const system = SYSTEM + (br && br.hints.trim() ? `\n\nПОДСКАЗКИ ПО ЧТЕНИЮ (из опыта сверки с менеджерами и от владельца):\n${br.hints.trim()}` : "");
+
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 55000);
   try {
     const r = await fetch("https://api.anthropic.com/v1/messages", {
@@ -152,7 +167,7 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         // Claude Sonnet 5.5: принудительный tool_choice ("tool"/"any") и temperature запрещены,
         // мышление включено по умолчанию и входит в max_tokens → auto + явная просьба вызвать инструмент.
-        model: MODEL, max_tokens: 16000, system: SYSTEM,
+        model: MODEL, max_tokens: 16000, system,
         output_config: { effort: process.env.DAWID_EFFORT || "medium" },
         tools: [TOOL], tool_choice: { type: "auto" },
         messages: [{ role: "user", content }],
@@ -168,7 +183,7 @@ module.exports = async function handler(req, res) {
       if (input && !input.walls) input = null;
     }
     if (!input) return res.status(502).json({ error: "CLAUDE_EMPTY", message: `Claude не вернул параметры (stop: ${j.stop_reason || "?"})` });
-    return res.status(200).json({ params: input, model: j.model || MODEL, usage: j.usage || null, files: files.map(f => f.name) });
+    return res.status(200).json({ params: input, model: j.model || MODEL, usage: j.usage || null, files: files.map(f => f.name), brain: br ? { v: br.v, rules: br.rules } : null });
   } catch (e) {
     return res.status(504).json({ error: e.name === "AbortError" ? "TIMEOUT" : "NET", message: e.name === "AbortError" ? "Claude думал дольше 55 с — попробуйте ещё раз" : String(e.message || e) });
   } finally { clearTimeout(t); }

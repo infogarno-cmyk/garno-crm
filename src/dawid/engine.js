@@ -24,6 +24,14 @@ export const RULES = {
   amortPct: 10,                             // владелец 01.12: «Amortyzacja» +10% к цене — пока Dawid учится считать как менеджеры
 };
 
+// Один Dawid: числа правил живут в офисе (ag_settings.dawid_rules) — их правит владелец в студии «Просчётная» и сам Dawid
+// после ночной сверки с менеджерами. Здесь — значения по умолчанию; useRules кладёт поверх них офисные перед каждым просчётом.
+const RULES_BASE = { ...RULES };
+export function useRules(o) {
+  for (const k of Object.keys(RULES_BASE)) RULES[k] = RULES_BASE[k];
+  for (const [k, v] of Object.entries(o || {})) if (k in RULES_BASE && typeof RULES_BASE[k] === "number" && v !== "" && v != null && Number.isFinite(+v)) RULES[k] = +v;
+}
+
 const CORNER_SQ = { floor: 58, top: 33 };
 
 // ── утилиты ──────────────────────────────────────────────────────────────────
