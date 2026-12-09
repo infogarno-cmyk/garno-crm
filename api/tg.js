@@ -4,6 +4,9 @@
 // (переписка + фото, действие «Просчёт») и дальше разговор не ведёт: менеджер звонит клиенту.
 // Переменные Vercel: TELEGRAM_BOT_TOKEN, ANTHROPIC_API_KEY, SUPABASE_SERVICE_KEY. DAWID_TEST=0 — выключить пометку «🧪 ТЕСТ».
 // Вебхук включается кнопкой в CRM («Тест WhatsApp» → Telegram → Подключить), max_connections=1 — сообщения идут по очереди.
+// Dawid Leads: Dawid пишет только в «свой» лид (st.own) — заявку с лендинга Dawid (после Start она уходит во вкладку
+// «Dawid Leads») или в лида, которого создал сам. В обычные лиды менеджеров ничего не пишет: если клиент уже есть в CRM,
+// в конце создаётся новый лид для «Dawid Leads» с пометкой, где искать старого.
 
 const { dawidTurn, buildLeadNotes, formBlock, detectLang, langScore } = require("../lib/dawid-chat.js");
 const tg = require("../lib/tg.js");
@@ -32,7 +35,7 @@ const L3 = x => ({ pl: "pl", uk: "uk", ru: "ru", en: "en" }[x] || "uk");
 
 // фото и PDF клиента — сразу в карточку лида (если лид уже известен), не дожидаясь конца разговора
 async function syncFiles(st) {
-  const target = st.leadId || (st.crm && st.crmTrust && st.crm.id);
+  const target = st.leadId || st.own;
   if (!target) return;
   const done = new Set(st.synced || []);
   const fresh = (st.files || []).filter(f => f && f.path && !done.has(f.path));
@@ -98,6 +101,14 @@ module.exports = async function handler(req, res) {
       st.crmTrust = !!st.crm && (byRef || !!st.phoneTrusted);
       if (st.crm && byRef && !st.phone && st.crm.phone) { st.phone = "+" + String(st.crm.phone).replace(/\D/g, ""); st.phoneTrusted = true; }
       st.crmChecked = !!st.phone || !!st.crm;
+      // «свой» лид Dawid: заявка с лендинга по подписанной ссылке или лид, который уже во вкладке «Dawid Leads»
+      st.own = st.crm && st.crmTrust && (st.crm.dwl || (byRef && st.crm.dwCand)) ? st.crm.id : null;
+      st.ownHidden = !!(st.own && st.crm.dwl);
+    }
+    // клиент открыл бота → заявка сразу уходит во вкладку «Dawid Leads» (если не вышло — повторим со следующим сообщением)
+    if (st.own && !st.ownHidden) {
+      try { st.ownHidden = (await sb.hideLead(st.own, "start")) === true; if (!st.ownHidden) st.own = null; }
+      catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
     if (msg.voice || msg.audio || msg.video_note) add("(клиент прислал голосовое — ты его не слышишь)");
     if (msg.sticker) add("(клиент прислал стикер)");
@@ -194,26 +205,28 @@ module.exports = async function handler(req, res) {
       await sb.appendLead(st.leadId, `— Telegram, клиент дописал —\nKlient: ${text}${newMeta.length ? ` [plików: ${newMeta.length}]` : ""}${r.reply ? `\nDawid: ${r.reply}` : ""}`, newMeta, "🤖 Клиент дописал в Telegram")
         .catch(e => { st.leadError = String(e.message || e).slice(0, 300); });
     }
-    if ((r.done || r.handoff) && !st.leadId && st.crm && st.crm.id) {
-      try { // клиент из заявки с сайта — дописываем в его лида
-        await sb.appendLead(st.crm.id, buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}${st.crmTrust ? "" : " · номер введён вручную"}`), st.files,
+    if ((r.done || r.handoff) && !st.leadId && st.own) {
+      try { // клиент из заявки с сайта — дописываем в его лида (он уже во вкладке «Dawid Leads»)
+        await sb.appendLead(st.own, buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), st.files,
           r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта уточнены");
-        st.leadId = st.crm.id; st.leadNo = st.crm.leadId; st.leadError = ""; st.synced = st.files.map(f => f.path);
+        st.leadId = st.own; st.leadNo = st.crm && st.crm.id === st.own ? st.crm.leadId : st.leadNo; st.leadError = ""; st.synced = st.files.map(f => f.path);
       } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
     if ((r.done || r.handoff) && !st.leadId) {
       try {
         const name = (st.brain.info && st.brain.info.name) || st.tgName || "Telegram";
+        const dup = st.crm && st.crm.id !== st.own ? `⚠ Клиент уже есть в CRM: лид #${st.crm.leadId}${st.crm.name ? ` (${st.crm.name})` : ""}\n\n` : "";
         const res2 = await sb.upsertLead({
           name: (TEST ? "🧪 ТЕСТ · " : "") + name, phone: st.phone || "", lang: CRM_LANG[lang] || "pl", source: "Telegram · Dawid",
-          notes: buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: true,
+          notes: dup + buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: true,
+          extra: { dwl: { at: Date.now(), via: "bot" } }, // разговаривал с Dawid → сразу во вкладку «Dawid Leads»
           histAction: r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта собраны",
         });
         st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = ""; st.synced = st.files.map(f => f.path);
       } catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
     // оценка лида — как «Оценка Эрики» в CRM: контакт есть → срок из заявки → есть ли фото/план/шкіц
-    const scoreTarget = st.leadId || (st.crm && st.crmTrust && st.crm.id);
+    const scoreTarget = st.leadId || st.own;
     const talked = st.history.some(h => h.role === "client" && (h.files || (h.text && !/^\(клиент открыл бота/.test(h.text))));
     // автопросчёт: разговор только что закончился (или клиент попросил менеджера) либо клиент прислал фото/план/рисунок —
     // Dawid сам считает в CRM, менеджеру нажимать ничего не нужно

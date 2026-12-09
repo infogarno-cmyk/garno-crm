@@ -1001,6 +1001,9 @@ function useDatabase(){
       // seenBy (кто принял заявку) — объединяем с обеих сторон, если лид не передавали заново.
       // Иначе правка другого менеджера затирала «принято» → заявка снова всплывала.
       let out=win;
+      // Dawid Leads: отметку не теряем, даже если правка без неё новее (карточку могли открыть до перехода лида)
+      if(lose.dwl&&!win.dwl)out={...out,dwl:lose.dwl};
+      if(lose.dwCand&&!win.dwCand)out={...out,dwCand:lose.dwCand};
       if(win.forwardedAt===lose.forwardedAt&&win.manager===lose.manager&&(lose.seenBy||[]).some(x=>!(win.seenBy||[]).includes(x)))
         out={...out,seenBy:[...new Set([...(win.seenBy||[]),...(lose.seenBy||[])])],seenAt:win.seenAt||lose.seenAt};
       if(win.files||lose.files){const dead=new Set([...(win.deletedFiles||[]),...(lose.deletedFiles||[])]);const fm=new Map();
@@ -5864,6 +5867,11 @@ const CALC_IMG={
 const CALC_ON=true;
 // 🤖 Dawid (тест) виден только этим аккаунтам. Остальным — ни кнопки, ни просчётов Dawid, ни записей о них в истории.
 const DAWID_USERS=["Danya"];
+// Dawid Leads: лиды, которые прошли разговор с Dawid в Telegram (поле dwl), живут только во вкладке «Dawid Leads»
+// (видна DAWID_USERS) и не попадают ни в какие другие списки, поиск и статистику. Автопросчёт — только DAWID_CALC_USERS.
+const DAWID_CALC_USERS=["Danya","Ilya"];
+const isDwL=l=>!!(l&&l.dwl);
+const dwView=d=>d&&Array.isArray(d.leads)&&d.leads.some(isDwL)?{...d,leads:d.leads.filter(l=>!isDwL(l))}:d;
 const dawidOK=u=>DAWID_USERS.includes(u&&u!=="—"?u:whoNow());
 const isDawidHist=h=>/«Dawid · /.test(String(h&&h.action||""));
 const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).filter(c=>!(c&&c.dawid));
@@ -6819,10 +6827,12 @@ function LeadsSection(props){
         {key:"duty",  icon:"🎯",label:props.lang==="pl"?"Tryb dyżurnego":"Режим дежурного"},
         {key:"visits",icon:"📅",label:t.visits_tab,count:visitCount},
         {key:"dozhim",icon:"🦅",label:props.lang==="pl"?"Dożym":"Дожим",count:dzCount},
+        ...(props.dwOn?[{key:"dawidLeads",icon:"🤖",label:"Dawid Leads",count:(props.dwLeads||[]).length}]:[]),
       ]}/>
       {tab==="leads"?<LeadsPage {...props}/>
         :tab==="duty"?<DutyMode abTests={props.abTests||[]} leads={props.leads} updateDb={props.updateDb} t={t} mgr={props.mgr} currentUser={props.currentUser} lang={props.lang} ldp={props.ldp||{}} onOpen={props.onOpen}/>
         :tab==="visits"?<VisitsPanel leads={props.leads} updateDb={props.updateDb} t={t} mgr={props.mgr} search={props.search} onOpen={props.onOpen}/>
+        :tab==="dawidLeads"?(props.dwOn?<LeadsPage {...props} leads={props.dwLeads||[]} mgr="all"/>:<LeadsPage {...props}/>)
         :<DozhimMode leads={props.leads} updateDb={props.updateDb} currentUser={props.currentUser} onOpen={props.onOpen} lang={props.lang}/>}
     </div>
   );
@@ -12524,7 +12534,8 @@ function useAurumSheen(){
     document.addEventListener("pointermove",h,{passive:true});return()=>{document.removeEventListener("pointermove",h);if(raf)cancelAnimationFrame(raf);};},[]);
 }
 function GarnoCRM(){
-  const {db,status,syncLabel,syncError,refresh,updateDb,setDomains,domainsState}=useDatabase();
+  const {db:dbAll,status,syncLabel,syncError,refresh,updateDb,setDomains,domainsState}=useDatabase();
+  const db=useMemo(()=>dwView(dbAll),[dbAll]); // весь CRM видит базу без лидов «Dawid Leads»
   useAurumSheen();
   const F=useFin(!!db); // финансы: отдельная строка базы (id=3), грузятся после основной
   const K=useCrewStore(!!db); // смены бригады и календарь монтажа: строка id=4
@@ -12557,21 +12568,27 @@ function GarnoCRM(){
 
   // ── Планировщик напоминаний AI ──────────────────────────────────────────
   const dbRef=useRef(db);      dbRef.current=db;
+  const dbAllRef=useRef(dbAll); dbAllRef.current=dbAll;
+  const dwOn=dawidOK(currentUser);
+  const dwLeads=useMemo(()=>dwOn?((dbAll&&dbAll.leads)||[]).filter(isDwL):[],[dbAll,dwOn]);
   const updRef=useRef(updateDb); updRef.current=updateDb;
   const [penWarn,setPenWarn]=useState([]);
   // 🤖 Автопросчёт Dawid — только во вкладке Дани: по одному лиду, блокировка 10 мин, не больше 3 попыток на лид
   const dwAuto=useRef(false);const [dwTick,setDwTick]=useState(0);
   useEffect(()=>{const t=setInterval(()=>setDwTick(x=>x+1),60000);return()=>clearInterval(t);},[]);
-  useEffect(()=>{if(!CALC_ON||!db||!Array.isArray(db.leads)||!currentUser||dwAuto.current)return;const now=Date.now();
-    if(dwHealKp(db,updateDb,now))return; // старые дубли КП Dawid в карточке — чистим
-    const l=db.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
-    // Считает вкладка Дани (почти сразу). Если её нет онлайн — через 2 минуты считает любая другая вкладка. Перед стартом
+  useEffect(()=>{if(!CALC_ON||!dbAll||!Array.isArray(dbAll.leads)||!currentUser||dwAuto.current)return;
+    if(!DAWID_CALC_USERS.includes(currentUser))return; // другие аккаунты автопросчёт не запускают
+    const now=Date.now();
+    if(dwHealKp(dbAll,updateDb,now))return; // старые дубли КП Dawid в карточке — чистим
+    const l=dbAll.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
+    // Считает вкладка Дани (почти сразу). Если её нет онлайн — через 2 минуты вкладка Ильи. Перед стартом
     // ещё раз смотрим свежую базу: вдруг лид уже взяли в работу — иначе две вкладки считают одно и то же и кладут два КП.
-    dwAuto.current=true;const wait=(dawidOK(currentUser)?0:120000)+Math.random()*(dawidOK(currentUser)?3000:15000);
+    const first=currentUser===DAWID_CALC_USERS[0];
+    dwAuto.current=true;const wait=(first?0:120000)+Math.random()*(first?3000:15000);
     (async()=>{await new Promise(r=>setTimeout(r,wait));
-      const cur=((dbRef.current||{}).leads||[]).find(x=>x&&x.id===l.id);const t=Date.now();
+      const cur=((dbAllRef.current||{}).leads||[]).find(x=>x&&x.id===l.id);const t=Date.now();
       if(!cur||!cur.dawidNeedCalc||(cur.dawidCalcTries||0)>=3||(cur.dawidCalcLock&&t-cur.dawidCalcLock<10*60000))return;
-      await dawidAutoCalc(cur,updRef.current||updateDb);})().catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[db,currentUser,dwTick]);
+      await dawidAutoCalc(cur,updRef.current||updateDb);})().catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[dbAll,currentUser,dwTick]);
   // ⚖ Баллы: раз в 5 минут ищем новые авто-нарушения и записываем их в общую базу (без дублей)
   useEffect(()=>{if(!currentUser)return;
     const run=()=>{const d=dbRef.current;if(!d||!d.treeStartAt||!Array.isArray(d.leads))return; // база ещё не загружена
@@ -12921,7 +12938,7 @@ function GarnoCRM(){
           {jrNote&&<div style={{position:"fixed",top:70,left:"50%",transform:"translateX(-50%)",zIndex:5600,background:"#e3b860",color:"#00132f",fontWeight:900,borderRadius:12,padding:"10px 18px",boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>✍ {jrNote}</div>}
           {segBar}
           {page==="dashboard"  && <DashboardPage db={mDb} updateDb={updateDb} currentUser={currentUser} lang={DASH_LANG||lang} t={T[DASH_LANG||lang]||t} srcList={srcList} onOpenLead={setSelLead}/>}
-          {page==="leads"      && <LeadsSection abTests={db.abTests||[]} onOpenTests={()=>setPage("tests")} ldp={{setLeads:setLeadsNow,srcList,onAddSale:addSale,taskTypes:db.taskTypes||[],tasks,orders:db.orders||[]}} lang={lang} funnels={db.funnels||[]} leads={leads} setLeads={setLeads} setLeadsNow={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} mgr={mgr} search={search} onOpen={setSelLead} currentUser={currentUser}/>}
+          {page==="leads"      && <LeadsSection abTests={db.abTests||[]} onOpenTests={()=>setPage("tests")} ldp={{setLeads:setLeadsNow,srcList,onAddSale:addSale,taskTypes:db.taskTypes||[],tasks,orders:db.orders||[]}} lang={lang} funnels={db.funnels||[]} leads={leads} setLeads={setLeads} setLeadsNow={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} mgr={mgr} search={search} onOpen={setSelLead} currentUser={currentUser} dwOn={dwOn} dwLeads={dwLeads}/>}
           {page==="calendar"   && <CalendarPage events={events} setEvents={setEvents} setEventsNow={setEventsNow} updateDb={updateDb} t={t} lang={lang}/>}
           {page==="orders"     && <OrdersPage db={db} updateDb={updateDb} leads={leads} sales={sales} tasks={tasks} currentUser={currentUser} lang={lang} t={t} onOpenLead={setSelLead} mgr={mgr} F={F} K={K} focusNum={orderFocus} onFocused={()=>setOrderFocus(null)}/>}
           {page==="finance"    && <FinancePage db={db} F={F} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
@@ -12948,7 +12965,7 @@ function GarnoCRM(){
       {activeAlert && <AlertPopup alert={activeAlert} onAccept={alertAccept} onSnooze={alertSnooze} onOpen={alertOpen} onDismiss={alertDismiss} onForward={alertForward} currentUser={currentUser} lang={lang}/>}
       {showToday && currentUser && currentUser!=="all" && <GarnoTodayPopup leads={leads} sales={sales} tasks={db.tasks||[]} currentUser={currentUser} lang={lang} setPage={setPage} onOpenLead={setSelLead} onClose={closeToday}/>}
       {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" className="m-fab m-hide" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
-      {selLead  && <LeadDetail onCopy={copyLead} abTests={db.abTests||[]} funnels={db.funnels||[]} lead={(leads||[]).find(x=>x&&x.id===selLead.id)||selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
+      {selLead  && <LeadDetail onCopy={copyLead} abTests={db.abTests||[]} funnels={db.funnels||[]} lead={((dbAll&&dbAll.leads)||leads||[]).find(x=>x&&x.id===selLead.id)||selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
       {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} leads={leads} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
         renderCalc={p=><CalcModal lead={{...p.lead,id:"dawid-test"}} calc={p.calc} fresh={true} lang={lang} currentUser={currentUser} onSave={()=>p.onClose()} onClose={p.onClose} onKP={null}/>}/>}
       {showAdd  && <AddLeadModal onClose={()=>setShowAdd(false)} onAdd={addLead} srcList={srcList} t={t} lang={lang} nextNum={nextNum} currentUser={currentUser}/>}

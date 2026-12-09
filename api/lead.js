@@ -53,6 +53,7 @@ module.exports = async function handler(req, res) {
     const r = await sb.upsertLead({
       name: (TEST ? "🧪 ТЕСТ · " : "") + name, phone, notes, lang: CRM_LANG[lang] || "pl", source, action: "undefined",
       noMatch: TEST, histAction: `🌐 Заявка с лендинга (${source})`,
+      extra: { dwCand: true }, // клиент нажмёт Start в боте → лид перейдёт во вкладку «Dawid Leads»
     });
     const link = await tg.deepLink(r.leadId);
     return res.status(200).json({ ok: true, leadId: r.leadId, tg: link });
