@@ -30,6 +30,11 @@ const SORRY = {
   ru: "Извините, у меня временная техническая проблема. Напишите, пожалуйста, ещё раз через минуту.",
   en: "Sorry, I have a temporary technical problem. Please write again in a minute.",
 };
+// клиент прислал фото/план → сразу короткое «смотрю», чтобы не было ~10 секунд тишины, пока Dawid разглядывает файл
+const LOOK = {
+  uk: ["Дивлюсь, хвилинку…", "Переглядаю, секунду…"], ru: ["Смотрю, минутку…", "Просматриваю, секунду…"],
+  pl: ["Już patrzę, chwileczkę…", "Sprawdzam, sekundę…"], en: ["Looking at it, one moment…", "Checking, one second…"],
+};
 const CRM_LANG = { pl: "pl", uk: "ua", ru: "ua", en: "en" };
 const L3 = x => ({ pl: "pl", uk: "uk", ru: "ru", en: "en" }[x] || "uk");
 
@@ -143,6 +148,13 @@ module.exports = async function handler(req, res) {
 
     await syncFiles(st);
 
+    // ── фото/план пришёл → «Дивлюсь…» сразу, потом обычный ответ ──
+    let look = "";
+    if (fresh.size) {
+      const set = LOOK[lang0] || LOOK.uk; look = set[(st.files.length - 1) % set.length];
+      await tg.api("sendMessage", { chat_id: msg.chat.id, text: look }).catch(() => { look = ""; });
+    }
+
     // ── ход Dawid ──
     tg.api("sendChatAction", { chat_id: msg.chat.id, action: "typing" }).catch(() => {});
     const unseen = st.files.slice(st.seen || 0).slice(-4); const images = [];
@@ -175,7 +187,7 @@ module.exports = async function handler(req, res) {
     const langHint = langSet ? `\nЯЗЫК ОТВЕТА: клиент пишет ${LANG_NAME[langSet]} — отвечай ${LANG_NAME[langSet]}, в save_info поставь lang "${langSet}".` : "";
     const dimsKey = i => JSON.stringify([i && i.shape, i && i.walls_cm, i && i.island_cm, i && i.dishwasher_cm, i && i.fridge, i && i.oven]);
     const prevDims = dimsKey(st.brain && st.brain.info);
-    const extra = TG_EXTRA + langHint + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
+    const extra = TG_EXTRA + langHint + (look ? `\nТы уже написал клиенту «${look}» — не повторяй это, сразу по делу о файле.` : "") + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
       (st.crm && st.crmTrust ? `\n\n${formBlock(st.crm)}`
         : st.crm ? "\n\nПо этому номеру есть заявка с сайта, но номер написан вручную — её данные клиенту НЕ называй. Чтобы подтянуть заявку, предложи нажать кнопку «📱 Поділитися номером» под полем ввода; если не хочет — расспроси о кухне с нуля."
         : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
@@ -192,6 +204,7 @@ module.exports = async function handler(req, res) {
     st.brain = r.state; st.lastError = "";
     if (langSet) st.brain.info = { ...st.brain.info, lang: langSet }; // язык по словам клиента важнее, чем «на глаз» модели
     st.history.push({ role: "client", text, files: unseen.length || undefined });
+    if (look) st.history.push({ role: "dawid", text: look });
     const lang = L3((st.brain.info && st.brain.info.lang) || lang0);
     if (r.reply) {
       const ended = r.done || r.handoff;
