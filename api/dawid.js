@@ -33,6 +33,8 @@ const SYSTEM = `Ты — Dawid, помощник проектанта кухон
 4. Проверка чертежа в два прохода (обязательно, если размеры взяты с проекта, наброска или плана):
    - первый проход: выпиши каждое число вдоль стены (ширины шкафов, техники, проёмов) в segments_cm этой стены;
    - второй проход: сложи их и сравни с len_cm. Если не сходится больше чем на 5 см — перечитай (поверни/увеличь мысленно, проверь мм или см). Не сошлось и после этого — оставь как прочитал, а расхождение запиши в conflicts.
+   - ЕДИНИЦЫ: на мебельных чертежах и проектах цифры почти всегда в МИЛЛИМЕТРАХ (600, 800, 980 — ширина шкафов; 720, 850 — высота). len_cm и segments_cm — в САНТИМЕТРАХ (÷10). Длина стены = сумма модулей вдоль неё.
+   - Здравый смысл: шкаф 15–120 см, стена под кухню обычно 120–600 см. Получилось больше 600 или меньше 80 см — перепутаны единицы или сложены не те цифры: перечитай. Не уверен — dims_status "need_client" и вопрос клиенту.
 5. Для каждой стены укажи source — откуда длина: client_text, manager_notes, designer_project, client_sketch, developer_plan, application, guess. guess — только если размера нет нигде; тогда dims_status "need_client".
 6. Все противоречия между заявкой, перепиской и файлами — в conflicts (коротко: что где написано).
 - Переписка с Erika и заметки менеджера: пожелания клиента (верхние шкафы только на одной стене, духовка с микроволновкой в колонне, холодильник, что на острове, подсветка).
@@ -124,6 +126,24 @@ async function brain() {
   } catch (e) { return null; } finally { clearTimeout(t); }
 }
 
+// Единицы: модель иногда отдаёт мм как см (2580 вместо 258) или метры (3.4). Явный случай — исправляем и пишем в assumptions;
+// нереальная стена (больше 6,5 м или меньше 0,5 м) — dims_status "need_client" и вопрос клиенту, цену с такими размерами не называть.
+function fixUnits(p) {
+  if (!p || !Array.isArray(p.walls)) return p;
+  p.assumptions = Array.isArray(p.assumptions) ? p.assumptions : []; p.questions = Array.isArray(p.questions) ? p.questions : [];
+  let v = p.walls.map(w => Number(w && w.len_cm) || 0);
+  if (v.some(x => x > 0 && x <= 9.5)) { v = v.map(x => x > 0 && x <= 9.5 ? x * 100 : x); p.assumptions.push("Длины стен были в метрах — переведены в см"); }
+  if (v.length && v.every(x => x > 650 && x / 10 >= 120 && x / 10 <= 650)) { v = v.map(x => x / 10); p.assumptions.push("Длины стен были в мм — переведены в см"); }
+  p.walls.forEach((w, i) => { if (w && Number(w.len_cm) !== v[i]) w.len_cm = Math.round(v[i]); });
+  const bad = v.filter(x => x > 650 || (x > 0 && x < 50));
+  if (bad.length) {
+    p.dims_status = "need_client";
+    p.questions.push("Длины стен на файле прочитаны неуверенно (" + bad.map(x => Math.round(x)).join(", ") + " см — для кухни нереально). Уточнить у клиента длину каждой стены в см.");
+    p.conflicts = [...(Array.isArray(p.conflicts) ? p.conflicts : []), "Нереальная длина стены: " + bad.map(x => Math.round(x)).join(", ") + " см"];
+  }
+  return p;
+}
+
 module.exports = async function handler(req, res) {
   if (req.method !== "POST") return res.status(405).json({ error: "POST only" });
   const key = process.env.ANTHROPIC_API_KEY;
@@ -183,9 +203,12 @@ module.exports = async function handler(req, res) {
       const m = txt.match(/\{[\s\S]*\}/); try { input = m ? JSON.parse(m[0]) : null; } catch (e) { input = null; }
       if (input && !input.walls) input = null;
     }
+    if (input) input = fixUnits(input);
     if (!input) return res.status(502).json({ error: "CLAUDE_EMPTY", message: `Claude не вернул параметры (stop: ${j.stop_reason || "?"})` });
     return res.status(200).json({ params: input, model: j.model || MODEL, usage: j.usage || null, files: files.map(f => f.name), brain: br ? { v: br.v, rules: br.rules } : null });
   } catch (e) {
     return res.status(504).json({ error: e.name === "AbortError" ? "TIMEOUT" : "NET", message: e.name === "AbortError" ? "Claude думал дольше 55 с — попробуйте ещё раз" : String(e.message || e) });
   } finally { clearTimeout(t); }
 };
+
+module.exports._fixUnits = fixUnits;
