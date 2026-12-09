@@ -5870,6 +5870,8 @@ const DAWID_USERS=["Danya"];
 // Dawid Leads: лиды, которые прошли разговор с Dawid в Telegram (поле dwl), живут только во вкладке «Dawid Leads»
 // (видна DAWID_USERS) и не попадают ни в какие другие списки, поиск и статистику. Автопросчёт — только DAWID_CALC_USERS.
 const DAWID_CALC_USERS=["Danya","Ilya"];
+// замок автопросчёта: обычный расчёт идёт 1–2 мин; если вкладку закрыли посреди расчёта — через 3 мин считаем заново (раньше ждали 10)
+const DW_LOCK_MS=3*60000;
 const isDwL=l=>!!(l&&l.dwl);
 const dwView=d=>d&&Array.isArray(d.leads)&&d.leads.some(isDwL)?{...d,leads:d.leads.filter(l=>!isDwL(l))}:d;
 const dawidOK=u=>DAWID_USERS.includes(u&&u!=="—"?u:whoNow());
@@ -12580,14 +12582,14 @@ function GarnoCRM(){
     if(!DAWID_CALC_USERS.includes(currentUser))return; // другие аккаунты автопросчёт не запускают
     const now=Date.now();
     if(dwHealKp(dbAll,updateDb,now))return; // старые дубли КП Dawid в карточке — чистим
-    const l=dbAll.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<10*60000));if(!l)return;
+    const l=dbAll.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<DW_LOCK_MS));if(!l)return;
     // Считает вкладка Дани (почти сразу). Если её нет онлайн — через 2 минуты вкладка Ильи. Перед стартом
     // ещё раз смотрим свежую базу: вдруг лид уже взяли в работу — иначе две вкладки считают одно и то же и кладут два КП.
     const first=currentUser===DAWID_CALC_USERS[0];
     dwAuto.current=true;const wait=(first?0:120000)+Math.random()*(first?3000:15000);
     (async()=>{await new Promise(r=>setTimeout(r,wait));
       const cur=((dbAllRef.current||{}).leads||[]).find(x=>x&&x.id===l.id);const t=Date.now();
-      if(!cur||!cur.dawidNeedCalc||(cur.dawidCalcTries||0)>=3||(cur.dawidCalcLock&&t-cur.dawidCalcLock<10*60000))return;
+      if(!cur||!cur.dawidNeedCalc||(cur.dawidCalcTries||0)>=3||(cur.dawidCalcLock&&t-cur.dawidCalcLock<DW_LOCK_MS))return;
       await dawidAutoCalc(cur,updRef.current||updateDb);})().catch(e=>console.warn("Dawid auto",e)).finally(()=>{dwAuto.current=false;});},[dbAll,currentUser,dwTick]);
   // ⚖ Баллы: раз в 5 минут ищем новые авто-нарушения и записываем их в общую базу (без дублей)
   useEffect(()=>{if(!currentUser)return;

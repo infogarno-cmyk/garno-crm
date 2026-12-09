@@ -36,6 +36,8 @@ module.exports = async function handler(req, res) {
       }
     }
   } catch (e) { signed = false; }
+  // заявка с сайта + верный телефон → клиент нажмёт Start в боте, и лид уйдёт во вкладку «Dawid Leads»
+  if (signed) { try { await sb.markCand(id, key); } catch (e) { /* не мешаем выдать ссылку */ } }
   try {
     const link = await tg.deepLink(signed ? id : null);
     return res.status(200).json({ ok: !!link, tg: link, signed });
