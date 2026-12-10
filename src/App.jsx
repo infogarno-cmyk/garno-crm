@@ -7765,31 +7765,66 @@ function GcalBar({lang}){const pl=lang==="pl";const [st,setSt]=useState(null);co
     <span style={{color:C.dim,fontSize:11}}>{pl?"auto co 2 min":"авто каждые 2 мин · задачи с дедлайном тоже"}</span>
     <button disabled={busy} onClick={run} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"5px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{busy?"⏳":"🔄"} {pl?"Synchronizuj":"Синхронизировать"}</button>
   </div>;}
-// 📅 Встроенный Google Календарь фирмы (адрес календаря хранится в базе: garnocrm id=7 → gcal.embed, не в коде)
-function GcalEmbed({lang}){const pl=lang==="pl";const [cfg,setCfg]=useState(null);const [open,setOpen]=useState(()=>{try{return localStorage.getItem("garno_gcal_open")!=="0";}catch{return true;}});const [mode,setMode]=useState("WEEK");const [edit,setEdit]=useState(false);const [v,setV]=useState("");
-  const load=async()=>{try{const r=await rowRead(7);setCfg({...(r.data||{}),_ver:r.ver});}catch{setCfg({});}};useEffect(()=>{load();},[]);
+// 📅 Google Календарь фирмы во весь экран (адрес — в базе: garnocrm id=7 → gcal.embed, не в коде)
+// Встроенный вид Google только показывает события; «＋ Событие» открывает редактор Google уже с выбранным календарём фирмы.
+// Тёмная тема — инверсия цвета (у Google для встройки своей тёмной темы нет). Режимы встройки Google: месяц / неделя / список.
+function GcalEmbed({lang,full=false}){const pl=lang==="pl";const [cfg,setCfg]=useState(null);
+  const [mode,setMode]=useState(()=>{try{return localStorage.getItem("garno_gcal_mode")||"MONTH";}catch{return "MONTH";}});
+  const [dark,setDark]=useState(()=>{try{return localStorage.getItem("garno_gcal_dark")!=="0";}catch{return true;}});
+  const [edit,setEdit]=useState(false);const [v,setV]=useState("");const [nev,setNev]=useState(null);const [k,setK]=useState(0);const [fs,setFs]=useState(false);
+  const load=async()=>{try{const r=await rowRead(7);setCfg({...(r.data||{})});}catch{setCfg({});}};useEffect(()=>{load();},[]);
   const cal=cfg&&cfg.gcal&&cfg.gcal.embed;
   const saveCal=async()=>{const id=v.trim();for(let i=0;i<3;i++){const r=await rowRead(7);if(await rowWriteCAS(7,{...(r.data||{}),gcal:{...((r.data||{}).gcal||{}),embed:id}},r.ver))break;}setEdit(false);load();};
-  const tog=()=>{const n=!open;setOpen(n);try{localStorage.setItem("garno_gcal_open",n?"1":"0");}catch{}};
-  const src=cal?`https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cal)}&ctz=Europe%2FWarsaw&mode=${mode}&showPrint=0&showTitle=0&showTabs=0&wkst=2&hl=${pl?"pl":"ru"}`:"";
-  return <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,marginBottom:12,overflow:"hidden"}}>
-    <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",flexWrap:"wrap"}}>
-      <button onClick={tog} style={{background:"transparent",border:"none",color:C.text,fontWeight:800,fontSize:13,cursor:"pointer",padding:0}}>{open?"▾":"▸"} 📅 Google {pl?"Kalendarz firmy":"Календарь фирмы"}</button>
-      {cal&&open&&["DAY","WEEK","MONTH","AGENDA"].map(m=><button key={m} onClick={()=>setMode(m)} style={{background:mode===m?`${C.accent}22`:"transparent",border:`1px solid ${mode===m?C.accent:C.border}`,color:mode===m?C.accent:C.muted,borderRadius:7,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{({DAY:pl?"Dzień":"День",WEEK:pl?"Tydzień":"Неделя",MONTH:pl?"Miesiąc":"Месяц",AGENDA:pl?"Lista":"Список"})[m]}</button>)}
+  const setM=m=>{setMode(m);try{localStorage.setItem("garno_gcal_mode",m);}catch{}};
+  const setD=d=>{setDark(d);try{localStorage.setItem("garno_gcal_dark",d?"1":"0");}catch{}};
+  useEffect(()=>{if(!fs)return;const h=e=>{if(e.key==="Escape")setFs(false);};window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h);},[fs]);
+  const src=cal?`https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cal)}&ctz=Europe%2FWarsaw&mode=${mode}&showPrint=0&showTitle=0&showTabs=0&showCalendars=0&wkst=2&hl=${pl?"pl":"ru"}&bgcolor=%23ffffff`:"";
+  // новое событие → редактор Google с выбранным календарём фирмы
+  const openNew=()=>{const d=new Date();const iso=d.toISOString().slice(0,10);setNev({title:"",date:iso,from:"10:00",to:"11:00",allDay:false,place:"",desc:""});};
+  const goNew=()=>{const e=nev;const ymd=e.date.replace(/-/g,"");const hm=x=>x.replace(":","")+"00";
+    let dates;if(e.allDay){const n=new Date(e.date+"T12:00");n.setDate(n.getDate()+1);dates=`${ymd}/${n.toISOString().slice(0,10).replace(/-/g,"")}`;}else dates=`${ymd}T${hm(e.from)}/${ymd}T${hm(e.to)}`;
+    const u=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title||"")}&dates=${dates}&ctz=Europe%2FWarsaw&details=${encodeURIComponent(e.desc||"")}&location=${encodeURIComponent(e.place||"")}${cal?`&src=${encodeURIComponent(cal)}`:""}`;
+    window.open(u,"_blank","noopener");setNev(null);setTimeout(()=>setK(x=>x+1),15000);};
+  const btn=(on,txt,click,title)=><button onClick={click} title={title||""} style={{background:on?`${C.accent}22`:"transparent",border:`1px solid ${on?C.accent:C.border}`,color:on?C.accent:C.muted,borderRadius:8,padding:"5px 11px",fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>{txt}</button>;
+  const inp={background:"rgba(255,255,255,.05)",border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 10px",color:C.text,fontSize:13,colorScheme:"dark",boxSizing:"border-box"};
+  const box=<div style={fs?{position:"fixed",inset:0,zIndex:2500,background:C.bg||"#020a1e",display:"flex",flexDirection:"column",padding:12}:{display:"flex",flexDirection:"column",height:full?"calc(100vh - 150px)":640,minHeight:480}}>
+    <div style={{display:"flex",alignItems:"center",gap:8,padding:"0 0 10px",flexWrap:"wrap"}}>
+      {cal&&[["MONTH",pl?"Miesiąc":"Месяц"],["WEEK",pl?"Tydzień":"Неделя"],["AGENDA",pl?"Lista":"Список"]].map(([m,l])=>btn(mode===m,l,()=>setM(m)))}
+      {cal&&btn(dark,dark?"🌙 "+(pl?"Ciemny":"Тёмная"):"☀ "+(pl?"Jasny":"Светлая"),()=>setD(!dark))}
+      {cal&&btn(false,"🔄",()=>setK(x=>x+1),pl?"Odśwież":"Обновить")}
       <div style={{flex:1}}/>
-      {cal&&<a href={`https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(cal)}`} target="_blank" rel="noreferrer" style={{fontSize:11.5,color:C.accent,textDecoration:"none",fontWeight:700}}>{pl?"Otwórz w Google ↗":"Открыть в Google ↗"}</a>}
-      <button onClick={()=>{setV(cal||"");setEdit(e=>!e);}} title={pl?"Adres kalendarza":"Адрес календаря"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 8px",fontSize:11,cursor:"pointer"}}>⚙</button></div>
-    {edit&&<div style={{display:"flex",gap:8,padding:"0 12px 10px",alignItems:"center",flexWrap:"wrap"}}>
-      <input value={v} onChange={e=>setV(e.target.value)} placeholder={pl?"adres kalendarza (e-mail lub ID z ustawień Google)":"адрес календаря (почта или ID из настроек Google)"} style={{flex:1,minWidth:240,background:"transparent",border:`1px solid ${C.border}`,borderRadius:8,padding:"6px 10px",color:C.text,fontSize:12.5}}/>
-      <button onClick={saveCal} style={{background:C.accent,color:"#00132f",border:"none",borderRadius:8,padding:"6px 14px",fontWeight:800,cursor:"pointer"}}>OK</button></div>}
-    {open&&(cal?<><iframe title="Google Calendar" src={src} style={{border:0,width:"100%",height:620,display:"block",background:"#fff"}} frameBorder="0" scrolling="no"/>
-        <div style={{fontSize:10.5,color:C.dim,padding:"6px 12px"}}>{pl?"Wydarzenia widać, gdy w tej przeglądarce jesteś zalogowany na konto Google z dostępem do kalendarza firmy.":"События видны, если в этом браузере вы вошли в Google-аккаунт, у которого есть доступ к календарю фирмы (владелец календаря выдаёт доступ в настройках Google Календаря → «Доступ для отдельных пользователей»)."}</div></>
-      :<div style={{padding:"10px 12px 14px",fontSize:12.5,color:C.muted}}>{cfg===null?"…":(pl?"Kalendarz nie jest ustawiony — kliknij ⚙ i wpisz adres.":"Календарь не задан — нажмите ⚙ и впишите адрес календаря.")}</div>)}
-  </div>;}
+      {cal&&<button onClick={openNew} style={{background:`linear-gradient(135deg,${C.accent},#d4b896)`,color:"#00132f",border:"none",borderRadius:8,padding:"7px 14px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>＋ {pl?"Wydarzenie w Google":"Событие в Google"}</button>}
+      {cal&&<a href={`https://calendar.google.com/calendar/u/0/r/month`} target="_blank" rel="noreferrer" style={{fontSize:12,color:C.accent,textDecoration:"none",fontWeight:700,padding:"0 4px"}}>{pl?"Google ↗":"Открыть Google ↗"}</a>}
+      {btn(fs,fs?"✕ "+(pl?"Zamknij":"Свернуть"):"⛶ "+(pl?"Pełny ekran":"Во весь экран"),()=>setFs(!fs))}
+      <button onClick={()=>{setV(cal||"");setEdit(e=>!e);}} title={pl?"Adres kalendarza":"Адрес календаря"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:8,padding:"5px 9px",fontSize:12,cursor:"pointer"}}>⚙</button></div>
+    {edit&&<div style={{display:"flex",gap:8,paddingBottom:10,alignItems:"center",flexWrap:"wrap"}}>
+      <input value={v} onChange={e=>setV(e.target.value)} placeholder={pl?"adres kalendarza (e-mail lub ID z ustawień Google)":"адрес календаря (почта или ID из настроек Google)"} style={{...inp,flex:1,minWidth:240}}/>
+      <button onClick={saveCal} style={{background:C.accent,color:"#00132f",border:"none",borderRadius:8,padding:"7px 14px",fontWeight:800,cursor:"pointer"}}>OK</button></div>}
+    {cal?<div style={{flex:1,minHeight:0,borderRadius:12,overflow:"hidden",border:`1px solid ${C.border}`,background:dark?"#0b0b0b":"#fff"}}>
+        <iframe key={k+mode} title="Google Calendar" src={src} style={{border:0,width:"100%",height:"100%",display:"block",filter:dark?"invert(.92) hue-rotate(180deg) saturate(1.15)":"none"}} frameBorder="0"/></div>
+      :<div style={{padding:"18px 4px",fontSize:13,color:C.muted}}>{cfg===null?"…":(pl?"Kalendarz nie jest ustawiony — kliknij ⚙ i wpisz adres.":"Календарь не задан — нажмите ⚙ и впишите адрес календаря.")}</div>}
+    {cal&&<div style={{fontSize:10.5,color:C.dim,paddingTop:6}}>{pl?"Wydarzenia widać, gdy w tej przeglądarce jesteś zalogowany na konto Google z dostępem do kalendarza firmy. Nowe wydarzenie otwiera edytor Google — po zapisaniu pojawi się tutaj.":"События видны, если в этом браузере вы вошли в Google-аккаунт с доступом к календарю фирмы. «＋ Событие» открывает редактор Google с календарём фирмы — после «Сохранить» событие появится здесь (обновится само через 15 с или кнопкой 🔄)."}</div>}
+    {nev&&<div onClick={()=>setNev(null)} style={{position:"fixed",inset:0,zIndex:2600,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:`1px solid ${C.borderMd||C.border}`,borderRadius:16,padding:20,width:"100%",maxWidth:440,display:"flex",flexDirection:"column",gap:10}}>
+        <div style={{fontSize:17,fontWeight:900,color:C.text}}>＋ {pl?"Wydarzenie w Google Kalendarzu":"Событие в Google Календарь фирмы"}</div>
+        <input autoFocus value={nev.title} onChange={e=>setNev({...nev,title:e.target.value})} placeholder={pl?"Nazwa (np. Pomiar — Kowalski)":"Название (напр. Замер — Kowalski)"} style={inp}/>
+        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+          <input type="date" value={nev.date} onChange={e=>setNev({...nev,date:e.target.value})} style={inp}/>
+          {!nev.allDay&&<><input type="time" value={nev.from} onChange={e=>setNev({...nev,from:e.target.value})} style={inp}/><span style={{color:C.muted}}>—</span><input type="time" value={nev.to} onChange={e=>setNev({...nev,to:e.target.value})} style={inp}/></>}
+          <label style={{fontSize:12,color:C.muted,display:"flex",gap:5,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={nev.allDay} onChange={e=>setNev({...nev,allDay:e.target.checked})}/>{pl?"cały dzień":"весь день"}</label></div>
+        <input value={nev.place} onChange={e=>setNev({...nev,place:e.target.value})} placeholder={pl?"Miejsce / adres":"Место / адрес"} style={inp}/>
+        <textarea value={nev.desc} onChange={e=>setNev({...nev,desc:e.target.value})} rows={3} placeholder={pl?"Opis (telefon, numer zamówienia…)":"Описание (телефон, № заказа…)"} style={{...inp,resize:"vertical",fontFamily:"inherit"}}/>
+        <div style={{display:"flex",gap:8,marginTop:4}}><button onClick={goNew} disabled={!nev.title.trim()} style={{flex:1,background:C.accent,color:"#00132f",border:"none",borderRadius:10,padding:11,fontWeight:900,cursor:"pointer",opacity:nev.title.trim()?1:.5}}>{pl?"Dalej → zapisz w Google":"Дальше → сохранить в Google"}</button>
+          <button onClick={()=>setNev(null)} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:10,padding:"11px 14px",cursor:"pointer"}}>{pl?"Anuluj":"Отмена"}</button></div>
+        <div style={{fontSize:10.5,color:C.dim}}>{pl?"Otworzy się Google z wypełnionym wydarzeniem i kalendarzem firmy — kliknij tam «Zapisz».":"Откроется Google с заполненным событием и выбранным календарём фирмы — там нажмите «Сохранить»."}</div></div></div>}
+  </div>;
+  return box;}
 function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
   const [calDate,setCalDate]=useState(()=>{const d=new Date();return{year:d.getFullYear(),month:d.getMonth()};});
   const [popup,setPopup]=useState(null);
   const [dayModal,setDayModal]=useState(null); // {date, events[]}
+  const [calTab,setCalTab]=useState(()=>{try{return localStorage.getItem("garno_cal_tab")||"garno";}catch{return "garno";}});
+  const goTab=v=>{setCalTab(v);try{localStorage.setItem("garno_cal_tab",v);}catch{}};
   const prevM=()=>setCalDate(p=>{const m=p.month-1;return m<0?{year:p.year-1,month:11}:{year:p.year,month:m};});
   const nextM=()=>setCalDate(p=>{const m=p.month+1;return m>11?{year:p.year+1,month:0}:{year:p.year,month:m};});
   const dIM=new Date(calDate.year,calDate.month+1,0).getDate();
@@ -7814,9 +7849,17 @@ function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
 
   const MAX_VISIBLE=3; // max events shown in cell before "еще N"
 
+  const calSeg=<div style={{display:"inline-flex",background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:3,gap:3}}>
+    {[["garno","📅 Garno"],["google","G Google"]].map(([k,l])=><button key={k} onClick={()=>goTab(k)} style={{background:calTab===k?`linear-gradient(135deg,${C.accent},#d4b896)`:"transparent",color:calTab===k?"#00132f":C.muted,border:"none",borderRadius:8,padding:"6px 14px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>{l}</button>)}</div>;
+  if(calTab==="google")return(
+    <div style={{padding:18}}>
+      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:12}}>{calSeg}<div style={{fontSize:18,fontWeight:700,color:C.text}}>Google {lang==="pl"?"Kalendarz firmy":"Календарь фирмы"}</div></div>
+      <GcalEmbed lang={lang} full/>
+    </div>);
   return(
     <div style={{padding:18}}>
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
+        {calSeg}
         <button onClick={prevM} style={{background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:8,padding:"7px 14px",cursor:"pointer",fontSize:16,fontWeight:700}}>‹</button>
         <div style={{fontSize:18,fontWeight:700,color:C.text,minWidth:180,textAlign:"center"}}>{mName} {calDate.year}</div>
         <button onClick={nextM} style={{background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:8,padding:"7px 14px",cursor:"pointer",fontSize:16,fontWeight:700}}>›</button>
@@ -7825,7 +7868,6 @@ function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
       </div>
 
       <GcalBar lang={lang}/>
-      <GcalEmbed lang={lang}/>
       {/* CALENDAR GRID */}
       <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden",marginBottom:16}}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",borderBottom:`1px solid ${C.border}`}}>
@@ -13142,7 +13184,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.7 · подтверждение визита · Google Календарь · цена в КП</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.8 · Google Календарь во весь экран</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
