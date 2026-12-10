@@ -11593,6 +11593,58 @@ function CzOrders({K,F,me,onBack}){const cd=K&&K.data;const L=((cd&&cd.cz)||[]).
           {ed.id&&<button onClick={()=>{if(window.confirm(`Удалить чешский заказ №${ed.num}? Часы, уже записанные на него, останутся в табелях.`)){K.op(KX.czDel(ed.id));setEd(null);}}} style={fBtn(C.red,false,{padding:"11px 14px"})}>Удалить</button>}
           <button onClick={()=>setEd(null)} style={fBtn(C.muted,false,{padding:"11px 14px"})}>Отмена</button></div></div></div>}
   </div>;}
+// ── ✍️ Правки Dawid: короткие указания, которые добавляются в его промт (garnocrm id=6) ──
+// Сервер подхватывает их в течение минуты: разговор с клиентом (WhatsApp/Telegram/тест) и/или чтение проекта для просчёта.
+const DW_SCOPE=[["chat","💬 Разговор с клиентом"],["calc","📐 Чтение проекта / просчёт"],["both","Оба"]];
+function DawidRules({me,onClose}){
+  const [st,setSt]=useState({rules:null,err:""});const [nw,setNw]=useState({text:"",scope:"chat"});const [ed,setEd]=useState(null);const [busy,setBusy]=useState(false);const [q,setQ]=useState("");
+  const load=async()=>{try{const r=await rowRead(6);setSt({rules:(r.data&&r.data.rules)||[],err:""});}catch(e){setSt(s=>({...s,err:"Не удалось загрузить: "+e.message}));}};
+  useEffect(()=>{load();},[]);
+  // запись с защитой от одновременной правки (CAS по updated_at)
+  const op=async fn=>{setBusy(true);try{for(let i=0;i<4;i++){const r=await rowRead(6);const cur=(r.data&&r.data.rules)||[];const next=fn(cur);
+        if(await rowWriteCAS(6,{...(r.data||{}),rules:next},r.ver)){setSt({rules:next,err:""});return true;}}
+      setSt(s=>({...s,err:"Не сохранилось — кто-то правит одновременно, попробуйте ещё раз"}));return false;}
+    catch(e){setSt(s=>({...s,err:"Ошибка сохранения: "+e.message}));return false;}finally{setBusy(false);}};
+  const add=async()=>{const text=nw.text.trim();if(!text)return;if(await op(L=>[{id:fid(),text,scope:nw.scope,on:true,by:me,at:Date.now()},...L]))setNw({text:"",scope:nw.scope});};
+  const L=(st.rules||[]).filter(x=>!q||String(x.text).toLowerCase().includes(q.toLowerCase()));
+  const chip=(on,lbl,click,col)=><button onClick={click} style={{background:on?`${col||C.accent}22`:"transparent",border:`1px solid ${on?(col||C.accent):C.border}`,color:on?(col||C.accent):C.muted,borderRadius:8,padding:"4px 9px",fontSize:11.5,fontWeight:700,cursor:"pointer"}}>{lbl}</button>;
+  const when=ms=>ms?new Date(ms).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  return <div onClick={onClose} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.65)",zIndex:3000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+    <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:`1px solid ${C.borderMd||C.border}`,borderRadius:18,width:"100%",maxWidth:760,maxHeight:"92vh",display:"flex",flexDirection:"column",boxShadow:"0 30px 80px rgba(0,0,0,.6)"}}>
+      <div style={{padding:"16px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:10}}>
+        <div style={{fontSize:18,fontWeight:800,color:C.text}}>✍️ Правки для Dawid</div>
+        <div style={{fontSize:11.5,color:C.muted}}>добавляются в его промт · начинают действовать в течение минуты</div>
+        <button onClick={onClose} style={{marginLeft:"auto",background:"transparent",border:"none",color:C.muted,fontSize:20,cursor:"pointer"}}>×</button></div>
+      <div style={{padding:"14px 20px",borderBottom:`1px solid ${C.border}`,display:"flex",flexDirection:"column",gap:8}}>
+        <textarea value={nw.text} onChange={e=>setNw({...nw,text:e.target.value})} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();add();}}} rows={3}
+          placeholder={"Например: «Не спрашивай клиента про бюджет» · «Если клиент прислал только фото без размеров — попроси замер одной стены рулеткой» · «Пенал под холодильник ставь только если клиент сам написал про встроенный холодильник»"}
+          style={{width:"100%",background:C.bg||"rgba(255,255,255,.04)",border:`1px solid ${C.border}`,borderRadius:10,padding:"10px 12px",color:C.text,fontSize:13,lineHeight:1.45,resize:"vertical",fontFamily:"inherit",boxSizing:"border-box"}}/>
+        <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><span style={{fontSize:11.5,color:C.muted}}>Где действует:</span>
+          {DW_SCOPE.map(([k,l])=>chip(nw.scope===k,l,()=>setNw({...nw,scope:k})))}
+          <button disabled={busy||!nw.text.trim()} onClick={add} style={{marginLeft:"auto",background:C.accent,color:"#00132f",border:"none",borderRadius:10,padding:"8px 16px",fontWeight:800,fontSize:13,cursor:"pointer",opacity:busy||!nw.text.trim()?.5:1}}>＋ Добавить правку</button></div>
+        <div style={{fontSize:11,color:C.dim||C.muted}}>Пишите коротко и конкретно — одно правило в одной правке. Ctrl+Enter — добавить. Правки важнее его базовых правил: при противоречии Dawid следует правке.</div></div>
+      {st.err&&<div style={{margin:"10px 20px 0",color:C.red,fontSize:12.5}}>{st.err}</div>}
+      <div style={{padding:"10px 20px",display:"flex",gap:8,alignItems:"center"}}>
+        <div style={{fontSize:12,color:C.muted,fontWeight:700}}>Активных: {(st.rules||[]).filter(x=>x.on!==false).length} из {(st.rules||[]).length}</div>
+        {(st.rules||[]).length>5&&<input value={q} onChange={e=>setQ(e.target.value)} placeholder="поиск" style={{marginLeft:"auto",background:"transparent",border:`1px solid ${C.border}`,borderRadius:8,padding:"5px 9px",color:C.text,fontSize:12}}/>}</div>
+      <div style={{overflowY:"auto",padding:"0 20px 18px",display:"flex",flexDirection:"column",gap:8}}>
+        {st.rules===null&&<div style={{color:C.muted,fontSize:13,padding:10}}>Загружаю…</div>}
+        {st.rules&&!st.rules.length&&<div style={{color:C.muted,fontSize:13,padding:"18px 0",textAlign:"center"}}>Правок пока нет. Напишите первую — Dawid начнёт её учитывать в течение минуты.</div>}
+        {L.map(x=>{const isEd=ed&&ed.id===x.id;const sc=(DW_SCOPE.find(s=>s[0]===(x.scope||"chat"))||DW_SCOPE[0])[1];
+          return <div key={x.id} style={{background:C.card,border:`1px solid ${x.on===false?C.border:"rgba(227,184,96,.35)"}`,borderRadius:12,padding:"10px 12px",opacity:x.on===false?.55:1}}>
+            {isEd?<><textarea value={ed.text} onChange={e=>setEd({...ed,text:e.target.value})} rows={3} style={{width:"100%",background:"transparent",border:`1px solid ${C.border}`,borderRadius:8,padding:8,color:C.text,fontSize:13,fontFamily:"inherit",boxSizing:"border-box"}}/>
+                <div style={{display:"flex",gap:6,marginTop:6,flexWrap:"wrap"}}>{DW_SCOPE.map(([k,l])=>chip((ed.scope||"chat")===k,l,()=>setEd({...ed,scope:k})))}
+                  <button disabled={busy} onClick={async()=>{if(await op(R=>R.map(r=>r.id===x.id?{...r,text:ed.text.trim(),scope:ed.scope,edBy:me,edAt:Date.now()}:r)))setEd(null);}} style={{marginLeft:"auto",background:C.accent,color:"#00132f",border:"none",borderRadius:8,padding:"5px 12px",fontWeight:800,cursor:"pointer"}}>Сохранить</button>
+                  <button onClick={()=>setEd(null)} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:8,padding:"5px 10px",cursor:"pointer"}}>Отмена</button></div></>
+              :<div style={{fontSize:13.5,color:C.text,lineHeight:1.45,whiteSpace:"pre-wrap"}}>{x.text}</div>}
+            {!isEd&&<div style={{display:"flex",gap:8,alignItems:"center",marginTop:6,flexWrap:"wrap"}}>
+              <span style={{fontSize:11,color:C.muted}}>{sc} · {x.by||"—"} · {when(x.at)}{x.edAt?` · изм. ${x.edBy||""} ${when(x.edAt)}`:""}</span>
+              <div style={{marginLeft:"auto",display:"flex",gap:6}}>
+                {chip(x.on!==false,x.on!==false?"✓ Включена":"Выключена",()=>op(R=>R.map(r=>r.id===x.id?{...r,on:r.on===false}:r)),x.on!==false?C.green:C.muted)}
+                <button onClick={()=>setEd({id:x.id,text:x.text,scope:x.scope||"chat"})} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:8,padding:"4px 9px",fontSize:11.5,cursor:"pointer"}}>✎</button>
+                <button onClick={()=>{if(window.confirm("Удалить правку?"))op(R=>R.filter(r=>r.id!==x.id));}} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.red,borderRadius:8,padding:"4px 9px",fontSize:11.5,cursor:"pointer"}}>🗑</button></div></div>}
+          </div>;})}
+      </div></div></div>;}
 function SettingsPage({db,updateDb,lang,t,srcList,setDomains,currentUser}){
   const ru=lang!=="pl";
   const [name,setName]=useState("");
@@ -12636,7 +12688,7 @@ function GarnoCRM(){
   const [search,setSearch]=useState("");
   const [collapsed,setCollapsed]=useState(()=>typeof window!=="undefined"&&window.innerWidth<700); // телефон: меню свёрнуто, больше места под таблицы
   const [showAdd,setShowAdd]=useState(false);
-  const [waTest,setWaTest]=useState(false); // 🤖 тестовый чат Dawid «как в WhatsApp» (только DAWID_USERS)
+  const [dwRules,setDwRules]=useState(false);const [waTest,setWaTest]=useState(false); // 🤖 тестовый чат Dawid «как в WhatsApp» (только DAWID_USERS)
   const [currentUser,setCurrentUser]=useState(()=>localStorage.getItem("garno_user")||null);
   const [theme,setTheme]=useState(()=>localStorage.getItem("garno_theme")||"dark");
 
@@ -13004,7 +13056,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.4 · правки 10.12 · заказы Праги</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.5 · правки Dawid</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
@@ -13012,7 +13064,7 @@ function GarnoCRM(){
         <MobileTabs page={page} setPage={setPage} onMenu={()=>setCollapsed(c=>!c)} lang={lang} freshLeads={freshCount()} pushDue={pushDueTodayCount} unreadTasks={unreadTasksCount}/>
       </>:<Sidebar page={page} setPage={setPage} lang={lang} collapsed={collapsed} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t}/>}
       <div style={{flex:1,minWidth:0,display:"flex",flexDirection:"column",overflow:"hidden"}}>
-        <TopBar updBtn={<>{jrBtn}{CALC_ON&&dawidOK(currentUser)&&<button className="m-hide" onClick={()=>setWaTest(true)} title={lang==="pl"?"Test Dawida jak w WhatsApp":"Тест Dawid как в WhatsApp"} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:"1px solid rgba(37,211,102,.5)",borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#25d366"}}>🤖 {lang==="pl"?"Test WhatsApp":"Тест WhatsApp"}</button>}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
+        <TopBar updBtn={<>{jrBtn}{CALC_ON&&dawidOK(currentUser)&&<button className="m-hide" onClick={()=>setWaTest(true)} title={lang==="pl"?"Test Dawida jak w WhatsApp":"Тест Dawid как в WhatsApp"} style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:"1px solid rgba(37,211,102,.5)",borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:"#25d366"}}>🤖 {lang==="pl"?"Test WhatsApp":"Тест WhatsApp"}</button>}{CALC_ON&&dawidOK(currentUser)&&<button className="m-hide" onClick={()=>setDwRules(true)} title="Правки промта Dawid: разговор с клиентом и чтение проекта" style={{display:"flex",alignItems:"center",gap:6,background:C.card,border:"1px solid rgba(227,184,96,.5)",borderRadius:8,padding:"5px 11px",cursor:"pointer",fontSize:11.5,fontWeight:700,color:C.accent,whiteSpace:"nowrap"}}>✍️ {lang==="pl"?"Poprawki Dawid":"Правки Dawid"}</button>}<UpdButton currentUser={currentUser} page={page} updateDb={updateDb} lang={lang}/></>} lang={lang} setLang={setLang} search={search} setSearch={setSearch} collapsed={collapsed} setCollapsed={setCollapsed} unreadTasks={unreadTasksCount} t={t} onAddLead={()=>setShowAdd(true)} currentUser={currentUser} setCurrentUser={saveUser} syncLabel={syncLabel} syncError={syncError} onRefresh={refresh} theme={theme} toggleTheme={toggleTheme}/>
         {syncError&&<div style={{background:"rgba(248,113,113,0.15)",borderBottom:`1px solid rgba(248,113,113,0.4)`,padding:"8px 16px",fontSize:12,color:"#f87171",display:"flex",alignItems:"center",gap:10,flexShrink:0}}><span style={{fontSize:16}}>⚠️</span><span style={{flex:1}}>{syncError}</span><span style={{fontSize:10,color:"rgba(248,113,113,0.7)"}}>Данные в безопасности — сохранены локально</span></div>}
         <div className="g-main" style={{flex:1,overflowY:"auto"}}>
           {jrNote&&<div style={{position:"fixed",top:70,left:"50%",transform:"translateX(-50%)",zIndex:5600,background:"#e3b860",color:"#00132f",fontWeight:900,borderRadius:12,padding:"10px 18px",boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>✍ {jrNote}</div>}
@@ -13046,6 +13098,7 @@ function GarnoCRM(){
       {showToday && currentUser && currentUser!=="all" && <GarnoTodayPopup leads={leads} sales={sales} tasks={db.tasks||[]} currentUser={currentUser} lang={lang} setPage={setPage} onOpenLead={setSelLead} onClose={closeToday}/>}
       {!showToday && currentUser && currentUser!=="all" && <button onClick={()=>setShowToday(true)} title="GARNO TODAY" className="m-fab m-hide" style={{position:"fixed",right:18,bottom:18,zIndex:900,width:44,height:44,borderRadius:"50%",background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",fontSize:20,cursor:"pointer",boxShadow:"0 6px 18px rgba(191,164,126,0.4)"}}>☀</button>}
       {selLead  && <LeadDetail onCopy={copyLead} abTests={db.abTests||[]} funnels={db.funnels||[]} lead={((dbAll&&dbAll.leads)||leads||[]).find(x=>x&&x.id===selLead.id)||selLead} setLeads={setLeadsNow} updateDb={updateDb} srcList={srcList} t={t} lang={lang} onClose={()=>setSelLead(null)} onAddSale={addSale} currentUser={currentUser} taskTypes={db.taskTypes||[]} tasks={tasks} orders={db.orders||[]}/>}
+      {dwRules&&dawidOK(currentUser)&&<DawidRules me={currentUser} onClose={()=>setDwRules(false)}/>}
       {waTest&&dawidOK(currentUser)&&<DawidChatTest T={C} lang={lang} leads={leads} auth={()=>SB_HDR.Authorization} ctx={{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals}} onClose={()=>setWaTest(false)}
         renderCalc={p=><CalcModal lead={{...p.lead,id:"dawid-test"}} calc={p.calc} fresh={true} lang={lang} currentUser={currentUser} onSave={()=>p.onClose()} onClose={p.onClose} onKP={null}/>}/>}
       {showAdd  && <AddLeadModal onClose={()=>setShowAdd(false)} onAdd={addLead} srcList={srcList} t={t} lang={lang} nextNum={nextNum} currentUser={currentUser}/>}

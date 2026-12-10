@@ -178,7 +178,8 @@ module.exports = async function handler(req, res) {
   content.push({ type: "text", text: txt });
 
   const br = await brain();
-  const system = SYSTEM + (br && br.hints.trim() ? `\n\nПОДСКАЗКИ ПО ЧТЕНИЮ (из опыта сверки с менеджерами и от владельца):\n${br.hints.trim()}` : "");
+  const system = SYSTEM + (br && br.hints.trim() ? `\n\nПОДСКАЗКИ ПО ЧТЕНИЮ (из опыта сверки с менеджерами и от владельца):\n${br.hints.trim()}` : "")
+    + await require("../lib/dawid-rules").ownerBlock("calc").catch(() => "");   // правки из CRM «✍️ Правки Dawid»
 
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 55000);
   try {
