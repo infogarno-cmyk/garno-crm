@@ -60,8 +60,10 @@ module.exports = async function handler(req, res) {
   if (text.length > 4000) return res.status(400).json({ error: "TEXT", message: "Текст длиннее 4000 символов" });
 
   try {
-    const lead = await sb.getLead(body.leadId);
+    let lead = await sb.getLead(body.leadId);
     if (!lead) return res.status(404).json({ error: "LEAD", message: "Лид не найден" });
+    // копия лида в общем потоке (передан менеджеру): чат Telegram — у исходного лида Dawid
+    if (!lead.dwl && !(lead.dwTg && lead.dwTg.chat) && lead.dwFrom) { const o = await sb.getLead(lead.dwFrom); if (o) lead = o; }
     if (!lead.dwl && !(lead.dwTg && lead.dwTg.chat)) return res.status(400).json({ error: "NOT_DAWID", message: "Этот клиент не писал Dawid в Telegram" });
     const chat = await chatOf(lead);
     if (!chat) return res.status(404).json({ error: "CHAT", message: "Не нашёл чат Telegram этого клиента" });
