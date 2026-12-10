@@ -500,10 +500,10 @@ export function paramsFromNotes(notes) {
   return {
     shape, walls, island: island ? { len_cm: (() => { const w = head.match(/(?:wysp\w*|остр\w*)\s*(\d{2,3})/i); return w && +w[1] >= 60 ? +w[1] : 120; })(), hob: false, sink: false } : null,
     sink: { wall: need > 1 ? 1 : 0 }, hob: { wall: 0 },
-    fridge: "built_in", oven: "column", dishwasher_cm: 60, led: false,
+    fridge: builtIn ? "built_in" : "none", oven: "under_hob", dishwasher_cm: 60, led: false,   // владелец 10.12: по умолчанию 1 пенал — холодильник, и только в забудове
     countertop: /(kwarc|kamie|кварц|камін|камен|spiek)/i.test(head) ? "stone" : /(drewn|дерев)/i.test(head) ? "wood" : "unknown",
     summary: `Разбор строки заявки без анализа фото: ${head.slice(0, 160)}`,
-    assumptions: ["Фото и планы не анализировались (ИИ недоступен) — расстановка по умолчанию", builtIn ? "Техника встроенная" : "Тип техники не указан — встроенная по умолчанию"],
+    assumptions: ["Фото и планы не анализировались (ИИ недоступен) — расстановка по умолчанию", builtIn ? "Техника встроенная" : "Техника не в забудове или не указана — без пенала под холодильник"],
     questions: ["Подтвердите длины стен и где вывод воды"], confidence: "low",
     dims_status: walls.some(w => w.source === "guess") ? "need_client" : "ok",
   };
