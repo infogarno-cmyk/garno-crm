@@ -2330,7 +2330,7 @@ const WORK={from:10,to:21,days:[1,2,3,4,5,6]};
 function workMs(a,b){if(!a||!b||b<=a)return 0;let t=0;const d=new Date(a);d.setHours(0,0,0,0);
   for(let i=0;i<500&&d.getTime()<b;i++){if(WORK.days.includes(d.getDay())){const s=new Date(d).setHours(WORK.from,0,0,0),e=new Date(d).setHours(WORK.to,0,0,0);const x=Math.max(a,s),y=Math.min(b,e);if(y>x)t+=y-x;}d.setDate(d.getDate()+1);}return t;}
 const isWorkNow=(ms)=>{const d=new Date(ms||Date.now());return WORK.days.includes(d.getDay())&&d.getHours()>=WORK.from&&d.getHours()<WORK.to;};
-const TM_C2=5*3600000,TM_INFO=12*3600000;
+const TM_C2=8*3600000,TM_INFO=12*3600000;
 const is4f=l=>!!l&&parseFloat(l.score)===4&&l.distance==="far"; // квал, но 100 км+ — в дожимы не идёт
 const fmtHM=ms=>{const m=Math.max(0,Math.floor(ms/60000));return `${Math.floor(m/60)}:${String(m%60).padStart(2,"0")}`;};
 // Какой таймер сейчас идёт по лиду. Менеджер отметил действие → таймер сам меняется или гаснет.
@@ -2346,7 +2346,7 @@ function LeadTimerChip({l,lang,now,onQuoteReady}){const pl=lang==="pl";const tm=
   const P="#a855f7";const chip=(c,solid)=>({display:"inline-flex",alignItems:"center",gap:4,fontSize:10.5,fontWeight:800,color:solid?"#fff":c,background:solid?c:`${c}1c`,border:`1px solid ${c}${solid?"":"66"}`,borderRadius:8,padding:"2px 7px",whiteSpace:"nowrap",marginTop:3,fontVariantNumeric:"tabular-nums"});
   const moon=off?<span title={pl?"Poza godzinami salonu — nie liczy się do statystyk":"Шоурум закрыт — в статистику это время не идёт"} style={{opacity:.7}}>🌙</span>:null;
   if(tm.k==="new"){const c=durColor(tm.ms);return <div><span style={chip(c)} title={pl?"Czas od wpadnięcia leada (godziny salonu)":"Сколько лид ждёт первого контакта (в часы шоурума)"}>⏱ {fmtHM(tm.ms)}{moon}</span></div>;}
-  if(tm.k==="c2")return <div><span className={tm.over?"g-tm-p":""} style={chip(P,tm.over)} title={pl?"5 godzin na drugą próbę kontaktu":"5 часов на вторую попытку контакта"}>{tm.over?(pl?"📞 Skontaktuj się 2. raz!":"📞 Свяжись 2-й раз!"):`📞 ${pl?"2. kontakt za":"2-й контакт через"} ${fmtHM(tm.left)}`}{moon}</span></div>;
+  if(tm.k==="c2")return <div><span className={tm.over?"g-tm-p":""} style={chip(P,tm.over)} title={pl?"8 godzin na drugą próbę kontaktu · po czasie −15 pkt":"8 часов на вторую попытку контакта · просрочка −15 баллов"}>{tm.over?(pl?"📞 Skontaktuj się 2. raz!":"📞 Свяжись 2-й раз!"):`📞 ${pl?"2. kontakt za":"2-й контакт через"} ${fmtHM(tm.left)}`}{moon}</span></div>;
   if(tm.k==="info")return <div><span className={tm.over?"g-tm-p":""} style={chip(P,tm.over)} title={pl?"12 godzin na informacje od klienta":"12 часов на инфо от клиента"}>{tm.over?(pl?"❓ Info powinno już być — dopytaj klienta":"❓ Инфа уже должна быть — уточни у клиента"):`⏳ ${pl?"czekamy na info":"ждём инфу"} ${fmtHM(tm.left)}`}{moon}</span></div>;
   if(tm.k==="quote")return <div style={{display:"flex",gap:4,flexWrap:"wrap",alignItems:"center"}}><span style={chip("#c084fc")}>🧮 {fmtHM(tm.ms)}{moon}</span>
     {onQuoteReady&&<button onClick={e=>{e.stopPropagation();onQuoteReady(l);}} style={{...chip("#22c55e",true),cursor:"pointer"}}>✓ {pl?"Wycena gotowa":"Просчёт готов"}</button>}</div>;
@@ -4843,6 +4843,7 @@ function AbTestModal({init,onSave,onClose,lang,leads}){const pl=lang==="pl";
 const PEN_LIMIT=150; // одно правило: 150 баллов за месяц — штраф
 const PEN_ADMIN=["Danya","Dmytro"]; // ручные баллы, разбор оспариваний
 const PEN_RULES={
+  c2:{pts:15,h:8,ic:"📞",ru:"Не связался 2-й раз за 8 раб. часов",pl:"Brak 2. kontaktu w ciągu 8 godz. roboczych"},
   calc:{pts:15,h:24,ic:"🧮",ru:"Просчёт висит больше 24 раб. часов",pl:"Wycena wisi ponad 24 godz. robocze"},
   notif:{pts:20,h:24,ic:"🔔",ru:"Стикер от маркетинга без ответа больше 24 раб. часов",pl:"Notatka od marketingu bez odpowiedzi ponad 24 godz. robocze"},
   tree:{pts:15,h:35,ic:"🌿",ru:"Ветка не закрыта больше 35 раб. часов",pl:"Gałąź niezamknięta ponad 35 godz. roboczych"},
@@ -4858,6 +4859,7 @@ const penRemAt=m=>{if(m.at)return +m.at;const d=m.data||{};const iso=d.date||((d
 // Все авто-нарушения, которые уже наступили к моменту now. start — момент включения системы: часы до него не считаются.
 // Всё, что было до 20.11.2026, списано: счёт баллов идёт с этой даты.
 const PEN_EPOCH=new Date(2026,10,20,0,0,0).getTime();
+const PEN_C2_FROM=new Date(2026,11,11,0,0,0).getTime(); // «Свяжись 2-й раз» штрафуется с 11.12.2026 — старые лиды не задним числом
 const PEN_WARN=0.75; // предупреждение менеджеру, когда прошло 75% срока
 // Один клиент — одно нарушение каждого вида. Возвращает {hit:[начисления], warn:[на грани]}.
 function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,warn};start=Math.max(start,PEN_EPOCH);const H=3600000;
@@ -4868,6 +4870,8 @@ function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,wa
   (db.leads||[]).forEach(l=>{if(!l)return;
     // 1. просчёт висит (или сделан с опозданием)
     if(l.quoteSince){const qs=+l.quoteSince;const open=l.action==="quote";const end=open?null:(l.quoteReadyAt&&+l.quoteReadyAt>qs?+l.quoteReadyAt:-1);if(end!==-1)chk("calc",l,Math.max(qs,start),end,"");}
+    // 1б. «Свяжись 2-й раз»: 8 раб. часов после 1-го неудачного контакта
+    if(l.c1==="no"){const fc=firstContactMs(l);const done=l.c2!=null&&l.c2!=="";const end=done?(l.c2At?+l.c2At:-1):((l.action==="cancelled"||l.action==="sale"||(parseFloat(l.score)||0)>=5)?-1:null);if(fc&&fc>=PEN_C2_FROM&&end!==-1)chk("c2",l,Math.max(fc,start),end,"");}
     // 2. ветка не закрыта
     if(treeIncomplete(l)){const c=leadCreatedMsSafe(l);if(c)chk("tree",l,Math.max(c,start),null,"");}
     // 3. жёлтый стикер маркетинга без ответа менеджера — на клиента считается один раз (первый просроченный)
@@ -5662,7 +5666,7 @@ function GoalStrip({leads,sales,goals,lang,onOpen}){const pl=lang==="pl";const L
 const DUTY_LANES=[
   {k:"new",  e:"🔥",ru:"Свежие",           pl:"Nowe",              c:"#ff7d8c",hRu:"таймер заявки",                 hPl:"czas od zgłoszenia"},
   {k:"quote",e:"📐",ru:"Просчёты",         pl:"Wyceny",            c:"#e3b860",hRu:"выше оценка · старее просчёт",  hPl:"wyższa ocena · starsza wycena"},
-  {k:"c2",   e:"☎️",ru:"2-й контакт",      pl:"2. kontakt",        c:"#f6a04d",hRu:"6 ч после 1-го · сегодня",      hPl:"6 h po 1. · dziś"},
+  {k:"c2",   e:"☎️",ru:"2-й контакт",      pl:"2. kontakt",        c:"#f6a04d",hRu:"8 раб. ч после 1-го",      hPl:"8 h rob. po 1."},
   {k:"visit",e:"✅",ru:"Визиты на завтра", pl:"Wizyty na jutro",   c:"#5cb8ff",hRu:"подтвердить",                   hPl:"potwierdzić"},
   {k:"tree", e:"🧩",ru:"Ветка не закрыта", pl:"Ścieżka otwarta",   c:"#2dd4bf",hRu:"выше оценка — выше",            hPl:"wyższa ocena — wyżej"},
   {k:"sc",   e:"💼",ru:"Центр продаж",     pl:"Centrum sprzedaży", c:"#c79bff",hRu:"рекоменд. → 4 → 5 → 2.5",       hPl:"polecane → 4 → 5 → 2.5"},
@@ -5682,7 +5686,7 @@ function dutyBuild(list,allLeads,now,today,tomorrow){
   add("quote",live.filter(l=>l.action==="quote"&&!(l.kpSentAt&&now-l.kpSentAt<2*DUTY_DAY))
     .map(l=>({l,z:{since:+l.quoteSince||leadCreatedMsSafe(l)||now}})).sort((a,b)=>((sc(b.l)||0)-(sc(a.l)||0))||(a.z.since-b.z.since)));
   // 3 — 2-й контакт: 1-й контакт был сегодня, прошло 6 ч, 2-го ещё нет
-  add("c2",live.filter(l=>{const s=sc(l);if(s!=null&&s>=5)return false;if(l.c2!=null&&l.c2!=="")return false;const fc=firstContactMs(l);return !!fc&&isoLocal(new Date(fc))===today&&now-fc>=6*3600000;})
+  add("c2",live.filter(l=>{const s=sc(l);if(s!=null&&s>=5)return false;if(l.c2!=null&&l.c2!=="")return false;const fc=firstContactMs(l);return !!fc&&workMs(fc,now)>=TM_C2;})
     .map(l=>({l,z:{since:firstContactMs(l)}})).sort((a,b)=>a.z.since-b.z.since));
   // 4 — визиты на завтра, ещё не подтверждённые
   add("visit",(list||[]).filter(l=>l&&l.action!=="cancelled"&&l.visitDate===tomorrow&&l.visitConfirmed!==l.visitDate&&(sc(l)||0)<5.5)
@@ -5721,7 +5725,7 @@ function dutyWhy(l,z,pl){
   switch(z.k){
     case"new":return pl?`nowy lead${e!=null?` · Erika dała ${e}`:""} — dzwoń, póki gorący`:`новый лид${e!=null?` · Эрика дала ${e}`:""} — звони, пока горячий`;
     case"quote":return pl?`ocena ${sc??"—"} · wycena wisi ${dutyAgo(z.since,pl)} — policz i wyślij ofertę`:`оценка ${sc??"—"} · просчёт висит ${dutyAgo(z.since,pl)} — посчитай и отправь КП`;
-    case"c2":return pl?"minęło 6 h od 1. kontaktu — czas na drugi telefon":"прошло 6 ч после первого контакта — время второго звонка";
+    case"c2":return pl?"minęło 8 h od 1. kontaktu — dzwoń, inaczej −15 pkt":"прошло 8 ч после первого контакта — звони, иначе −15 баллов";
     case"visit":return pl?"wizyta jutro — potwierdź i przypomnij adres salonu":"визит завтра — подтверди и напомни адрес салона";
     case"push":return z.over?(pl?"push był wcześniej — zaległy, zadzwoń dziś":"пуш был раньше — просрочен, позвони сегодня"):(pl?"push na dziś — wróć do klienta":"пуш на сегодня — вернись к клиенту");
     case"tree":{const nx=treeEval(l).next;return pl?`uzupełnij ścieżkę${nx?` — następny krok: ${nx}`:""}`:`дозаполни ветку${nx?` — следующий шаг: ${({c1:"контакт 1",c2:"контакт 2",term:"срок",kitchenInfo:"инфо о кухне",distance:"расстояние",apartment:"жильё",noVisitReason:"почему не визит"})[nx]||nx}`:""}`;}
@@ -13276,7 +13280,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.10 · КП: цена в имени файла · свежее КП в приглашении</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.11 · 2-й контакт: таймер 8 ч, просрочка 15 баллов</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
