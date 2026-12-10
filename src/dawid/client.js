@@ -60,8 +60,10 @@ export function readKey(lead) {
   let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return "r" + (h >>> 0).toString(36) + "." + str.length;
 }
-export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = false }) {
+// fix — правка менеджера к конкретному просчёту: { prev: прошлое чтение (c.dawid.raw), texts: [все правки этого просчёта] }
+export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = false, fix = null }) {
   const key = readKey(lead);
+  if (fix) fresh = true;
   const prev = !fresh && (READS.get(key) || ((lead.calcs || []).map(c => c && c.dawid && c.dawid.raw).find(r => r && r._key === key)));
   if (prev) {
     onStep && onStep("Dawid уже читал эту карточку — пересчитываю по свежим правилам");
@@ -71,13 +73,13 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = 
   }
   onStep && onStep("собираю фото и планы");
   const { files, skipped } = await collectFiles(lead, leadFileUrl, onStep);
-  onStep && onStep(files.length ? `Dawid смотрит ${files.length} файл(ов) и заявку` : "Dawid читает заявку");
+  onStep && onStep(fix ? "Dawid переделывает просчёт с вашей правкой" : files.length ? `Dawid смотрит ${files.length} файл(ов) и заявку` : "Dawid читает заявку");
   let r;
   try {
     r = await fetch("/api/dawid", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: auth || "" },
-      body: JSON.stringify({ lead: { notes: lead.notes || "", source: lead.source || "", clientLang: lead.clientLang || "", term: term || "" }, files }),
+      body: JSON.stringify({ lead: { notes: lead.notes || "", source: lead.source || "", clientLang: lead.clientLang || "", term: term || "" }, files, ...(fix ? { fix: { prev: fix.prev || null, texts: (fix.texts || []).map(t => String(t).slice(0, 1500)).slice(-10) } } : {}) }),
     });
   } catch (e) { const er = new Error("Нет связи с сервером Dawid"); er.code = "NET"; throw er; }
   const j = await r.json().catch(() => ({}));

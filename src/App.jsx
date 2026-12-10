@@ -6685,7 +6685,9 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
             {/* 3D */}
             {main==="3d"&&<Calc3DView c={c} pl={pl}/>}
             {/* DAWID */}
-            {main==="dawid"&&c.dawid&&<DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/>}
+            {main==="dawid"&&c.dawid&&<div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:10}}>
+              <DawidFixBox c={c} lead={lead} me={currentUser} pl={pl} fmtM={fmtM} tot={tot} onDone={nc=>setC(p=>({...nc,id:p.id,name:p.name,by:p.by,at:p.at,auto:p.auto,notes:p.notes,dawid:{...nc.dawid,fixes:nc.dawid.fixes}}))}/>
+              <DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/></div>}
             {/* РИСУНОК */}
             {skOn&&<div style={{flex:1,minHeight:0,display:main==="sketch"?"block":"none"}}><SketchPad apiRef={skApi} initialSrc={skSrc} lang={lang} onDirty={setSkDirty}/></div>}
             <div style={{fontSize:10,color:C.dim,display:"flex",gap:12,flexWrap:"wrap"}}><span>1–3 {pl?"sekcje":"секции"}</span><span>4 {pl?"dodatki":"доп."}</span><span>5 {pl?"rysunek":"рисунок"}</span><span>6 {pl?"plan":"план"}</span><span>7 {pl?"specyfikacja":"спецификация"}</span><span>Del · D · ← → · Shift+{pl?"PPM":"ПКМ"} · Ctrl+A · Ctrl+Z / Ctrl+Shift+Z · Ctrl+C / Ctrl+V · Ctrl+S · Esc</span></div>
@@ -11593,6 +11595,36 @@ function CzOrders({K,F,me,onBack}){const cd=K&&K.data;const L=((cd&&cd.cz)||[]).
           {ed.id&&<button onClick={()=>{if(window.confirm(`Удалить чешский заказ №${ed.num}? Часы, уже записанные на него, останутся в табелях.`)){K.op(KX.czDel(ed.id));setEd(null);}}} style={fBtn(C.red,false,{padding:"11px 14px"})}>Удалить</button>}
           <button onClick={()=>setEd(null)} style={fBtn(C.muted,false,{padding:"11px 14px"})}>Отмена</button></div></div></div>}
   </div>;}
+// ── ✍️ Правка конкретного просчёта Dawid: менеджер пишет, что не так → Dawid перечитывает карточку с этой правкой ──
+// Все правки этого просчёта копятся в c.dawid.fixes и передаются каждый раз (вторая правка не отменяет первую).
+// «Запомнить для всех просчётов» — добавляет правку в общие «✍️ Правки Dawid» (garnocrm id=6, чтение проекта).
+function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone}){
+  const [t,setT]=useState("");const [st,setSt]=useState({busy:false,step:"",err:""});const [rem,setRem]=useState(false);
+  const fixes=(c.dawid&&c.dawid.fixes)||[];
+  const go=async()=>{const text=t.trim();if(!text||st.busy)return;setSt({busy:true,step:"",err:""});
+    const all=[...fixes,{text,by:me||"—",at:Date.now()}];const before=tot?(tot.disc?tot.totalDisc:tot.total):null;
+    try{const r=await askDawid({lead,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(lead)||""),fix:{prev:c.dawid&&c.dawid.raw,texts:all.map(f=>f.text)},onStep:x=>setSt(s=>({...s,step:x}))});
+      const nc=buildDawidCalc(r.params,{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},{model:r.model,files:r.files,source:"api"});
+      nc.dawid.fixes=all.map((f,i)=>i===all.length-1?{...f,before}:f);
+      if(rem){try{for(let i=0;i<4;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];if(cur.some(x=>x.text===text))break;
+          if(await rowWriteCAS(6,{...(rr.data||{}),rules:[{id:fid(),text,scope:"calc",on:true,by:me||"—",at:Date.now(),from:"просчёт"},...cur]},rr.ver))break;}}catch{}}
+      onDone(nc);setT("");setRem(false);setSt({busy:false,step:"",err:""});}
+    catch(e){setSt({busy:false,step:"",err:(pl?"Nie udało się: ":"Не получилось: ")+(e.message||e)});}};
+  const when=ms=>ms?new Date(ms).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
+  return <div style={{background:C.card,border:"1px solid rgba(227,184,96,.45)",borderRadius:16,padding:14,display:"flex",flexDirection:"column",gap:8,flexShrink:0}}>
+    <div style={{display:"flex",alignItems:"baseline",gap:10}}><div style={{fontSize:14,fontWeight:800,color:C.text}}>✍️ {pl?"Popraw tę wycenę":"Поправить этот просчёт"}</div>
+      <div style={{fontSize:11,color:C.muted}}>{pl?"Napisz, co jest źle — Dawid przeliczy z poprawką":"Напишите, что не так — Dawid переделает просчёт с учётом правки"}</div></div>
+    {fixes.length>0&&<div style={{display:"flex",flexDirection:"column",gap:4}}>{fixes.map((f,i)=><div key={i} style={{fontSize:12,color:C.text,background:"rgba(227,184,96,.08)",borderRadius:8,padding:"5px 9px"}}>
+      <b style={{color:C.accent}}>{i+1}.</b> {f.text} <span style={{color:C.muted,fontSize:10.5}}>· {f.by} {when(f.at)}{f.before!=null?` · было ${fmtM(f.before)}`:""}</span></div>)}</div>}
+    <textarea value={t} onChange={e=>setT(e.target.value)} disabled={st.busy} rows={2} onKeyDown={e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"){e.preventDefault();e.stopPropagation();go();}}}
+      placeholder={pl?"Np.: stena 1 ma 320 cm, nie 280 · lodówka wolnostojąca · bez piekarnika w słupku":"Напр.: стена 1 — 320 см, а не 280 · холодильник отдельностоящий · духовка под плитой, не в пенале · мойка у окна"}
+      style={{width:"100%",background:"rgba(255,255,255,.04)",border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 11px",color:C.text,fontSize:13,lineHeight:1.45,resize:"vertical",fontFamily:"inherit",boxSizing:"border-box"}}/>
+    <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
+      <label style={{fontSize:11.5,color:C.muted,display:"flex",gap:6,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={rem} onChange={e=>setRem(e.target.checked)} disabled={st.busy}/>{pl?"Zapamiętaj dla wszystkich wycen":"Запомнить для всех просчётов (в «✍️ Правки Dawid»)"}</label>
+      {st.busy&&<span style={{fontSize:12,color:C.accent}}>⏳ {st.step||"…"}</span>}{st.err&&<span style={{fontSize:12,color:C.red}}>{st.err}</span>}
+      <button onClick={go} disabled={st.busy||!t.trim()} style={{marginLeft:"auto",background:C.accent,color:"#00132f",border:"none",borderRadius:10,padding:"8px 16px",fontWeight:800,fontSize:13,cursor:"pointer",opacity:st.busy||!t.trim()?.5:1}}>🔄 {pl?"Przelicz z poprawką":"Пересчитать с правкой"}</button></div>
+    <div style={{fontSize:10.5,color:C.dim||C.muted}}>{pl?"Wynik zastąpi ten wariant w oknie — zapisz do leada jak zwykle.":"Новый результат заменит этот просчёт в окне — сохраните в лид как обычно. Ctrl+Enter — пересчитать."}</div>
+  </div>;}
 // ── ✍️ Правки Dawid: короткие указания, которые добавляются в его промт (garnocrm id=6) ──
 // Сервер подхватывает их в течение минуты: разговор с клиентом (WhatsApp/Telegram/тест) и/или чтение проекта для просчёта.
 const DW_SCOPE=[["chat","💬 Разговор с клиентом"],["calc","📐 Чтение проекта / просчёт"],["both","Оба"]];
@@ -13056,7 +13088,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.5 · правки Dawid</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.6 · правка просчёта Dawid</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>

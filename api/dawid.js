@@ -175,7 +175,14 @@ module.exports = async function handler(req, res) {
     files.length ? `Файлов в карточке: ${files.length} (выше). Сначала разбери каждый (files_read), потом размеры.` : "Файлов нет — опирайся только на текст.",
     "Заполни kitchen_params.",
   ].join("\n\n");
+  // Правка менеджера к конкретному просчёту: даём прошлое чтение и все правки к нему — переделать с их учётом
+  const fix = body && body.fix && Array.isArray(body.fix.texts) && body.fix.texts.length ? body.fix : null;
+  const fixTxt = fix ? [
+    fix.prev ? `ТВОЁ ПРОШЛОЕ ЧТЕНИЕ ЭТОЙ КАРТОЧКИ (kitchen_params, JSON):\n${JSON.stringify(fix.prev).slice(0, 9000)}` : "",
+    `ПРАВКИ МЕНЕДЖЕРА К ЭТОМУ ПРОСЧЁТУ (по порядку, последняя — самая свежая). Это проверенная информация от человека, который видел клиента или проект: она важнее твоего прошлого чтения, файлов и общих правил. Переделай kitchen_params с учётом ВСЕХ правок; то, чего правки не касаются, оставь как в прошлом чтении. В assumptions коротко напиши, что изменил по правке.\n${fix.texts.map((t, i) => `${i + 1}. ${String(t).slice(0, 1500)}`).join("\n")}`,
+  ].filter(Boolean).join("\n\n") : "";
   content.push({ type: "text", text: txt });
+  if (fixTxt) content.push({ type: "text", text: fixTxt });
 
   const br = await brain();
   const system = SYSTEM + (br && br.hints.trim() ? `\n\nПОДСКАЗКИ ПО ЧТЕНИЮ (из опыта сверки с менеджерами и от владельца):\n${br.hints.trim()}` : "")
