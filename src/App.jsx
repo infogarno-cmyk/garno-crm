@@ -613,7 +613,7 @@ function leadsToPush(leads){return (leads||[]).filter(l=>l.action==="push");}
 // How many pushes are due (today or overdue)
 function pushDueCount(leads,mgr){
   const td=getToday();
-  return leadsToPush(leads).filter(l=>(mgr==="all"||!mgr||l.manager===mgr)&&l.pushDate&&l.pushDate<=td).length;
+  return leadsToPush(leads).filter(l=>(mgr==="all"||!mgr||mgrIs(l.manager,mgr))&&l.pushDate&&l.pushDate<=td).length;
 }
 function filterByCustomRange(items,dateFrom,dateTo){
   if(!dateFrom&&!dateTo)return items;
@@ -1894,7 +1894,11 @@ async function kpPageToJpeg(el,scale=2){
   const cv=document.createElement("canvas");cv.width=KP_PAGE_W*scale;cv.height=KP_PAGE_H*scale;
   const g=cv.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,cv.width,cv.height);g.drawImage(img,0,0,cv.width,cv.height);
   const blob=await new Promise(r=>cv.toBlob(r,"image/jpeg",0.86));if(!blob)throw new Error("JPEG");
-  return {bytes:new Uint8Array(await blob.arrayBuffer()),w:cv.width,h:cv.height};
+  // где на странице лежат ссылки — меряем в той же раскладке, что и картинка
+  let links=[];try{const host=document.createElement("div");host.style.cssText=`position:fixed;left:-30000px;top:0;width:${KP_PAGE_W}px;height:${KP_PAGE_H}px;overflow:hidden;background:#fff;font-family:'DM Sans','Segoe UI',Arial,sans-serif;font-size:12px;`;
+    host.innerHTML=`<style>${css}</style><div id="kp-doc" style="width:${KP_PAGE_W}px;">${xml}</div>`;document.body.appendChild(host);
+    const hr=host.getBoundingClientRect();links=[...host.querySelectorAll("a[href^='http']")].map(a=>{const r=a.getBoundingClientRect();return {url:a.href,x:(r.left-hr.left)/KP_PAGE_W,y:(r.top-hr.top)/KP_PAGE_H,w:r.width/KP_PAGE_W,h:r.height/KP_PAGE_H};}).filter(l=>l.w>0&&l.h>0&&l.y<1);host.remove();}catch{}
+  return {bytes:new Uint8Array(await blob.arrayBuffer()),w:cv.width,h:cv.height,links};
 }
 function jpegsToPdf(pages){
   const enc=new TextEncoder();const parts=[];let len=0;const offs=[];
@@ -1905,7 +1909,9 @@ function jpegsToPdf(pages){
   obj(1,()=>push("<< /Type /Catalog /Pages 2 0 R >>"));
   obj(2,()=>push(`<< /Type /Pages /Kids [${pages.map((_,i)=>`${3+i*3} 0 R`).join(" ")}] /Count ${N} >>`));
   pages.forEach((p,i)=>{const pg=3+i*3,im=pg+1,ct=pg+2;
-    obj(pg,()=>push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${im} 0 R >> >> /Contents ${ct} 0 R >>`));
+    const esc=u=>String(u).replace(/[^\x20-\x7e]/g,c=>encodeURIComponent(c)).replace(/[()\\]/g,c=>"\\"+c);
+    const ann=(p.links||[]).map(l=>`<< /Type /Annot /Subtype /Link /Border [0 0 0] /Rect [${(l.x*W).toFixed(1)} ${(H-(l.y+l.h)*H).toFixed(1)} ${((l.x+l.w)*W).toFixed(1)} ${(H-l.y*H).toFixed(1)}] /A << /S /URI /URI (${esc(l.url)}) >> >>`).join(" ");
+    obj(pg,()=>push(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${W} ${H}] /Resources << /XObject << /Im${i} ${im} 0 R >> >> /Contents ${ct} 0 R${ann?` /Annots [${ann}]`:""} >>`));
     obj(im,()=>{push(`<< /Type /XObject /Subtype /Image /Width ${p.w} /Height ${p.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.bytes.length} >>\nstream\n`);push(p.bytes);push("\nendstream");});
     const cs=`q ${W} 0 0 ${H} 0 0 cm /Im${i} Do Q`;obj(ct,()=>push(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));});
   const total=3+N*3,xref=len;let x=`xref\n0 ${total}\n0000000000 65535 f \n`;for(let n=1;n<total;n++)x+=String(offs[n]).padStart(10,"0")+" 00000 n \n";
@@ -2253,7 +2259,7 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
               <div style={{fontSize:12,fontWeight:700,color:"#bfa47e",marginBottom:4}}>📍 Domaniewska 37B, 1 {L("piętro","поверх","floor")}</div>
               <div style={{fontSize:11,color:"rgba(255,255,255,0.5)"}}>Westfield Mokotów, Warszawa</div>
             </div>
-            <a href="https://www.google.com/maps/place/Garno+Furniture+-+meble+na+wymiar/@52.1819041,21.0041964,17z" target="_blank" rel="noopener noreferrer"
+            <a href="https://www.google.com/maps/place/Garno+Furniture+-+meble+na+wymiar/@52.1819041,21.0067713,16z/data=!4m6!3m5!1s0x47193338e2428b81:0x5e5b34424309721f!8m2!3d52.1819041!4d21.0067713!16s%2Fg%2F11vst5fdf0" target="_blank" rel="noopener noreferrer"
               style={{display:"block",padding:"12px 16px",background:"rgba(191,164,126,0.15)",border:"1px solid rgba(191,164,126,0.4)",borderRadius:8,textDecoration:"none",textAlign:"center"}}>
               <div style={{fontSize:13,color:"#bfa47e",fontWeight:700,marginBottom:4}}>🗺️ {L("Nasz Showroom Warszawa","Наш шоурум Варшава","Our Showroom Warsaw")}</div>
               <div style={{fontSize:11,color:"rgba(255,255,255,0.6)"}}>Garno Furniture – Google Maps →</div>
@@ -2412,7 +2418,7 @@ function jrCat(l,cy,now){if(!l||l.action==="cancelled"||l.action==="sale"||parse
   if(l.action==="quote"||l.action==="waitPrice"){if(!jrDone(l,"price",cy.T))return "price";return null;}
   if((sc===4||sc===4.5)&&!is4f(l)){const a=leadCreatedMsSafe(l);if(a&&a>=span&&a<cy.T+(cy.control?7*86400000:0)&&!jrDone(l,"qual",a))return "qual";}
   return null;}
-function jrList(leads,mgr,now){const cy=jrCycle(now);const out=[];(leads||[]).forEach(l=>{if(mgr&&mgr!=="all"&&l.manager!==mgr)return;const c=jrCat(l,cy,now||Date.now());if(c)out.push({l,c});});return {cy,items:out};}
+function jrList(leads,mgr,now){const cy=jrCycle(now);const out=[];(leads||[]).forEach(l=>{if(mgr&&mgr!=="all"&&!mgrIs(l.manager,mgr))return;const c=jrCat(l,cy,now||Date.now());if(c)out.push({l,c});});return {cy,items:out};}
 // Лид остался в журнале с прошлого месяца — грустный смайлик в общем списке
 function jrSad(l,now){now=now||Date.now();const n=new Date(now);const ms=new Date(n.getFullYear(),n.getMonth(),1).getTime();if(!l||l.action==="cancelled"||l.action==="sale"||parseFloat(l.score)>=6)return false;const sc=parseFloat(l.score)||0;
   if(sc>=5&&l.visitDate){const v=new Date(l.visitDate+"T12:00").getTime();return v<ms&&v>ms-45*86400000&&!jrDone(l,"visit",v);}
@@ -2660,6 +2666,9 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
 
 // ─── SIDEBAR ──────────────────────────────────────────────────────────────────
 const ALERTS_PAGE_ON=false; // раздел «Аллерты» временно убран (попап о новом лиде остаётся)
+// фильтр по менеджеру: "none" — лиды/заказы без ответственного
+const ordByNum=(a,b)=>(parseInt(String(b.num).replace(/\D/g,''))||0)-(parseInt(String(a.num).replace(/\D/g,''))||0);
+const mgrIs=(m,f)=>f==="none"?!m:m===f;
 const NAV=[{key:"dashboard",icon:"⊞",ru:"Дашборд",pl:"Panel"},{key:"leads",icon:"◈",ru:"Лиды",pl:"Leady"},{key:"calendar",icon:"◷",ru:"Календарь",pl:"Kalendarz"},{key:"alerts",icon:"🔔",ru:"Аллерты",pl:"Alerty"},{key:"salescenter",icon:"◆",ru:"Центр продаж",pl:"Centrum sprzedaży"},{key:"sales",icon:"★",ru:"Продажи",pl:"Sprzedaże"},{key:"orders",icon:"📦",ru:"Заказы",pl:"Zamówienia"},{key:"finance",icon:"💰",ru:"Финансы",pl:"Finanse"},{key:"timesheets",icon:"⏱",ru:"Табели",pl:"Ewidencja"},{key:"montage",icon:"📅",ru:"Монтаж",pl:"Montaż"},{key:"crew",icon:"👷",ru:"Бригада",pl:"Ekipa"},{key:"tasks",icon:"☰",ru:"Задачи",pl:"Zadania"},{key:"tests",icon:"🧪",ru:"Тесты",pl:"Testy"},{key:"settings",icon:"⚙",ru:"Настройки",pl:"Ustawienia"}].filter(x=>ALERTS_PAGE_ON||x.key!=="alerts");
 // Анимированные иконки меню: части с классом .p играют свою анимацию при открытии раздела / наведении / старте
 const NAV_SVG={
@@ -2696,7 +2705,7 @@ function Sidebar({page,setPage,lang,collapsed,mgr,setMgr,unreadTasks=0,pushDue=0
       <nav className={`g-nav${intro?" intro":""}`} style={{flex:1,padding:"10px 8px",display:"flex",flexDirection:"column",gap:NAV_GAP,overflowY:"auto",overflowX:"hidden",position:"relative"}}>
         <div className="g-ind" style={{position:"absolute",left:8,right:8,top:10,height:NAV_H,borderRadius:13,transform:`translateY(${Math.max(0,idx)*(NAV_H+NAV_GAP)}px)`,opacity:idx<0?0:1,pointerEvents:"none",background:C.accentDim,border:`1px solid ${C.accentBorder}`,transition:"transform .55s cubic-bezier(.22,.9,.24,1), opacity .3s"}}/>
         {NV.map((item,i)=>{const active=page===item.key;return(<button key={item.key} className={active?"on":""} onClick={()=>setPage(item.key)} title={collapsed?(lang==="ru"?item.ru:item.pl):undefined} style={{"--d":intro?`${i*0.09}s`:"0s",position:"relative",zIndex:1,display:"flex",alignItems:"center",gap:12,height:NAV_H,minHeight:NAV_H,padding:"0 12px",borderRadius:13,border:"none",background:"transparent",color:active?C.accent:C.muted,cursor:"pointer",textAlign:"left",fontSize:13,transition:"color .3s"}}><NavIcon k={item.key}/>{!collapsed&&<span style={{whiteSpace:"nowrap",display:"flex",alignItems:"center",gap:5,color:active?C.text:undefined}}>{lang==="ru"?item.ru:item.pl}{item.key==="tasks"&&unreadTasks>0?<span style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>{unreadTasks}</span>:null}{item.key==="leads"&&freshLeads>0?<span style={{background:"#facc15",color:"#00132f",borderRadius:10,fontSize:9,fontWeight:900,padding:"0 6px",lineHeight:"14px",animation:"pulse 0.9s infinite"}}>🚨 {freshLeads}</span>:null}{item.key==="leads"&&pushDue>0?<span title={t.pushToday} style={{background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {pushDue}</span>:null}{item.key==="alerts"&&aiUnread>0?<span title={t.aiUnread} style={{display:"inline-flex",alignItems:"center",gap:2,background:"#ef4444",color:"#fff",borderRadius:10,fontSize:9,fontWeight:800,padding:"0 5px",lineHeight:"14px"}}>⚠️ {aiUnread}</span>:null}</span>}</button>);})}
-        {!collapsed&&(page==="leads"||page==="orders")&&(<div style={{marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:10}}>{["all",...leadAssignees()].map(m=>(<button key={m} onClick={()=>setMgr(m)} style={{display:"flex",alignItems:"center",gap:7,padding:"7px 10px",borderRadius:10,border:"none",background:mgr===m?`${MGR_COLOR[m]||C.accent}22`:"transparent",color:mgr===m?(MGR_COLOR[m]||C.accent):C.muted,cursor:"pointer",fontSize:12,fontWeight:mgr===m?600:400,width:"100%",textAlign:"left"}}>{m!=="all"&&<Avatar name={m} color={MGR_COLOR[m]} size={18}/>}{m==="all"?`◉ ${lang==="ru"?"Все":"Wszyscy"}`:m}</button>))}</div>)}
+        {!collapsed&&(page==="leads"||page==="orders")&&(<div style={{marginTop:10,borderTop:`1px solid ${C.border}`,paddingTop:10}}>{["all",...leadAssignees(),"none"].map(m=>(<button key={m} onClick={()=>setMgr(m)} style={{display:"flex",alignItems:"center",gap:7,padding:"7px 10px",borderRadius:10,border:"none",background:mgr===m?`${MGR_COLOR[m]||C.accent}22`:"transparent",color:mgr===m?(MGR_COLOR[m]||C.accent):C.muted,cursor:"pointer",fontSize:12,fontWeight:mgr===m?600:400,width:"100%",textAlign:"left"}}>{m!=="all"&&m!=="none"&&<Avatar name={m} color={MGR_COLOR[m]} size={18}/>}{m==="all"?`◉ ${lang==="ru"?"Все":"Wszyscy"}`:m==="none"?`○ ${lang==="ru"?"Без менеджера":"Bez opiekuna"}`:m}</button>))}</div>)}
       </nav>
       {footer}
     </div>
@@ -4544,7 +4553,7 @@ function waScenario(l,srcList,funnels){if(l.visitDate&&(l.action==="visit"||(par
 const waShouldOpen=l=>(!!l.visitDate&&(l.action==="visit"||(parseFloat(l.score)||0)===5))||!(l.c1==="yes"||l.c2==="yes")||l.kitchenInfo==="wait"||(l.term==="lt4"&&!l.kitchenInfo);
 const WA_SCN={"3dp":{ru:"3D · есть фото",pl:"3D · jest zdjęcie"},"3d":{ru:"3D · без фото",pl:"3D · bez zdjęcia"},calc:{ru:"Калькулятор (не 3D)",pl:"Kalkulator (nie 3D)"},after:{ru:"После звонка · ждём инфу",pl:"Po rozmowie · czekamy na info"},visit:{ru:"Подтверждение визита",pl:"Potwierdzenie wizyty"}};
 // Подтверждение визита: салон, дата/время из карточки, день недели, «до встречи завтра / в среду»
-const WA_SALON=JR_CZ?{addr:"‹adresa showroomu›",map:""}:{addr:"ul. Domaniewska 37B, 1. piętro",map:"https://maps.app.goo.gl/1RjTCJg7aJScymmR6"};
+const WA_SALON=JR_CZ?{addr:"‹adresa showroomu›",map:""}:{addr:"ul. Domaniewska 37B, 1. piętro",map:"https://www.google.com/maps/place/Garno+Furniture+-+meble+na+wymiar/@52.1819041,21.0067713,16z/data=!4m6!3m5!1s0x47193338e2428b81:0x5e5b34424309721f!8m2!3d52.1819041!4d21.0067713!16s%2Fg%2F11vst5fdf0"};
 function waVisit(l,tl,N,G){const d=l.visitDate?new Date(l.visitDate+"T12:00"):null;const t=l.visitTime||"";const td=new Date();td.setHours(12,0,0,0);const diff=d?Math.round((d-td)/86400000):null;
   const dd=d?`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}`:"";const eve=new Date().getHours()>=18;const wd=d?d.getDay():0;
   const map=WA_SALON.map?`\n${WA_SALON.map}`:"";
@@ -5686,7 +5695,7 @@ function DutyMode({leads,updateDb,t,mgr,currentUser,lang="ru",ldp={},onOpen,abTe
   const [later,setLater]=useState([]);const [cur,setCur]=useState(null);const [anim,setAnim]=useState("in");const [streak,setStreak]=useState(0);
   const [pushFor,setPushFor]=useState(null);const [taskFor,setTaskFor]=useState(null);const [toast,setToast]=useState(null);
   const [minute,tick]=useState(0);useEffect(()=>{const id=setInterval(()=>tick(x=>x+1),60000);return()=>clearInterval(id);},[]);
-  const scoped=useMemo(()=>(leads||[]).filter(l=>mgr&&mgr!=="all"?l.manager===mgr:!(scope==="mine"&&currentUser&&l.manager!==currentUser)),[leads,mgr,scope,currentUser]);
+  const scoped=useMemo(()=>(leads||[]).filter(l=>mgr&&mgr!=="all"?mgrIs(l.manager,mgr):!(scope==="mine"&&currentUser&&l.manager!==currentUser)),[leads,mgr,scope,currentUser]);
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const all=useMemo(()=>dutyBuild(scoped,leads,Date.now(),today,tomorrow),[scoped,leads,today,tomorrow,minute]);
   const queue=useMemo(()=>{const q=all.filter(x=>!done.has(x.l.id));const a=q.filter(x=>!later.includes(x.l.id)),b=later.map(id=>q.find(x=>x.l.id===id)).filter(Boolean);return [...a,...b];},[all,done,later]);
@@ -6294,6 +6303,11 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
   const pl=lang==="pl";const dk=C===DARK;const champ=dk?"#f6e0aa":C.accent;
   const blank={id:Date.now(),name:`${pl?"Wariant":"Вариант"} ${((lead.calcs||[]).length)+1}`,items:[],extras:{},custom:[],nonstd:[],discount:"",notes:"",plan:null};
   const [c,setC]=useState(()=>calc?JSON.parse(JSON.stringify(calc)):blank);
+  // доп. позиции: сверху основные строки, «остальные» — под кнопкой (раскрыты, если там что-то заполнено)
+  const EX_TOP=["produkcja","montaz","blat","blendy","cokol","led"];
+  const exTop=EX_TOP.map(k=>CALC_EXTRAS.find(e=>e.k===k)).filter(Boolean);const exRest=CALC_EXTRAS.filter(e=>!EX_TOP.includes(e.k));
+  const exRestSum=exRest.reduce((a,e)=>a+calcExSum(e,(c.extras||{})[e.k]),0);
+  const [exOpen,setExOpen]=useState(()=>exRest.some(e=>{const v=((calc&&calc.extras)||{})[e.k];return v&&(v.qty||v.price);}));
   const [zone,setZone]=useState("low");const [q,setQ]=useState("");const [flash,setFlash]=useState(null);
   const [main,setMain]=useState(()=>calc&&!calc.plan&&(calc.items||[]).length?"list":"plan");
   const [sel,setSel]=useState(null);const [active,setActive]=useState(0);const [layerView,setLayerView]=useState("all");const [elev,setElev]=useState(null);
@@ -6408,7 +6422,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
   const go=v=>{setMain(v);if(v==="sketch")setSkOn(true);if(v!=="plan")setElev(null);};
   // горячие клавиши: 1 низ · 2 пеналы · 3 верх · 4 доп · 5 рисунок · 6 план · 7 спецификация · Del · ←/→ · D · Ctrl+Z · Ctrl+S
   const keyRef=useRef(null);keyRef.current=e=>{const tg=e.target;const typing=tg&&(tg.tagName==="INPUT"||tg.tagName==="TEXTAREA"||tg.tagName==="SELECT"||tg.isContentEditable);
-    if((e.ctrlKey||e.metaKey)&&(e.key==="s"||e.key==="ы"||e.code==="KeyS")){e.preventDefault();save();return;}
+    if((e.ctrlKey||e.metaKey)&&(e.key==="s"||e.key==="ы"||e.code==="KeyS"||e.key==="Enter")){e.preventDefault();save();return;}
     if(e.key==="Escape"){if(typing){tg.blur();return;}if(elev!=null){setElev(null);return;}if(sel||msel.length){setSel(null);setMsel([]);return;}tryClose();return;}
     if(typing)return;
     if((e.ctrlKey||e.metaKey)&&main!=="sketch"){
@@ -6466,7 +6480,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
           </div>
           <div style={{display:"flex",gap:8}}>
             {onKP&&<button className="calc-b" onClick={()=>onKP({...c,...calcTotals(c)})} disabled={!tot.total} style={{...btn(false),opacity:tot.total?1:.4}}>📄 {pl?"Oferta":"КП"}</button>}
-            <button className="calc-b" onClick={save} disabled={busy} title="Ctrl+S" style={{...btn(true),opacity:busy?.6:1}}>{busy?"…":"✓"} {busy?(pl?"Zapisuję":"Сохраняю"):(pl?"Zapisz w leadzie":"Сохранить в лид")}</button>
+            <button className="calc-b" onClick={save} disabled={busy} title="Ctrl+Enter / Ctrl+S" style={{...btn(true),opacity:busy?.6:1}}>{busy?"…":"✓"} {busy?(pl?"Zapisuję":"Сохраняю"):(pl?"Zapisz w leadzie":"Сохранить в лид")}</button>
             <button className="calc-b" onClick={tryClose} style={{...btn(false),width:38,padding:0,justifyContent:"center"}}>✕</button>
           </div>
         </div>
@@ -6602,18 +6616,26 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
               <div style={{...glass,padding:12,display:"flex",flexDirection:"column",gap:8,minHeight:0}}>
                 <div style={lbl}>{pl?"dodatki":"доп. позиции"}</div>
                 <div style={{flex:1,minHeight:0,overflowY:"auto",marginRight:-4,paddingRight:4}}>
-                {CALC_EXTRAS.map(e=>{const v=(c.extras||{})[e.k]||{};const only=calcExOnly(e,v);const sum=calcExSum(e,v);return(
+                {exTop.map(e=>{const v=(c.extras||{})[e.k]||{};const only=calcExOnly(e,v);const sum=calcExSum(e,v);return(
                   <div key={e.k} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 58px 84px",gap:6,alignItems:"center",padding:"5px 0",borderTop:`1px solid ${C.border}`}}>
                     <div style={{fontSize:12,minWidth:0}}>{pl?e.pl:e.ru}{e.price!=null&&<span style={{fontSize:10,color:C.muted}}> · {e.price} zł/{pl?e.uPl:e.uRu}</span>}{e.presets&&e.presets.map(pv=><button key={pv} className="calc-b" onClick={()=>setEx(e.k,"price",String(pv))} style={{marginLeft:5,background:String(v.price)===String(pv)?"rgba(227,184,96,.18)":"transparent",border:`1px solid ${String(v.price)===String(pv)?"rgba(227,184,96,.7)":C.border}`,color:C.accent,borderRadius:7,padding:"0 7px",fontSize:10.5,cursor:"pointer"}}>{pv}</button>)}
                       {e.price!=null&&sum>0&&<span style={{fontSize:10.5,color:C.text}}> = {fmtM(Math.round(sum))}</span>}</div>
                     {only?<span/>:<input value={v.qty||""} onChange={ev=>setEx(e.k,"qty",ev.target.value)} placeholder={pl?e.uPl:e.uRu} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"center"}}/>}
                     {e.price!=null?<span style={{fontSize:11,color:C.muted,textAlign:"right"}}>× {e.price}</span>:<input value={v.price||""} onChange={ev=>setEx(e.k,"price",ev.target.value)} placeholder={only?(pl?"cena zł":"цена zł"):(pl?`zł/${e.uPl}`:`zł/${e.uRu}`)} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"right"}}/>}
                   </div>);})}
-                {[...(c.custom||[]),{uid:"__new",name:"",sum:""}].map(x=>{const nw=x.uid==="__new";const set=(k,val)=>upd(p=>nw?{custom:[...(p.custom||[]),{uid:Date.now(),name:"",sum:"",[k]:val}]}:{custom:(p.custom||[]).map(y=>y.uid===x.uid?{...y,[k]:val}:y)});
+                {[...(c.custom||[]),...[0,1,2].map(i=>({uid:"__new"+i,name:"",sum:""}))].map(x=>{const nw=String(x.uid).startsWith("__new");const set=(k,val)=>upd(p=>nw?{custom:[...(p.custom||[]),{uid:Date.now(),name:"",sum:"",[k]:val}]}:{custom:(p.custom||[]).map(y=>y.uid===x.uid?{...y,[k]:val}:y)});
                   return <div key={x.uid} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 84px 20px",gap:6,alignItems:"center",padding:"5px 0",borderTop:`1px solid ${C.border}`}}>
                     <input value={x.name||""} onChange={ev=>set("name",ev.target.value)} placeholder={nw?(pl?"＋ własna pozycja — nazwa":"＋ своя позиция — название"):(pl?"nazwa":"название")} style={{...inp,padding:"4px 6px",fontSize:12}}/>
                     <input value={x.sum||""} onChange={ev=>set("sum",ev.target.value)} placeholder={pl?"cena zł":"цена zł"} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"right"}}/>
                     {nw?<span/>:<button className="calc-b" onClick={()=>upd(p=>({custom:(p.custom||[]).filter(y=>y.uid!==x.uid)}))} style={{background:"none",border:"none",color:C.muted,cursor:"pointer",padding:0}}>✕</button>}</div>;})}
+                {exRest.length>0&&<button className="calc-b" onClick={()=>setExOpen(v=>!v)} style={{marginTop:6,width:"100%",background:"transparent",border:`1px dashed ${C.borderMd}`,color:C.muted,borderRadius:8,padding:"5px 8px",fontSize:11.5,cursor:"pointer"}}>{exOpen?"▴ ":"▾ "}{pl?"Pozostałe pozycje":"Остальные позиции"} ({exRest.length}){exRestSum>0&&!exOpen?` · ${fmtM(Math.round(exRestSum))}`:""}</button>}
+                {exOpen&&exRest.map(e=>{const v=(c.extras||{})[e.k]||{};const only=calcExOnly(e,v);const sum=calcExSum(e,v);return(
+                  <div key={e.k} style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) 58px 84px",gap:6,alignItems:"center",padding:"5px 0",borderTop:`1px solid ${C.border}`}}>
+                    <div style={{fontSize:12,minWidth:0}}>{pl?e.pl:e.ru}{e.price!=null&&<span style={{fontSize:10,color:C.muted}}> · {e.price} zł/{pl?e.uPl:e.uRu}</span>}{e.presets&&e.presets.map(pv=><button key={pv} className="calc-b" onClick={()=>setEx(e.k,"price",String(pv))} style={{marginLeft:5,background:String(v.price)===String(pv)?"rgba(227,184,96,.18)":"transparent",border:`1px solid ${String(v.price)===String(pv)?"rgba(227,184,96,.7)":C.border}`,color:C.accent,borderRadius:7,padding:"0 7px",fontSize:10.5,cursor:"pointer"}}>{pv}</button>)}
+                      {e.price!=null&&sum>0&&<span style={{fontSize:10.5,color:C.text}}> = {fmtM(Math.round(sum))}</span>}</div>
+                    {only?<span/>:<input value={v.qty||""} onChange={ev=>setEx(e.k,"qty",ev.target.value)} placeholder={pl?e.uPl:e.uRu} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"center"}}/>}
+                    {e.price!=null?<span style={{fontSize:11,color:C.muted,textAlign:"right"}}>× {e.price}</span>:<input value={v.price||""} onChange={ev=>setEx(e.k,"price",ev.target.value)} placeholder={only?(pl?"cena zł":"цена zł"):(pl?`zł/${e.uPl}`:`zł/${e.uRu}`)} inputMode="decimal" style={{...inp,padding:"4px 6px",textAlign:"right"}}/>}
+                  </div>);})}
                 </div>
                 <div style={{display:"flex",flexDirection:"column",gap:5,fontSize:12,color:C.muted}}>
                   <div style={{display:"flex",justifyContent:"space-between"}}><span>{pl?"Sekcje":"Секции"}</span><span style={{color:C.text}}>{fmtM(tot.sec)}</span></div>
@@ -6712,7 +6734,7 @@ function WardrobeCalcModal({lead,calc,onSave,onClose,lang="ru",currentUser}){
   const T=wzTotals(c);const u=c.units[cur]||c.units[0];const ut=T.units[cur]||T.units[0];
   const save=()=>{onSave({...c,total:T.total8,total23:T.total23,disc:0,totalDisc:T.total8,items:[],at:c.at||Date.now(),updatedAt:Date.now(),by:currentUser||"—"});};
   const tryClose=()=>{if(!dirty)return onClose();if(arm)return onClose();setArm(true);setTimeout(()=>setArm(false),3000);};
-  useEffect(()=>{const k=e=>{if(e.key==="Escape"){e.preventDefault();tryClose();}};window.addEventListener("keydown",k);return()=>window.removeEventListener("keydown",k);});
+  useEffect(()=>{const k=e=>{if(e.key==="Escape"){e.preventDefault();tryClose();}else if((e.ctrlKey||e.metaKey)&&(e.key==="Enter"||e.code==="KeyS")){e.preventDefault();save();}};window.addEventListener("keydown",k);return()=>window.removeEventListener("keydown",k);});
   const inp={background:dk?"rgba(2,10,30,.55)":C.bg,border:`1px solid ${C.border}`,color:C.text,borderRadius:8,padding:"6px 8px",fontSize:12.5,outline:"none",width:"100%",boxSizing:"border-box",colorScheme:dk?"dark":"light"};
   const glass={background:dk?"linear-gradient(160deg,rgba(30,72,170,.28),rgba(5,18,52,.55))":C.card,border:`1px solid ${C.border}`,borderRadius:14};
   const lbl={fontSize:10,letterSpacing:".14em",textTransform:"uppercase",color:C.muted};
@@ -6818,8 +6840,8 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
 function LeadsSection(props){
   const [tab,setTab]=useState("leads");
   const {t,leads,mgr}=props;
-  const visitCount=leadsWithVisits(leads).filter(l=>mgr==="all"||l.manager===mgr).length;
-  const pushCount=leadsToPush(leads).filter(l=>mgr==="all"||l.manager===mgr).length;
+  const visitCount=leadsWithVisits(leads).filter(l=>mgr==="all"||mgrIs(l.manager,mgr)).length;
+  const pushCount=leadsToPush(leads).filter(l=>mgr==="all"||mgrIs(l.manager,mgr)).length;
   const pushDue=pushDueCount(leads,mgr); // сегодня + просроченные
   const dzCount=useMemo(()=>dzBuild(leads,Date.now(),getToday()).length,[leads]);
   return(
@@ -6866,7 +6888,7 @@ function VisitsPanel({leads,updateDb,t,mgr,search,onOpen}){
   const [dateTo,setDateTo]=useState("");
 
   const visits=leadsWithVisits(leads)
-    .filter(l=>mgr==="all"||l.manager===mgr)
+    .filter(l=>mgr==="all"||mgrIs(l.manager,mgr))
     .filter(l=>!search||(l.name||"").toLowerCase().includes(search.toLowerCase())||l.phone.includes(search)||(l.leadId||"").includes(search))
     .filter(l=>visitInRange(l,dateFrom||null,dateTo||null))
     .sort((a,b)=>(b.visitDate||"").localeCompare(a.visitDate||"")||(b.visitTime||"").localeCompare(a.visitTime||""));
@@ -6978,7 +7000,7 @@ function PushPanel({leads,updateDb,t,mgr,search,onOpen}){
   const parseDot=(s)=>{if(!s)return 0;const p=String(s).split(".");return p.length===3?new Date(`${p[2]}-${p[1].padStart(2,"0")}-${p[0].padStart(2,"0")}`).getTime()||0:0;};
 
   const list=leadsToPush(leads)
-    .filter(l=>mgr==="all"||l.manager===mgr)
+    .filter(l=>mgr==="all"||mgrIs(l.manager,mgr))
     .filter(l=>!search||(l.name||"").toLowerCase().includes(search.toLowerCase())||String(l.phone||"").includes(search)||String(l.leadId||"").includes(search)||srcSearchMatch(l.source,search))
     .filter(l=>{
       if(!dateFrom&&!dateTo)return true;
@@ -7155,7 +7177,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
   const ss={background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:6,padding:"5px 8px",fontSize:11,cursor:"pointer"};
   // фильтр+сортировка пересчитываются только когда меняются лиды или фильтры (а не на каждый ререндер CRM)
   const [fl,_langCnt]=useMemo(()=>{const _langCnt={all:0}; // сколько лидов каждого языка при остальных фильтрах
-  const fl=filterByCustomRange(leads,dateFrom,dateTo).filter(l=>mgr==="all"||l.manager===mgr).filter(l=>!search||String(l.name||"").toLowerCase().includes(search.toLowerCase())||String(l.phone||"").includes(search)||String(l.leadId||"").includes(search)||srcSearchMatch(l.source,search))
+  const fl=filterByCustomRange(leads,dateFrom,dateTo).filter(l=>mgr==="all"||mgrIs(l.manager,mgr)).filter(l=>!search||String(l.name||"").toLowerCase().includes(search.toLowerCase())||String(l.phone||"").includes(search)||String(l.leadId||"").includes(search)||srcSearchMatch(l.source,search))
     .filter(l=>fSc.length===0||fSc.includes(String(parseFloat(l.score)||0)))
     .filter(l=>fA==="all"||l.action===fA)
     .filter(l=>srcPickMatch(fS,l.source))
@@ -7209,7 +7231,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
     <div className="g-leads" style={{padding:18,display:"flex",flexDirection:"column",gap:12}}>
       <div style={{display:"flex",alignItems:"center",justifyContent:"space-between",flexWrap:"wrap",gap:8}}>
         <div style={{display:"flex",alignItems:"center",gap:12}}>
-          <div className="g-lh"><div style={{fontSize:16,fontWeight:700,color:C.text}}>{mgr==="all"?t.allLeads:`${t.leads} — ${mgr}`} <span className="g-cnt" style={{fontSize:12,color:C.muted}}>({fl.length})</span></div>
+          <div className="g-lh"><div style={{fontSize:16,fontWeight:700,color:C.text}}>{mgr==="all"?t.allLeads:`${t.leads} — ${mgr==="none"?(lang==="ru"?"без менеджера":"bez opiekuna"):mgr}`} <span className="g-cnt" style={{fontSize:12,color:C.muted}}>({fl.length})</span></div>
             {(()=>{const td=isoToDot(isoLocal(new Date()));const nNew=fl.filter(l=>String(l.createdAt||"").startsWith(td)).length;const nAct=fl.filter(l=>!l.action||l.action==="undefined").length;const nQ=fl.filter(l=>l.action==="quote").length;const pl=lang==="pl";return <div className="hand g-lsum" style={{display:"none"}}>{pl?`dziś ${nNew} nowych · ${nAct} bez akcji · ${nQ} wycen`:`сегодня ${nNew} новых · ${nAct} без действия · ${nQ} просчётов`}</div>;})()}</div>
           {selected.size>0&&(<div className="g-selbar" style={{display:"flex",alignItems:"center",gap:8,background:"rgba(248,113,113,0.12)",border:`1px solid ${C.red}44`,borderRadius:9,padding:"6px 14px"}}>
             <span style={{fontSize:12,color:C.red,fontWeight:600}}>✓ {selected.size}</span>
@@ -7471,6 +7493,9 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
   };
   const createdAtToIso=(str)=>{if(!str)return isoLocal(new Date());const p=str.split(".");if(p.length!==3)return isoLocal(new Date());return`${p[2]}-${p[1].padStart(2,"0")}-${p[0].padStart(2,"0")}`;};
   const isoToCreatedAt=(iso)=>{try{const d=new Date(iso);if(isNaN(d))return iso;return d.toLocaleDateString("ru-RU");}catch{return iso;}};
+  // Ctrl+Enter (⌘+Enter) — сохранить карточку лида в режиме редактирования (не когда открыт калькулятор)
+  const ldSaveRef=useRef(null);ldSaveRef.current=editing&&!calcOpen?()=>save():null;
+  useEffect(()=>{const k=e=>{if((e.ctrlKey||e.metaKey)&&e.key==="Enter"&&ldSaveRef.current){e.preventDefault();ldSaveRef.current();}};window.addEventListener("keydown",k);return()=>window.removeEventListener("keydown",k);},[]);
   const save=()=>{
     const by=currentUser||"—";
     const entries=leadHistoryDiff({...lead,erikaScore:form.erikaScore},form,t,by);
@@ -8487,7 +8512,7 @@ function ScPeriodBar({from,to,setFrom,setTo,ru,t}){const now=new Date();const to
     <div style={{marginLeft:"auto"}}><DashboardDatePicker dateFrom={from} dateTo={to} setDateFrom={setFrom} setDateTo={setTo} t={t}/></div>
   </div>;}
 
-function scCalc(leads,sales,from,to,mgr){const my=a=>(a||[]).filter(x=>!mgr||mgr==="all"||x.manager===mgr);
+function scCalc(leads,sales,from,to,mgr){const my=a=>(a||[]).filter(x=>!mgr||mgr==="all"||mgrIs(x.manager,mgr));
   const ld=filterByCustomRange(my(leads),from,to);const sl=filterByCustomRange(my(sales),from,to);const sc=l=>parseFloat(l.score)||0;
   const rev=sl.reduce((a,x)=>a+(parseFloat(x.saleAmount)||0),0);const q=ld.filter(l=>sc(l)>=4).length,v=ld.filter(l=>sc(l)>=5).length;
   return {leads:ld.length,q,v,vd:ld.filter(l=>sc(l)>=5.5).length,s:sl.length,rev,aov:sl.length?rev/sl.length:null,ar:ld.length?q/ld.length:null,c45:q?v/q:null,c56:v?sl.length/v:null};}
@@ -8529,7 +8554,7 @@ function SalesCenterPage({leads,sales,tasks,chatHistory,currentUser,t,lang,onOpe
   // Свой кабинет открывается автоматически; Даня (руководитель) и Эрика — общий
   const [mgr,setMgr]=useState(currentUser&&MANAGERS.includes(currentUser)&&currentUser!=="Danya"?currentUser:"all");
   const [kpOpen,setKpOpen]=useState(false);const [kpData,setKpData]=useState(null);
-  const my=(arr)=>(arr||[]).filter(x=>mgr==="all"||x.manager===mgr);
+  const my=(arr)=>(arr||[]).filter(x=>mgr==="all"||mgrIs(x.manager,mgr));
   const today=getToday();
   const mStart=(()=>{const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`;})();
   // 📅 один период на весь раздел (по умолчанию — текущий месяц)
@@ -8907,7 +8932,7 @@ function OrdersPage({db,updateDb,leads,sales,tasks,currentUser,lang,t,onOpenLead
   useEffect(()=>{if(!focusNum)return;const o=orders.find(x=>String(x.num)===String(focusNum));if(o)setOpenId(o.id);onFocused&&onFocused();},[focusNum]);
   const finClosed=(o)=>!!(F&&F.fin&&finIsClosed(F.fin,String(o.num)));
   const [finUnl]=useFinLock();const showProf=!!(F&&F.fin&&finUnl&&(finRole(me).close||finRole(me).book||finRole(me).admin));
-  const [showTpl,setShowTpl]=useState(false);
+  const [showTpl,setShowTpl]=useState(false);const [czView,setCzView]=useState(false);
   const [fResp,setFResp]=useState("all");const [fStage,setFStage]=useState("all");const [fOver,setFOver]=useState(false);
   const [fDl,setFDl]=useState("");const [fClient,setFClient]=useState("");const [fNum,setFNum]=useState("");const [fNumTo,setFNumTo]=useState("");const [kpi,setKpi]=useState(null);const [showDone,setShowDone]=useState(false);
   const td=getToday();
@@ -8979,7 +9004,7 @@ function OrdersPage({db,updateDb,leads,sales,tasks,currentUser,lang,t,onOpenLead
   // ── фильтры ──
   const active=orders.filter(o=>showDone||o.status!=="done");
   const rows=active.map(o=>({o,i:info(o)})).filter(({o,i})=>{
-    if(mgr&&mgr!=="all"&&!Object.values(o.resp||{}).includes(mgr))return false;
+    if(mgr==="none"){if(Object.values(o.resp||{}).some(Boolean))return false;}else if(mgr&&mgr!=="all"&&!Object.values(o.resp||{}).includes(mgr))return false;
     if(fResp!=="all"&&!Object.values(o.resp||{}).includes(fResp))return false;
     if(fStage!=="all"&&String(i.ci)!==fStage)return false;
     if(fOver&&!(i.days!==null&&i.days<0)&&!i.ot)return false;
@@ -9011,11 +9036,13 @@ function OrdersPage({db,updateDb,leads,sales,tasks,currentUser,lang,t,onOpenLead
   const byStage=ORDER_STAGES.map((st,i)=>act.filter(x=>x.i.ci===i).length);
   const maxS=Math.max(1,...byStage);
   const open=orders.find(o=>o.id===openId);
+  if(czView&&K)return <CzOrders K={K} F={F} me={me} onBack={()=>setCzView(false)}/>;
   return(
     <div style={{padding:18,display:"flex",flexDirection:"column",gap:14}}>
       <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
         <div style={{fontSize:18,fontWeight:800,color:C.text}}>{oL("📦 Заказы")} <span style={{fontSize:12,color:C.muted}}>({act.length} {oL("в работе)")}</span></div>
         <button onClick={()=>setShowTpl(true)} style={{...ss,cursor:"pointer",fontWeight:700}}>{oL("⚙ Шаблон этапов")}</button>
+        {K&&<button onClick={()=>setCzView(true)} title="Заказы Праги — только для бригады" style={{...ss,cursor:"pointer",fontWeight:700}}>🇨🇿 Прага{K.data&&(K.data.cz||[]).filter(o=>!o.done).length?` (${K.data.cz.filter(o=>!o.done).length})`:""}</button>}
         <label style={{fontSize:12,color:C.muted,display:"flex",alignItems:"center",gap:5,cursor:"pointer"}}><input type="checkbox" checked={showDone} onChange={e=>setShowDone(e.target.checked)}/> {oL("показать завершённые")}</label>
         <button onClick={()=>setNewOrd(true)} style={{...ss,marginLeft:"auto",cursor:"pointer",fontWeight:800,background:C.accent,color:C===DARK?"#00132f":"#fff",borderColor:C.accent,padding:"7px 14px",fontSize:13}}>＋ {oL("Новый заказ")}</button>
         {salesNoOrder.length>0&&<select value="" onChange={e=>{const s=salesNoOrder.find(x=>String(x.id)===e.target.value);if(s)createFromSale(s);}} style={{...ss,borderColor:C.accentBorder,color:C.accent,fontWeight:700}}>
@@ -9436,7 +9463,7 @@ function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,preset
           <div style={{marginBottom:14}}>{lbl(ru?'ЗАКАЗ':'ZAMÓWIENIE')}
             <select value={form.orderId||''} onChange={e=>{const o=(orders||[]).find(x=>String(x.id)===e.target.value);setForm(f=>({...f,orderId:o?o.id:null,orderNum:o?o.num:null,leadId:o?o.leadId:f.leadId,leadName:o?o.client:f.leadName}));}} style={{...ins,colorScheme:'dark'}}>
               <option value="">— {ru?'выбери заказ':'wybierz'} —</option>
-              {(orders||[]).filter(o=>o.status!=='done'||o.id===form.orderId).map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
+              {(orders||[]).filter(o=>o.status!=='done'||o.id===form.orderId).slice().sort(ordByNum).map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
             </select>
           </div>
           <div style={{marginBottom:14}}>{lbl(ru?'ТИП ЗАДАЧИ ЗАКАЗА':'TYP ZADANIA ZAMÓWIENIA')}
@@ -10005,13 +10032,13 @@ function FinOrderPick({value,onChange,opts,expense,placeholder,style,autoFocus})
   const list=opts.filter(o=>!ql||o.num.includes(ql)||o.client.toLowerCase().includes(ql)).slice(0,40);
   const pick=o=>{if(expense&&o.closed)return;onChange(o.num);setQ("");setOpen(false);};
   return <div ref={ref} style={{position:"relative",...style}}>
-    <input autoFocus={autoFocus} value={open?q:(cur?`№${cur.num}${cur.client?" · "+cur.client:""}${cur.closed?" 🔒":""}`:(value?`№${value}`:""))} placeholder={placeholder||fL("№ или клиент…","Nr lub klient…")} onFocus={()=>{setOpen(true);setQ("");}} onBlur={()=>setTimeout(()=>setOpen(false),150)} onChange={e=>{setQ(e.target.value);setOpen(true);}}
+    <input autoFocus={autoFocus} value={open?q:(cur?`${ordLbl(cur.num)}${cur.client?" · "+cur.client:""}${cur.closed?" 🔒":""}`:(value?ordLbl(value):""))} placeholder={placeholder||fL("№ или клиент…","Nr lub klient…")} onFocus={()=>{setOpen(true);setQ("");}} onBlur={()=>setTimeout(()=>setOpen(false),150)} onChange={e=>{setQ(e.target.value);setOpen(true);}}
       onKeyDown={e=>{if(e.key==="Enter"&&open){const f=list.find(o=>!(expense&&o.closed));if(f){e.preventDefault();pick(f);}else if(/^\d{3,5}$/.test(q.trim())){e.preventDefault();onChange(q.trim());setOpen(false);}}if(e.key==="Escape")setOpen(false);}} style={fIn({paddingRight:value?28:10})}/>
     {value&&!open&&<button onClick={()=>onChange(null)} title={fL("Без заказа","Bez zamówienia")} style={{position:"absolute",right:6,top:"50%",transform:"translateY(-50%)",background:"none",border:"none",color:C.muted,cursor:"pointer",fontSize:14}}>✕</button>}
     {open&&<div style={{position:"absolute",zIndex:60,top:"calc(100% + 4px)",left:0,right:0,minWidth:240,maxHeight:280,overflowY:"auto",background:fDk()?"#081b45":"#fff",border:`1px solid ${C.accentBorder}`,borderRadius:10,boxShadow:"0 14px 40px rgba(0,0,0,.45)"}}>
       <div onMouseDown={e=>{e.preventDefault();onChange(null);setOpen(false);}} style={{padding:"8px 10px",fontSize:12,color:C.muted,cursor:"pointer",borderBottom:`1px solid ${C.border}`}}>— {fL("без заказа","bez zamówienia")}</div>
       {list.map(o=>{const dis=expense&&o.closed;return <div key={o.num} onMouseDown={e=>{e.preventDefault();pick(o);}} title={dis?fL("Заказ закрыт — расходы запрещены","Zamknięte — wydatki zablokowane"):""} style={{padding:"7px 10px",fontSize:12.5,cursor:dis?"not-allowed":"pointer",opacity:o.closed?0.45:1,display:"flex",gap:8,alignItems:"center",background:o.num===value?C.accentDim:"transparent"}}>
-        <b style={{color:C.accent,minWidth:44}}>№{o.num}</b><span style={{flex:1,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.client||(o.legacy?fL("старый заказ","stare zamówienie"):"—")}</span>{o.closed&&<span>🔒</span>}{o.legacy&&!o.closed&&<span style={{fontSize:9,color:C.dim}}>legacy</span>}</div>;})}
+        <b style={{color:C.accent,minWidth:44}}>{ordLbl(o.num)}</b><span style={{flex:1,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.client||(o.legacy?fL("старый заказ","stare zamówienie"):"—")}</span>{o.closed&&<span>🔒</span>}{o.legacy&&!o.closed&&<span style={{fontSize:9,color:C.dim}}>legacy</span>}</div>;})}
       {!list.length&&<div style={{padding:10,fontSize:12,color:C.dim}}>{/^\d{3,5}$/.test(q.trim())?fL("Enter — использовать №","Enter — użyj nr ")+q.trim():fL("Ничего не найдено","Brak wyników")}</div>}
     </div>}
   </div>;}
@@ -10724,6 +10751,13 @@ function FinEmps({fin,F}){const [nw,setNw]=useState("");
 // функцию базы garno_crew(emp,pin,…): вход по личному PIN, без доступа к CRM.
 // Закрытые смены сами превращаются в строки табеля (fin.tse с полем shift) → ставки, выплаты и
 // себестоимость заказов в «Финансах» работают как раньше.
+// ── чешские заказы в польской бригаде: ключ «CZ-123», с польским №123 не пересекаются ──
+const CZ_PFX="CZ-";
+const isCzOrd=k=>String(k||"").startsWith(CZ_PFX);
+const ordNum=k=>isCzOrd(k)?String(k).slice(CZ_PFX.length):String(k??"");
+const ordLbl=k=>k?("№"+ordNum(k)+(isCzOrd(k)?" 🇨🇿":"")):"";
+function crewOrderOpts(orders,fin,cz){const L=finOrderOpts(orders,fin);
+  (cz||[]).filter(o=>o&&o.num&&!o.done).forEach(o=>L.push({num:CZ_PFX+o.num,client:"🇨🇿 "+(o.client||""),mgr:"",amount:0,crm:false,cz:true,closed:false}));return L;}
 const CREW_ROW=4;
 const CREW_ADMIN=["Danya","Oleh","Dmytro"];
 const CREW_LUNCH=60*60000;           // обед — ровно 1 час
@@ -10796,7 +10830,7 @@ function crewStats(shifts,emp,from,to,pw){const L=(shifts||[]).filter(s=>s.day>=
   L.forEach(s=>{ms+=s.work;const rate=emp?finRateAt(emp,s.day):0;money+=s.work/3600000*rate;Object.entries(s.by).forEach(([k,v])=>{const [o,st]=k.split("|");byOrd[o]=(byOrd[o]||0)+v;bySt[st]=(bySt[st]||0)+v;});});
   const extra=(pw||[]).filter(x=>x.date>=from&&x.date<=to).reduce((a,x)=>a+(+x.amount||0),0);
   return {list:L,ms,hours:r2(ms/3600000),money:r2(money),extra:r2(extra),total:r2(money+extra),byOrd,bySt,auto:L.filter(s=>s.auto).length};}
-const crewNorm=d=>{d=d&&typeof d==="object"?d:{};return {...d,ev:Array.isArray(d.ev)?d.ev:[],pos:d.pos&&typeof d.pos==="object"?d.pos:{},plan:{items:[],abs:[],...(d.plan||{})}};};
+const crewNorm=d=>{d=d&&typeof d==="object"?d:{};return {...d,cz:Array.isArray(d.cz)?d.cz:[],ev:Array.isArray(d.ev)?d.ev:[],pos:d.pos&&typeof d.pos==="object"?d.pos:{},plan:{items:[],abs:[],...(d.plan||{})}};};
 
 // ── хранилище строки id=4 для CRM (CAS как у финансов) ──
 async function rowRead(row){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&select=data,updated_at`,{headers:SB_HDR,cache:"no-store"});
@@ -10829,6 +10863,9 @@ const KX={
   absAdd:list=>s=>({...s,plan:{...s.plan,abs:[...s.plan.abs.filter(a=>!list.some(b=>b.emp===a.emp&&b.date===a.date)),...list.map(a=>({id:fid(),...a}))]}}),
   absDel:id=>s=>({...s,plan:{...s.plan,abs:s.plan.abs.filter(x=>x.id!==id)}}),
   cfg:patch=>s=>({...s,cfg:{...(s.cfg||{}),...patch}}),
+  czAdd:o=>s=>({...s,cz:[...(s.cz||[]),{id:fid(),at:Date.now(),...o}]}),
+  czSet:(id,p)=>s=>({...s,cz:(s.cz||[]).map(x=>x.id===id?{...x,...p,upd:Date.now()}:x)}),
+  czDel:id=>s=>({...s,cz:(s.cz||[]).filter(x=>x.id!==id)}),
 };
 
 // ── закрытые смены → строки табеля (идемпотентно, сам себя чинит после правок админа) ──
@@ -10854,7 +10891,7 @@ const crewSyncOp=work=>s=>{let tse=s.tse,periods=s.periods;const locked=pid=>{co
 // ── доплаты / бензин из приложения → сдельные (fin.pw), идемпотентно по src=id события ──
 function crewPwRows(e,cfg,fin){const amt=crewXtraAmt(e,cfg);if(!(amt>0))return [];const d=cDay(e.at);const T=e.kind==="fuel"?["fuel","Бензин","⛽"]:crewXt(e.xtype);const os=(e.orders||[]).filter(Boolean);
   const head=e.kind==="fuel"?`⛽ Бензин ${e.km} км × ${crewKmRate(cfg,d)} zł`:`${T[2]} ${T[1]} ${fmtF(amt,0)} zł`;
-  return crewSplit(amt,os).map(x=>{const cl=x.order&&finIsClosed(fin,x.order);return {emp:e.emp,date:d,order:cl?null:x.order,amount:x.amount,note:head+(os.length>1?` ÷ ${os.length}`:"")+(cl?` (заказ №${x.order} закрыт)`:"")+(e.note?" · "+e.note:""),by:"смена",src:e.id,xtype:e.kind==="fuel"?"fuel":e.xtype||null};});}
+  return crewSplit(amt,os).map(x=>{const cl=x.order&&finIsClosed(fin,x.order);return {emp:e.emp,date:d,order:cl?null:x.order,amount:x.amount,note:head+(os.length>1?` ÷ ${os.length}`:"")+(cl?` (заказ ${ordLbl(x.order)} закрыт)`:"")+(e.note?" · "+e.note:""),by:"смена",src:e.id,xtype:e.kind==="fuel"?"fuel":e.xtype||null};});}
 const crewPwSig=rows=>rows.map(r=>`${r.order||""}|${r2(r.amount)}|${r.date}|${r.note}`).sort().join(";");
 function crewPwPlan(fin,cd,now){if(!fin||!cd)return [];const lim=fIso(new Date(now-45*86400000));const cfg=cd.cfg||{};const work=[];const pw=fin.pw||[];
   const locked=pid=>{const p=fin.periods.find(x=>x.id===pid);return p&&(p.status==="approved"||p.status==="paid");};
@@ -10940,13 +10977,13 @@ function CrewLive({emps,shifts,cd,now,onOpenOrder}){const [focus,setFocus]=useSt
             <div style={{display:"flex",alignItems:"center",gap:10}}><CrewAva name={r.e.name} color={r.color} size={34} ring={stc}/>
               <div style={{flex:1,minWidth:0}}><div style={{fontWeight:900,color:C.text,fontSize:14.5}}>{r.e.name} <span style={{fontSize:11,fontWeight:900,color:stc,background:`${stc}1f`,border:`1px solid ${stc}66`,borderRadius:8,padding:"1px 8px",marginLeft:4}}>{stl}</span></div>
                 <div style={{fontSize:12.5,color:C.muted,marginTop:2}}>
-                  {r.st==="work"&&seg&&<>с {cT(r.open.start)} · <b style={{color:C.text}}>{seg.order?"№"+seg.order:"без заказа"}</b> {crewStage(seg.stage)[1]}{r.open.segs.length>1?` (с ${cT(seg.from)})`:""}</>}
+                  {r.st==="work"&&seg&&<>с {cT(r.open.start)} · <b style={{color:C.text}}>{seg.order?ordLbl(seg.order):"без заказа"}</b> {crewStage(seg.stage)[1]}{r.open.segs.length>1?` (с ${cT(seg.from)})`:""}</>}
                   {r.st==="lunch"&&r.open&&<>обед до <b style={{color:"#f59e0b"}}>{cT(r.open.lunch.to)}</b> · осталось {cAgo(r.open.lunch.to-now)}</>}
                   {r.st==="off"&&<>{r.seen?<>не в сети <b style={{color:C.red}}>{cAgo(now-r.seen)}</b></>:"ещё ни разу не заходил"}{last?<> · сегодня {cT(last.start)}–{cT(last.endAt)}{last.auto?<b style={{color:C.red}}> ! авто</b>:""}</>:""}</>}
                 </div></div>
               <div style={{textAlign:"right"}}><div style={{fontSize:18,fontWeight:900,color:r.work?C.text:C.dim,fontVariantNumeric:"tabular-nums"}}>{cHM(r.work)}</div><div style={{fontSize:10,color:C.dim}}>сегодня</div></div></div>
             {(r.plan.length>0||r.abs)&&<div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:7,fontSize:11.5}}>{r.abs&&<span style={{color:C.red,fontWeight:800}}>⛔ по плану: {(ABS_TYPES.find(a=>a[0]===r.abs.type)||ABS_TYPES[2])[1]}</span>}
-              {r.plan.map(p=>{const T=montType(p.type);const ok=seg&&p.order&&seg.order===p.order;return <span key={p.id} onClick={ev=>{ev.stopPropagation();p.order&&onOpenOrder&&onOpenOrder(p.order);}} style={{color:T[2],background:`${T[2]}1a`,border:`1px solid ${T[2]}55`,borderRadius:7,padding:"1px 7px",fontWeight:700,cursor:p.order?"pointer":"default"}}>план: {p.order?"№"+p.order+" ":""}{T[1]}{p.time?" · "+p.time:""}{ok?" ✓":""}</span>;})}</div>}
+              {r.plan.map(p=>{const T=montType(p.type);const ok=seg&&p.order&&seg.order===p.order;return <span key={p.id} onClick={ev=>{ev.stopPropagation();p.order&&onOpenOrder&&onOpenOrder(p.order);}} style={{color:T[2],background:`${T[2]}1a`,border:`1px solid ${T[2]}55`,borderRadius:7,padding:"1px 7px",fontWeight:700,cursor:p.order?"pointer":"default"}}>план: {p.order?ordLbl(p.order)+" ":""}{T[1]}{p.time?" · "+p.time:""}{ok?" ✓":""}</span>;})}</div>}
             {r.pos&&<div style={{fontSize:10.5,color:C.dim,marginTop:5}}>📍 {cT(r.pos.at)} {cDay(r.pos.at)!==today?fDot(cDay(r.pos.at)):""}{r.pos.g&&r.pos.g[2]?` ±${r.pos.g[2]} м`:""}{r.pos.dev?` · ${r.pos.dev.n}`:""}</div>}
           </div>;})}
         {!rows.length&&<div style={fCard({color:C.muted})}>Нет сборщиков. Добавьте их во вкладке «Сборщики, ставки, PIN».</div>}
@@ -10980,9 +11017,9 @@ function CrewLog({emps,shifts,cd,K,now,me,fin,db}){const [emp,setEmp]=useState("
             <CrewAva name={name(e.emp)} color={col} size={22}/><span style={{fontWeight:800,color:C.text,minWidth:90}}>{name(e.emp)}</span>
             <span style={{fontWeight:900,color:K2[2],fontSize:au?14:13}}>{au?<span style={{display:"inline-grid",placeItems:"center",width:20,height:20,borderRadius:"50%",background:C.red,color:"#fff",marginRight:6}}>!</span>:K2[0]+" "}{K2[1]}</span>
             {au&&<span style={{color:C.red,fontSize:12,fontWeight:700}}>не закрыл до 23:00 → засчитано до 19:00. Обратите внимание</span>}
-            {(e.order||e.stage)&&!au&&<span style={{color:C.accent,fontWeight:800,fontSize:12.5}}>{e.order?"№"+e.order:"без заказа"} · {crewStage(e.stage)[1]}</span>}
+            {(e.order||e.stage)&&!au&&<span style={{color:C.accent,fontWeight:800,fontSize:12.5}}>{e.order?ordLbl(e.order):"без заказа"} · {crewStage(e.stage)[1]}</span>}
             {(e.kind==="extra"||e.kind==="fuel")&&<span style={{fontSize:12.5,color:C.text}}>{e.kind==="fuel"?<><b>{e.km} км</b> × {crewKmRate(cd.cfg,cDay(e.at))||"?"} zł = <b style={{color:C.accent}}>{crewKmRate(cd.cfg,cDay(e.at))?fmtZ(crewXtraAmt(e,cd.cfg)):"ставка за км не задана"}</b></>:<>{crewXt(e.xtype)[2]} {crewXt(e.xtype)[1]} · <b style={{color:C.accent}}>{fmtZ(e.amount)}</b></>}
-              {(e.orders||[]).length>0&&<span style={{color:C.accent,fontWeight:800}}> · {e.orders.map(o=>"№"+o).join(", ")}{e.orders.length>1?` (по ${fmtZ(crewXtraAmt(e,cd.cfg)/e.orders.length)})`:""}</span>}{e.note&&<span style={{color:C.muted}}> · {e.note}</span>}</span>}
+              {(e.orders||[]).length>0&&<span style={{color:C.accent,fontWeight:800}}> · {e.orders.map(o=>ordLbl(o)).join(", ")}{e.orders.length>1?` (по ${fmtZ(crewXtraAmt(e,cd.cfg)/e.orders.length)})`:""}</span>}{e.note&&<span style={{color:C.muted}}> · {e.note}</span>}</span>}
             {e.by&&<span style={{fontSize:11,color:C.dim}}>({e.by})</span>}
             <div style={{flex:1}}/>
             {big&&<span style={{fontSize:11.5,color:odd?"#f59e0b":C.muted,fontWeight:odd?800:500}}>{odd?"⚠ другое устройство: ":"📱 "}{e.dev?e.dev.n+(e.dev.id?" #"+e.dev.id:""):"—"}</span>}
@@ -10995,7 +11032,7 @@ function CrewLog({emps,shifts,cd,K,now,me,fin,db}){const [emp,setEmp]=useState("
     {fix&&<CrewFix fix={fix} setFix={setFix} emps={emps} shifts={shifts} K={K} me={me} fin={fin} db={db}/>}
   </div>;}
 // ручная смена / закрыть зависшую
-function CrewFix({fix,setFix,emps,shifts,K,me,fin,db}){const opts=useMemo(()=>finOrderOpts((db&&db.orders)||[],fin),[db,fin]);const tm=s=>{const m=String(s||"").match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/);return m?+m[1]*60+(+(m[2]||0)):null;};
+function CrewFix({fix,setFix,emps,shifts,K,me,fin,db}){const opts=useMemo(()=>crewOrderOpts((db&&db.orders)||[],fin,K&&K.data&&K.data.cz),[db,fin,K&&K.data]);const tm=s=>{const m=String(s||"").match(/^(\d{1,2})(?:[:.](\d{1,2}))?$/);return m?+m[1]*60+(+(m[2]||0)):null;};
   const at=(d,s)=>{const [y,mo,da]=d.split("-").map(Number);const m=tm(s);return m==null?null:new Date(y,mo-1,da,Math.floor(m/60),m%60).getTime();};
   const L=(shifts[fix.emp]||[]).filter(s=>s.day===fix.date);const hang=L.find(s=>s.open||s.auto);
   const save=()=>{const a=at(fix.date,fix.from),b=at(fix.date,fix.to);if(b==null||(!hang&&(a==null||b<=a))){window.alert("Проверьте время");return;}
@@ -11022,7 +11059,7 @@ function CrewFix({fix,setFix,emps,shifts,K,me,fin,db}){const opts=useMemo(()=>fi
 function CrewMoney({emps,shifts,fin,F,K,db,me,now,onOpenOrder}){const cfg=(K&&K.data&&K.data.cfg)||{};const kmNow=crewKmRate(cfg,fToday());
   const setKm=()=>{const v=window.prompt("Ставка за км бензина, zł (сборщик увидит сумму сразу)",kmNow||"");if(v==null||v==="")return;const r=fNum(v);if(!(r>=0)||r>20){window.alert("Проверьте ставку");return;}const d=window.prompt("Действует с даты (ГГГГ-ММ-ДД). Поездки раньше этой даты считаются по старой ставке.",fToday());if(!d||!/^\d{4}-\d{2}-\d{2}$/.test(d))return;K.op(KX.cfg({kmRates:[...((cfg.kmRates)||[]).filter(x=>x.from!==d),{rate:r,from:d}]}));};
 const [per,setPer]=useState(()=>fHalf(fToday()));const [mode,setMode]=useState("half");const [open,setOpen]=useState({});const [pw,setPw]=useState(null);const [payAcc,setPayAcc]=useState("cash");
-  const rng=mode==="half"?{from:per.start,to:per.end}:fMonthRange(per.start.slice(0,7));const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);const role=finRole(me);
+  const rng=mode==="half"?{from:per.start,to:per.end}:fMonthRange(per.start.slice(0,7));const opts=useMemo(()=>crewOrderOpts(db.orders,fin,K&&K.data&&K.data.cz),[db.orders,fin,K&&K.data]);const role=finRole(me);
   const rows=emps.map(e=>{const S=crewStats(shifts[e.id],e,rng.from,rng.to,fin.pw.filter(x=>x.emp===e.id));const ps=fin.periods.filter(p=>p.emp===e.id&&p.start>=rng.from&&p.end<=rng.to);return {e,S,ps};});
   const tot=rows.reduce((a,r)=>({h:a.h+r.S.hours,m:a.m+r.S.money,x:a.x+r.S.extra,t:a.t+r.S.total}),{h:0,m:0,x:0,t:0});
   const byOrd={};rows.forEach(r=>Object.entries(r.S.byOrd).forEach(([o,ms])=>{const k=o||"—";const rate=finRateAt(r.e,rng.to);(byOrd[k]=byOrd[k]||{ms:0,m:0});byOrd[k].ms+=ms;byOrd[k].m+=ms/3600000*rate;}));
@@ -11048,20 +11085,20 @@ const [per,setPer]=useState(()=>fHalf(fToday()));const [mode,setMode]=useState("
           <div style={{display:"grid",gridTemplateColumns:"minmax(0,1fr) minmax(0,1fr)",gap:14,padding:"6px 4px"}} className="ga-2">
             <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>СМЕНЫ</div>{S.list.slice().reverse().map(s=><div key={s.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",borderBottom:`1px dashed ${C.border}`}}>
               <span style={{color:C.muted,minWidth:78}}>{cDayLbl(s.day)}</span><span style={{color:C.text,fontVariantNumeric:"tabular-nums"}}>{cT(s.start)}–{s.open?"…":cT(s.endAt)}</span><b style={{color:C.text}}>{cHM(s.work)}</b>
-              <span style={{color:C.dim,flex:1}}>{[...new Set(s.segs.map(g=>g.order?"№"+g.order:"цех"))].join(", ")}</span>{s.auto&&<b style={{color:C.red}}>! авто</b>}{s.admin&&<span style={{color:C.dim}}>админ</span>}</div>)}
+              <span style={{color:C.dim,flex:1}}>{[...new Set(s.segs.map(g=>g.order?ordLbl(g.order):"цех"))].join(", ")}</span>{s.auto&&<b style={{color:C.red}}>! авто</b>}{s.admin&&<span style={{color:C.dim}}>админ</span>}</div>)}
               {!S.list.length&&<div style={{color:C.dim,fontSize:12}}>Смен нет</div>}</div>
-            <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>ПО ЗАКАЗАМ</div>{Object.entries(S.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,ms])=><div key={k} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0"}}><span onClick={()=>k&&onOpenOrder&&onOpenOrder(k)} style={{color:k?C.accent:C.muted,fontWeight:800,minWidth:80,cursor:k?"pointer":"default"}}>{k?"№"+k:"цех / без заказа"}</span><span style={{color:C.text}}>{cHM(ms)}</span><span style={{color:C.dim}}>{fmtZ(ms/3600000*finRateAt(r.e,rng.to))}</span></div>)}
-              {fin.pw.filter(x=>x.emp===r.e.id&&x.date>=rng.from&&x.date<=rng.to).map(x=><div key={x.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",color:C.cyan}}>＋ {fmtZ(x.amount)} <span style={{color:C.muted}}>{fDot(x.date).slice(0,5)} {x.order?"№"+x.order:""} {x.note}{x.src?" · из приложения":""}</span></div>)}</div></div></td></tr>}
+            <div><div style={{fontSize:11,color:C.muted,fontWeight:800,marginBottom:4}}>ПО ЗАКАЗАМ</div>{Object.entries(S.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,ms])=><div key={k} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0"}}><span onClick={()=>k&&onOpenOrder&&onOpenOrder(k)} style={{color:k?C.accent:C.muted,fontWeight:800,minWidth:80,cursor:k?"pointer":"default"}}>{k?ordLbl(k):"цех / без заказа"}</span><span style={{color:C.text}}>{cHM(ms)}</span><span style={{color:C.dim}}>{fmtZ(ms/3600000*finRateAt(r.e,rng.to))}</span></div>)}
+              {fin.pw.filter(x=>x.emp===r.e.id&&x.date>=rng.from&&x.date<=rng.to).map(x=><div key={x.id} style={{display:"flex",gap:8,fontSize:12.5,padding:"3px 0",color:C.cyan}}>＋ {fmtZ(x.amount)} <span style={{color:C.muted}}>{fDot(x.date).slice(0,5)} {x.order?ordLbl(x.order):""} {x.note}{x.src?" · из приложения":""}</span></div>)}</div></div></td></tr>}
       </React.Fragment>;})}</tbody></table></div>
     <div style={fCard({padding:0,overflowX:"auto"})}><div style={{padding:"10px 12px",fontWeight:900,color:C.text,fontSize:13}}>Время сборщиков по заказам за период</div><table className="fin-tbl"><thead><tr style={{color:C.muted}}><th>Заказ</th><th className="fin-num">Часы</th><th className="fin-num">Стоимость часов</th></tr></thead>
-      <tbody>{Object.entries(byOrd).sort((a,b)=>b[1].ms-a[1].ms).map(([k,v])=><tr key={k} className="cl" onClick={()=>k!=="—"&&k&&onOpenOrder&&onOpenOrder(k)}><td style={{color:k&&k!=="—"?C.accent:C.muted,fontWeight:800}}>{k&&k!=="—"?"№"+k:"цех / без заказа"}</td><td className="fin-num" style={{color:C.text}}>{cHM(v.ms)}</td><td className="fin-num" style={{color:C.text}}>{fmtZ(v.m)}</td></tr>)}</tbody></table></div>
+      <tbody>{Object.entries(byOrd).sort((a,b)=>b[1].ms-a[1].ms).map(([k,v])=><tr key={k} className="cl" onClick={()=>k!=="—"&&k&&onOpenOrder&&onOpenOrder(k)}><td style={{color:k&&k!=="—"?C.accent:C.muted,fontWeight:800}}>{k&&k!=="—"?ordLbl(k):"цех / без заказа"}</td><td className="fin-num" style={{color:C.text}}>{cHM(v.ms)}</td><td className="fin-num" style={{color:C.text}}>{fmtZ(v.m)}</td></tr>)}</tbody></table></div>
     <div style={{fontSize:11.5,color:C.dim,marginTop:8,lineHeight:1.5}}>Часы считаются из смен; закрытые смены автоматически попадают в табели финансов (ставка, утверждение, выплата и себестоимость заказов работают как раньше). «Доплата» — сумма сборщику к заказу (идёт в сдельные).</div>
     {pw&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.6)",zIndex:1000,display:"grid",placeItems:"center",padding:12}} onClick={()=>setPw(null)}><div onClick={e=>e.stopPropagation()} style={fCard({background:fDk()?"#0b1f45":"#fff",boxShadow:"0 20px 60px rgba(0,0,0,.6)",width:"min(440px,100%)",padding:18})}>
       <div style={{fontSize:16,fontWeight:900,color:C.text,marginBottom:10}}>＋ Доплата · {(emps.find(e=>e.id===pw.emp)||{}).name}</div>
       <div style={{display:"grid",gap:8}}><div><div style={fLbl}>Дата</div><input type="date" value={pw.date} onChange={e=>setPw({...pw,date:e.target.value})} style={fIn()}/></div>
         <div><div style={fLbl}>Тип</div><FinSeg value={pw.xtype} onChange={v=>setPw({...pw,xtype:v})} opts={[...CREW_XT.map(x=>[x[0],x[2]+" "+x[1]]),["other","Другое"]]}/></div>
         <div><div style={fLbl}>Заказы {pw.orders.length>1?`· сумма делится на ${pw.orders.length} поровну`:""}</div>
-          <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:pw.orders.length?6:0}}>{pw.orders.map(o=><span key={o} style={{background:`${C.accent}22`,border:`1px solid ${C.accent}66`,color:C.accent,borderRadius:8,padding:"2px 8px",fontWeight:800,fontSize:12.5}}>№{o} <span onClick={()=>setPw({...pw,orders:pw.orders.filter(x=>x!==o)})} style={{cursor:"pointer",color:C.muted}}>✕</span></span>)}</div>
+          <div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:pw.orders.length?6:0}}>{pw.orders.map(o=><span key={o} style={{background:`${C.accent}22`,border:`1px solid ${C.accent}66`,color:C.accent,borderRadius:8,padding:"2px 8px",fontWeight:800,fontSize:12.5}}>{ordLbl(o)} <span onClick={()=>setPw({...pw,orders:pw.orders.filter(x=>x!==o)})} style={{cursor:"pointer",color:C.muted}}>✕</span></span>)}</div>
           <FinOrderPick value={null} onChange={v=>v&&!pw.orders.includes(v)&&pw.orders.length<10&&setPw({...pw,orders:[...pw.orders,v]})} opts={opts} expense placeholder="＋ добавить № заказа (можно несколько)"/></div>
         <div><div style={fLbl}>Сумма, zł{pw.orders.length>1&&fNum(pw.amount)>0?` · по ${fmtZ(fNum(pw.amount)/pw.orders.length)} на заказ`:""}</div><input inputMode="decimal" value={pw.amount} onChange={e=>setPw({...pw,amount:e.target.value})} style={fIn({fontWeight:900,fontSize:16})}/></div>
         <div><div style={fLbl}>Комментарий</div><input value={pw.note} onChange={e=>setPw({...pw,note:e.target.value})} placeholder="сложный монтаж, выезд, разгрузка…" style={fIn()}/></div></div>
@@ -11078,7 +11115,7 @@ function MontagePage(p){return <div className="fin-g" style={{padding:"16px 18px
 function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
   const can=CREW_ADMIN.includes(currentUser);const cd=K.data;const fin=F.fin;
   const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
-  const opts=useMemo(()=>finOrderOpts(db.orders,fin),[db.orders,fin]);
+  const opts=useMemo(()=>crewOrderOpts(db.orders,fin,K&&K.data&&K.data.cz),[db.orders,fin,K&&K.data]);
   const shifts=useMemo(()=>cd?crewAllShifts(cd.ev,Date.now()):{},[cd]);
   if(!cd||!fin)return <div style={{padding:20,color:C.muted}}><FinStyle/>Загружаю календарь…</div>;
   const items=cd.plan.items||[];const abs=cd.plan.abs||[];const today=fToday();
@@ -11102,7 +11139,7 @@ function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const
     return <div draggable={can&&!mob} onDragStart={e=>{setDrag(it.id);try{e.dataTransfer.setData("text","x");}catch{}}} onClick={e=>{e.stopPropagation();setEd({...it,days:1});}}
       style={{background:`${T[2]}1c`,border:`1px solid ${cf==="abs"?C.red:cf==="busy"?"#f59e0b":T[2]+"55"}`,borderLeft:`4px solid ${T[2]}`,borderRadius:8,padding:big?"7px 9px":"4px 6px",cursor:"pointer",fontSize:big?13:11.5,lineHeight:1.3,color:C.text}}>
       <div style={{display:"flex",gap:5,alignItems:"center",flexWrap:"wrap"}}>{cf&&<b style={{color:cf==="abs"?C.red:"#f59e0b"}} title={cf==="abs"?"в бригаде есть отсутствующий":"сборщик занят ещё в одной записи этого дня"}>!</b>}
-        {it.order&&<b style={{color:C.accent}}>№{it.order}</b>}<span style={{color:T[2],fontWeight:800}}>{T[1]}</span>{it.time&&<span style={{color:C.muted}}>· {it.time}</span>}</div>
+        {it.order&&<b style={{color:C.accent}}>{ordLbl(it.order)}</b>}<span style={{color:T[2],fontWeight:800}}>{T[1]}</span>{it.time&&<span style={{color:C.muted}}>· {it.time}</span>}</div>
       {(big&&o&&o.client)&&<div style={{fontSize:11.5,color:C.muted}}>{o.client}</div>}
       {it.note&&<div style={{fontSize:big?12:10.5,color:C.muted,whiteSpace:big?"normal":"nowrap",overflow:"hidden",textOverflow:"ellipsis"}}>{it.note}</div>}
       {(it.crew||[]).length>0&&<div style={{display:"flex",gap:3,marginTop:3,flexWrap:"wrap"}}>{it.crew.map(e=><span key={e} title={name(e)} style={{display:"inline-flex",alignItems:"center",gap:3,fontSize:big?11.5:10,color:isAbs(it.date,e)?C.red:C.text,textDecoration:isAbs(it.date,e)?"line-through":"none"}}><CrewAva name={name(e)} color={col(e)} size={big?18:15} ring={it.date<=today&&it.order&&did(it.date,e,it.order)?"#22c55e":null}/>{big||it.crew.length<=2?name(e).split(" ")[0]:""}</span>)}</div>}
@@ -11167,8 +11204,8 @@ function MontEdit({ed,setEd,K,emps,opts,can,busy,isAbs,name,col}){const isNew=!e
           {isNew&&<div><div style={fLbl}>Дней</div><input type="number" min={1} max={20} value={ed.days} onChange={e=>set({days:e.target.value})} style={fIn({textAlign:"center"})}/></div>}</div>
         <div><div style={fLbl}>Заказ</div><FinOrderPick value={ed.order} onChange={v=>set({order:v})} opts={opts} placeholder="№ заказа или пусто (склад, Вияр…)"/></div>
         <div><div style={fLbl}>Бригада</div><div style={{display:"flex",gap:6,flexWrap:"wrap"}}>{emps.map(e=>{const on=(ed.crew||[]).includes(e.id);const a=isAbs(ed.date,e.id);const b=busy(ed.date,e.id,ed.id);
-          return <button key={e.id} onClick={()=>tog(e.id)} title={a?"отсутствует":b.length?"уже занят: "+b.map(x=>(x.order?"№"+x.order+" ":"")+montType(x.type)[1]).join(", "):""} style={{display:"inline-flex",alignItems:"center",gap:6,background:on?`${col(e.id)}33`:"transparent",border:`1.5px solid ${on?col(e.id):a?C.red:b.length?"#f59e0b":C.border}`,color:a?C.red:C.text,borderRadius:20,padding:"4px 10px 4px 4px",fontSize:12.5,fontWeight:on?800:600,cursor:"pointer",textDecoration:a?"line-through":"none"}}>
-            <CrewAva name={e.name} color={col(e.id)} size={22}/>{e.name}{b.length>0&&!a&&<span style={{color:"#f59e0b",fontSize:10.5}}>● {b.map(x=>x.order?"№"+x.order:montType(x.type)[1]).join(",")}</span>}</button>;})}</div></div>
+          return <button key={e.id} onClick={()=>tog(e.id)} title={a?"отсутствует":b.length?"уже занят: "+b.map(x=>(x.order?ordLbl(x.order)+" ":"")+montType(x.type)[1]).join(", "):""} style={{display:"inline-flex",alignItems:"center",gap:6,background:on?`${col(e.id)}33`:"transparent",border:`1.5px solid ${on?col(e.id):a?C.red:b.length?"#f59e0b":C.border}`,color:a?C.red:C.text,borderRadius:20,padding:"4px 10px 4px 4px",fontSize:12.5,fontWeight:on?800:600,cursor:"pointer",textDecoration:a?"line-through":"none"}}>
+            <CrewAva name={e.name} color={col(e.id)} size={22}/>{e.name}{b.length>0&&!a&&<span style={{color:"#f59e0b",fontSize:10.5}}>● {b.map(x=>x.order?ordLbl(x.order):montType(x.type)[1]).join(",")}</span>}</button>;})}</div></div>
         <div><div style={fLbl}>Примечание</div><input value={ed.note||""} onChange={e=>set({note:e.target.value})} placeholder="Вияр 14–17, столешница, регулировка карго…" style={fIn()}/></div>
       </fieldset>
       {can?<div style={{display:"flex",gap:8,marginTop:14,flexWrap:"wrap"}}><button onClick={save} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Сохранить</button>
@@ -11251,7 +11288,7 @@ function CrewHome({me,onOut}){
         <div style={{fontSize:13,color:"#94a3b8",fontWeight:800,textTransform:"uppercase",letterSpacing:1}}>Отработано сегодня</div>
         <div style={{fontSize:52,fontWeight:900,fontVariantNumeric:"tabular-nums",letterSpacing:1,color:open?(cur.onLunch?"#f59e0b":"#4ade80"):"#fff",lineHeight:1.15}}>{cHMS(todayMs)}</div>
         {open?<div style={{marginTop:6,fontSize:15}}>{cur.onLunch?<span style={{color:"#f59e0b",fontWeight:900}}>🍽 Обед до {cT(open.lunch.to)} · ещё {cAgo(open.lunch.to-tnow)}</span>
-          :<><span style={{color:"#4ade80",fontWeight:900}}>● На смене</span> с {cT(open.start)}<div style={{marginTop:6,fontSize:16}}><b style={{color:"#e3b860"}}>{cur.cur.order?"№"+cur.cur.order:"Без заказа"}</b> · {crewStage(cur.cur.stage)[1]}{(orders.find(o=>o.num===cur.cur.order)||{}).client?<div style={{fontSize:13,color:"#94a3b8"}}>{(orders.find(o=>o.num===cur.cur.order)||{}).client}</div>:null}</div></>}</div>
+          :<><span style={{color:"#4ade80",fontWeight:900}}>● На смене</span> с {cT(open.start)}<div style={{marginTop:6,fontSize:16}}><b style={{color:"#e3b860"}}>{cur.cur.order?ordLbl(cur.cur.order):"Без заказа"}</b> · {crewStage(cur.cur.stage)[1]}{(orders.find(o=>o.num===cur.cur.order)||{}).client?<div style={{fontSize:13,color:"#94a3b8"}}>{(orders.find(o=>o.num===cur.cur.order)||{}).client}</div>:null}</div></>}</div>
         :<div style={{marginTop:6,fontSize:14,color:"#94a3b8"}}>Смена не начата</div>}</div>
       {!open&&<button disabled={busy} onClick={()=>setSheet({kind:"start",order:(plan.find(p=>p.date===today&&p.order)||{}).order||null,stage:(()=>{const tp=plan.find(p=>p.date===today);return tp&&montType(tp.type)[3]||"workshop";})()})} style={B("linear-gradient(135deg,#22c55e,#4ade80)",{padding:"24px 16px",fontSize:22,animation:"crewPulse 2.2s infinite"})}>▶ Начать смену</button>}
       {open&&cur.onLunch&&<button disabled={busy} onClick={()=>setAsk({kind:"lunchend",t:"Закончить обед?",s:`Обед длился ${cAgo(tnow-open.lunch.from)}. С этой минуты снова идёт рабочее время.`})} style={B("linear-gradient(135deg,#f59e0b,#fbbf24)",{padding:"22px 16px",fontSize:20,marginBottom:10})}>☕ Закончить обед раньше</button>}
@@ -11273,7 +11310,7 @@ function CrewHome({me,onOut}){
     {toast&&<div style={{position:"fixed",left:"50%",bottom:"calc(90px + env(safe-area-inset-bottom))",transform:"translateX(-50%)",background:"#0b2a5c",border:"1px solid #e3b860",color:"#fff",borderRadius:14,padding:"10px 16px",fontWeight:800,zIndex:50,whiteSpace:"nowrap"}}>{toast}</div>}
     <div style={{position:"fixed",left:0,right:0,bottom:0,background:"rgba(0,10,30,0.96)",borderTop:"1px solid rgba(191,164,126,0.25)",display:"flex",paddingBottom:"env(safe-area-inset-bottom)",zIndex:40}}>
       {[["shift","⏱","Смена"],["log","📒","Журнал"],["money","💰","Часы и деньги"],["plan","📅","План"]].map(([k,i,l])=><button key={k} onClick={()=>setTab(k)} style={{flex:1,background:"none",border:"none",color:tab===k?"#e3b860":"#94a3b8",padding:"9px 2px 8px",display:"flex",flexDirection:"column",alignItems:"center",gap:2,fontSize:11,fontWeight:tab===k?900:600}}><span style={{fontSize:20}}>{i}</span>{l}</button>)}</div>
-    {sheet&&<CrewPick sheet={sheet} setSheet={setSheet} orders={orders} plan={plan.filter(p=>p.date===today)} busy={busy} onGo={(o,st)=>setAsk({kind:sheet.kind,t:sheet.kind==="start"?"Действительно начать смену?":"Сменить заказ?",s:`${o?"№"+o+((orders.find(x=>x.num===o)||{}).client?" · "+(orders.find(x=>x.num===o)||{}).client:""):"Без заказа"} · ${crewStage(st)[1]}`,extra:{order:o||null,stage:st}})}/>}
+    {sheet&&<CrewPick sheet={sheet} setSheet={setSheet} orders={orders} plan={plan.filter(p=>p.date===today)} busy={busy} onGo={(o,st)=>setAsk({kind:sheet.kind,t:sheet.kind==="start"?"Действительно начать смену?":"Сменить заказ?",s:`${o?ordLbl(o)+((orders.find(x=>x.num===o)||{}).client?" · "+(orders.find(x=>x.num===o)||{}).client:""):"Без заказа"} · ${crewStage(st)[1]}`,extra:{order:o||null,stage:st}})}/>}
     {xs&&<CrewXtra kind={xs.kind} close={()=>setXs(null)} orders={orders} plan={plan.filter(p=>p.date===today||p.date===fIso(new Date(tnow-86400000)))} cfg={(S&&S.cfg)||{}} today={today} onGo={x=>setAsk(x)}/>}
     {ask&&<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:60,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={()=>!busy&&setAsk(null)}>
       <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"20px 16px calc(20px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520}}>
@@ -11283,7 +11320,7 @@ function CrewHome({me,onOut}){
   </div>;}
 function CrewPlanRow({p,orders,ename,me}){const T=montType(p.type);const o=orders.find(x=>x.num===p.order);
   return <div style={{display:"flex",gap:8,alignItems:"flex-start",padding:"5px 0"}}><span style={{width:5,alignSelf:"stretch",borderRadius:3,background:T[2]}}/><div style={{flex:1}}>
-    <div style={{fontWeight:900,fontSize:15}}>{p.order&&<span style={{color:"#e3b860"}}>№{p.order} </span>}<span style={{color:T[2]}}>{T[1]}</span>{p.time&&<span style={{color:"#94a3b8",fontWeight:600}}> · {p.time}</span>}</div>
+    <div style={{fontWeight:900,fontSize:15}}>{p.order&&<span style={{color:"#e3b860"}}>{ordLbl(p.order)} </span>}<span style={{color:T[2]}}>{T[1]}</span>{p.time&&<span style={{color:"#94a3b8",fontWeight:600}}> · {p.time}</span>}</div>
     {o&&o.client&&<div style={{fontSize:13,color:"#cbd5e1"}}>{o.client}</div>}{p.note&&<div style={{fontSize:13,color:"#94a3b8"}}>{p.note}</div>}
     {(p.crew||[]).length>1&&<div style={{fontSize:12,color:"#94a3b8",marginTop:2}}>с вами: {(p.crew||[]).filter(x=>x!==me.id).map(ename).join(", ")}</div>}</div></div>;}
 function CrewPick({sheet,setSheet,orders,plan,onGo,busy}){const [q,setQ]=useState("");const [o,setO]=useState(sheet.order||null);const [st,setSt]=useState(sheet.stage||"workshop");const ql=q.trim().toLowerCase();
@@ -11298,9 +11335,9 @@ function CrewPick({sheet,setSheet,orders,plan,onGo,busy}){const [q,setQ]=useStat
       <div style={{fontSize:12,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЗАКАЗ</div>
       <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 № заказа или фамилия клиента" style={{background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:12,padding:"11px 12px",color:"#fff",outline:"none",marginBottom:8}}/>
       <div style={{overflowY:"auto",flex:1,minHeight:120}}>
-        {!ql&&plan.filter(p=>p.order).map(p=>row("№"+p.order,"по плану: "+montType(p.type)[1]+(p.time?" · "+p.time:""),(orders.find(x=>x.num===p.order)||{}).client,()=>{setO(p.order);if(montType(p.type)[3])setSt(montType(p.type)[3]);},o===p.order))}
+        {!ql&&plan.filter(p=>p.order).map(p=>row(ordLbl(p.order),"по плану: "+montType(p.type)[1]+(p.time?" · "+p.time:""),(orders.find(x=>x.num===p.order)||{}).client,()=>{setO(p.order);if(montType(p.type)[3])setSt(montType(p.type)[3]);},o===p.order))}
         {row("—","Без заказа (цех, склад)",null,()=>setO(null),o===null)}
-        {L.map(x=>row("№"+x.num,x.client||"",null,()=>setO(x.num),o===x.num))}</div>
+        {L.map(x=>row(ordLbl(x.num),x.client||"",null,()=>setO(x.num),o===x.num))}</div>
       <button disabled={busy} onClick={()=>onGo(o,st)} style={{marginTop:10,width:"100%",border:"none",borderRadius:16,padding:16,fontSize:17,fontWeight:900,color:"#00132f",background:"linear-gradient(135deg,#22c55e,#4ade80)"}}>Далее →</button></div></div>;}
 function CrewXtra({kind,close,orders,plan,cfg,today,onGo}){const fuel=kind==="fuel";const [xt,setXt]=useState("viyar");const [amt,setAmt]=useState("");const [sel,setSel]=useState([]);const [q,setQ]=useState("");const [note,setNote]=useState("");const ql=q.trim().toLowerCase();
   const rate=crewKmRate(cfg,today);const a=fNum(amt);const sum=fuel?r2(a*rate):a;const needOrd=fuel||xt!=="bonus";
@@ -11309,10 +11346,10 @@ function CrewXtra({kind,close,orders,plan,cfg,today,onGo}){const fuel=kind==="fu
   const L=orders.filter(x=>!planO.includes(x.num)&&(!ql||x.num.includes(ql)||String(x.client||"").toLowerCase().includes(ql))).slice(0,ql?40:10);
   const lbl={fontSize:12,color:"#94a3b8",fontWeight:800,margin:"10px 0 6px"};const inp={background:"rgba(255,255,255,0.08)",border:"1px solid rgba(255,255,255,0.15)",borderRadius:12,padding:"11px 12px",color:"#fff",outline:"none",width:"100%"};
   const row=x=>{const on=sel.includes(x.num);return <button key={x.num} onClick={()=>tog(x.num)} style={{display:"flex",alignItems:"center",gap:10,width:"100%",textAlign:"left",background:on?"rgba(227,184,96,0.18)":"rgba(255,255,255,0.04)",border:`1.5px solid ${on?"#e3b860":"rgba(255,255,255,0.1)"}`,borderRadius:13,padding:"10px 12px",color:"#fff",marginBottom:6}}>
-    <span style={{width:22,height:22,borderRadius:6,border:`2px solid ${on?"#e3b860":"#64748b"}`,background:on?"#e3b860":"transparent",color:"#00132f",display:"grid",placeItems:"center",fontWeight:900,fontSize:14}}>{on?"✓":""}</span><b style={{color:"#e3b860",fontSize:15,minWidth:52}}>№{x.num}</b><span style={{flex:1,fontSize:13.5}}>{x.client||""}{x.plan&&<div style={{fontSize:11.5,color:"#94a3b8"}}>по плану</div>}</span></button>;};
+    <span style={{width:22,height:22,borderRadius:6,border:`2px solid ${on?"#e3b860":"#64748b"}`,background:on?"#e3b860":"transparent",color:"#00132f",display:"grid",placeItems:"center",fontWeight:900,fontSize:14}}>{on?"✓":""}</span><b style={{color:"#e3b860",fontSize:15,minWidth:52}}>{ordLbl(x.num)}</b><span style={{flex:1,fontSize:13.5}}>{x.client||""}{x.plan&&<div style={{fontSize:11.5,color:"#94a3b8"}}>по плану</div>}</span></button>;};
   const go=()=>{if(!(a>0)){window.alert(fuel?"Впишите километраж":"Впишите сумму");return;}if(fuel?a>3000:a>10000){window.alert("Слишком большое значение — проверьте");return;}if(needOrd&&!sel.length){window.alert("Выберите номер заказа (можно несколько)");return;}
     const T=crewXt(xt);const n=sel.length;
-    onGo({kind,t:fuel?"Записать бензин?":`Записать доплату «${T[1]}»?`,s:(fuel?`${a} км${rate?` × ${rate} zł = ${fmtZ(sum)}`:" (ставку за км задаст администратор)"}`:`${fmtZ(a)}`)+(n?` · ${sel.map(o=>"№"+o).join(", ")}${n>1&&sum>0?` — по ${fmtZ(sum/n)} на заказ`:""}`:"")+(note?` · ${note}`:""),
+    onGo({kind,t:fuel?"Записать бензин?":`Записать доплату «${T[1]}»?`,s:(fuel?`${a} км${rate?` × ${rate} zł = ${fmtZ(sum)}`:" (ставку за км задаст администратор)"}`:`${fmtZ(a)}`)+(n?` · ${sel.map(o=>ordLbl(o)).join(", ")}${n>1&&sum>0?` — по ${fmtZ(sum/n)} на заказ`:""}`:"")+(note?` · ${note}`:""),
       extra:fuel?{km:a,orders:sel,note:note.trim()||undefined}:{xtype:xt,amount:a,orders:sel,note:note.trim()||undefined}});};
   return <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.7)",zIndex:55,display:"flex",alignItems:"flex-end",justifyContent:"center"}} onClick={close}>
     <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:"1px solid rgba(191,164,126,0.4)",borderRadius:"22px 22px 0 0",padding:"16px 14px calc(16px + env(safe-area-inset-bottom))",width:"100%",maxWidth:520,maxHeight:"92dvh",display:"flex",flexDirection:"column"}}>
@@ -11323,7 +11360,7 @@ function CrewXtra({kind,close,orders,plan,cfg,today,onGo}){const fuel=kind==="fu
       <input inputMode="decimal" value={amt} onChange={e=>setAmt(e.target.value.replace(/[^\d.,]/g,""))} placeholder={fuel?"например 42":"например 100"} style={{...inp,fontSize:24,fontWeight:900,textAlign:"center"}}/>
       {fuel&&<div style={{fontSize:14,marginTop:6,textAlign:"center",color:rate?"#fb923c":"#94a3b8",fontWeight:800}}>{rate?<>{a>0?`${a} км × ${rate} zł = `:`ставка ${rate} zł/км`}{a>0&&<span style={{fontSize:20}}>{fmtZ(sum)}</span>}</>:"Ставку за км задаёт администратор — сумма появится после этого"}</div>}
       <div style={lbl}>ЗАКАЗ{needOrd?"":" (необязательно)"} · можно несколько{sel.length>1&&sum>0?` — по ${fmtZ(sum/sel.length)} на заказ`:""}</div>
-      {sel.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>{sel.map(o=><span key={o} onClick={()=>tog(o)} style={{background:"rgba(227,184,96,0.18)",border:"1px solid #e3b860",color:"#e3b860",borderRadius:10,padding:"4px 10px",fontWeight:900,fontSize:14}}>№{o} ✕</span>)}</div>}
+      {sel.length>0&&<div style={{display:"flex",gap:6,flexWrap:"wrap",marginBottom:8}}>{sel.map(o=><span key={o} onClick={()=>tog(o)} style={{background:"rgba(227,184,96,0.18)",border:"1px solid #e3b860",color:"#e3b860",borderRadius:10,padding:"4px 10px",fontWeight:900,fontSize:14}}>{ordLbl(o)} ✕</span>)}</div>}
       <input value={q} onChange={e=>setQ(e.target.value)} placeholder="🔍 № заказа или фамилия клиента" style={{...inp,marginBottom:8}}/>
       {!ql&&planO.map(o=>row({num:o,client:(orders.find(x=>x.num===o)||{}).client,plan:true}))}
       {L.map(row)}
@@ -11334,7 +11371,7 @@ function CrewMyLog({shifts,evs}){const list=[...shifts].reverse().slice(0,45);
   return <div>{list.map(s=><div key={s.id} style={{background:s.auto?"rgba(239,68,68,0.1)":"rgba(255,255,255,0.05)",border:`1px solid ${s.auto?"rgba(239,68,68,0.5)":"rgba(191,164,126,0.2)"}`,borderRadius:16,padding:12,marginBottom:8}}>
     <div style={{display:"flex",alignItems:"center"}}><b style={{textTransform:"capitalize",fontSize:15}}>{cDayLbl(s.day)}</b><div style={{flex:1}}/><b style={{fontSize:17,color:s.open?"#4ade80":"#fff",fontVariantNumeric:"tabular-nums"}}>{cHM(s.work)}</b></div>
     {s.auto&&<div style={{color:"#f87171",fontWeight:800,fontSize:13,marginTop:4}}>! Не закрыта до 23:00 — засчитано до 19:00</div>}
-    <div style={{marginTop:6,display:"flex",flexDirection:"column",gap:3}}>{s.evs.map(e=>{const K=CREW_KIND[e.kind]||["•",e.kind,"#94a3b8"];return <div key={e.id} style={{display:"flex",gap:8,fontSize:13,color:"#cbd5e1"}}><span style={{minWidth:42,fontVariantNumeric:"tabular-nums",color:"#fff"}}>{cT(e.at)}</span><span style={{color:K[2],fontWeight:800}}>{K[0]} {K[1]}</span>{e.order&&<span style={{color:"#e3b860"}}>№{e.order}</span>}{e.stage&&<span>{crewStage(e.stage)[1]}</span>}{e.pending&&<span style={{color:"#fbbf24"}}>⏳</span>}{(e.kind==="start"||e.kind==="close")&&<span style={{color:e.g?"#4ade80":"#f87171"}}>{e.g?"📍":"📍✕"}</span>}</div>;})}
+    <div style={{marginTop:6,display:"flex",flexDirection:"column",gap:3}}>{s.evs.map(e=>{const K=CREW_KIND[e.kind]||["•",e.kind,"#94a3b8"];return <div key={e.id} style={{display:"flex",gap:8,fontSize:13,color:"#cbd5e1"}}><span style={{minWidth:42,fontVariantNumeric:"tabular-nums",color:"#fff"}}>{cT(e.at)}</span><span style={{color:K[2],fontWeight:800}}>{K[0]} {K[1]}</span>{e.order&&<span style={{color:"#e3b860"}}>{ordLbl(e.order)}</span>}{e.stage&&<span>{crewStage(e.stage)[1]}</span>}{e.pending&&<span style={{color:"#fbbf24"}}>⏳</span>}{(e.kind==="start"||e.kind==="close")&&<span style={{color:e.g?"#4ade80":"#f87171"}}>{e.g?"📍":"📍✕"}</span>}</div>;})}
       {s.auto&&<div style={{fontSize:13,color:"#f87171"}}><span style={{minWidth:42,display:"inline-block"}}>19:00</span> ! закрыта автоматически</div>}</div></div>)}
     {!list.length&&<div style={{textAlign:"center",color:"#94a3b8",padding:30}}>Смен пока нет</div>}</div>;}
 function CrewMyMoney({S,shifts,tnow,evs}){if(!S)return null;const emp=S.emp;const pw=S.pw||[];const d=fIso(new Date(tnow));const h=fHalf(d);const [y,m]=d.split("-").map(Number);const cm=fMonthRange(d.slice(0,7));const pm=fMonthRange(fIso(new Date(y,m-2,1)).slice(0,7));
@@ -11348,7 +11385,7 @@ function CrewMyMoney({S,shifts,tnow,evs}){if(!S)return null;const emp=S.emp;cons
         {X.map(e=>{const T=e.kind==="fuel"?["fuel","Бензин","⛽"]:crewXt(e.xtype);const amt=crewXtraAmt(e,S.cfg);const inTab=pw.some(x=>x.src===e.id);
           return <div key={e.id} style={{padding:"6px 0",borderBottom:"1px dashed rgba(255,255,255,0.1)",fontSize:14}}>
             <div style={{display:"flex",gap:8,alignItems:"baseline"}}><span style={{color:"#94a3b8",minWidth:44}}>{fDot(cDay(e.at)).slice(0,5)}</span><b style={{flex:1}}>{T[2]} {T[1]}{e.kind==="fuel"?` · ${e.km} км`:""}</b><b style={{color:amt>0?"#e3b860":"#94a3b8"}}>{amt>0?fmtZ(amt):"—"}</b></div>
-            <div style={{fontSize:12.5,color:"#94a3b8",marginLeft:52}}>{(e.orders||[]).map(o=>"№"+o).join(", ")}{(e.orders||[]).length>1&&amt>0?` · по ${fmtZ(amt/e.orders.length)}`:""}{e.note?" · "+e.note:""} · {e.pending?<span style={{color:"#fbbf24"}}>⏳ не отправлено</span>:inTab?<span style={{color:"#4ade80"}}>✓ в табеле</span>:e.kind==="fuel"&&!amt?<span style={{color:"#fbbf24"}}>ждёт ставку за км</span>:<span style={{color:"#fbbf24"}}>принято, попадёт в табель</span>}</div></div>;})}</div>;})()}
+            <div style={{fontSize:12.5,color:"#94a3b8",marginLeft:52}}>{(e.orders||[]).map(o=>ordLbl(o)).join(", ")}{(e.orders||[]).length>1&&amt>0?` · по ${fmtZ(amt/e.orders.length)}`:""}{e.note?" · "+e.note:""} · {e.pending?<span style={{color:"#fbbf24"}}>⏳ не отправлено</span>:inTab?<span style={{color:"#4ade80"}}>✓ в табеле</span>:e.kind==="fuel"&&!amt?<span style={{color:"#fbbf24"}}>ждёт ставку за км</span>:<span style={{color:"#fbbf24"}}>принято, попадёт в табель</span>}</div></div>;})}</div>;})()}
     {blocks.map(([t,a,b])=>{const X=crewStats(shifts,emp,a,b,pw);return <div key={t} style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}>
       <div style={{fontSize:13,color:"#94a3b8",fontWeight:800}}>{t}</div>
       <div style={{display:"flex",alignItems:"baseline",gap:14,marginTop:4}}><div><span style={{fontSize:30,fontWeight:900}}>{cHM(X.ms)}</span> <span style={{color:"#94a3b8"}}>ч</span></div><div style={{flex:1}}/><div style={{fontSize:24,fontWeight:900,color:"#e3b860"}}>{fmtZ(X.total)}</div></div>
@@ -11357,10 +11394,10 @@ function CrewMyMoney({S,shifts,tnow,evs}){if(!S)return null;const emp=S.emp;cons
     <div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЭТОТ МЕСЯЦ ПО ТИПАМ РАБОТ</div>
       {CREW_STAGES.map(s=><div key={s[0]} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:s[3],fontWeight:800}}>{s[1]}</span><b>{cHM(cm2.bySt[s[0]]||0)}</b></div>)}</div>
     <div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14,marginBottom:10}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ЭТОТ МЕСЯЦ ПО ЗАКАЗАМ</div>
-      {Object.entries(cm2.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,v])=><div key={k} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:k?"#e3b860":"#94a3b8",fontWeight:800}}>{k?"№"+k:"Без заказа"}</span><b>{cHM(v)}</b></div>)}
+      {Object.entries(cm2.byOrd).sort((a,b)=>b[1]-a[1]).map(([k,v])=><div key={k} style={{display:"flex",justifyContent:"space-between",fontSize:15,padding:"3px 0"}}><span style={{color:k?"#e3b860":"#94a3b8",fontWeight:800}}>{k?ordLbl(k):"Без заказа"}</span><b>{cHM(v)}</b></div>)}
       {!Object.keys(cm2.byOrd).length&&<div style={{color:"#64748b"}}>—</div>}</div>
     {pw.filter(x=>x.date>=pm.from).length>0&&<div style={{background:"rgba(255,255,255,0.05)",border:"1px solid rgba(191,164,126,0.25)",borderRadius:18,padding:14}}><div style={{fontSize:13,color:"#94a3b8",fontWeight:800,marginBottom:6}}>ДОПЛАТЫ</div>
-      {pw.filter(x=>x.date>=pm.from).sort((a,b)=>a.date<b.date?1:-1).map((x,i)=><div key={i} style={{display:"flex",gap:8,fontSize:14,padding:"3px 0"}}><span style={{color:"#94a3b8",minWidth:46}}>{fDot(x.date).slice(0,5)}</span><span style={{flex:1}}>{x.order?<b style={{color:"#e3b860"}}>№{x.order} </b>:null}{x.note}</span><b>{fmtZ(+x.amount)}</b></div>)}</div>}
+      {pw.filter(x=>x.date>=pm.from).sort((a,b)=>a.date<b.date?1:-1).map((x,i)=><div key={i} style={{display:"flex",gap:8,fontSize:14,padding:"3px 0"}}><span style={{color:"#94a3b8",minWidth:46}}>{fDot(x.date).slice(0,5)}</span><span style={{flex:1}}>{x.order?<b style={{color:"#e3b860"}}>{ordLbl(x.order)} </b>:null}{x.note}</span><b>{fmtZ(+x.amount)}</b></div>)}</div>}
   </div>;}
 
 // ── открытие разделов «Монтаж» и «Бригада» для всех: 02.12.2026 15:00 (Варшава) ──
@@ -11397,10 +11434,10 @@ function montAssist({orders,plan,abs,emps,shifts,today}){
   // ── 1) вопросы и спрос ──
   const demand=[];
   ords.forEach(o=>{const planned=items.filter(i=>String(i.order)===o.num&&(i.type==="install"||i.type==="fix"));const fut=planned.filter(i=>i.date>=today);
-    if(o.mp&&o.ap&&!o.af&&o.mp<o.ap){out.warn.push({key:`w:ap:${o.num}`,lvl:"red",num:o.num,text:`№${o.num}: монтаж ${fDot(o.mp)} раньше сборки на производстве ${fDot(o.ap)}`});ask(o,`Монтаж стоит на ${fDot(o.mp)}, а сборка на производстве — ${fDot(o.ap)}. Какую дату монтажа ставим?`,"red");}
+    if(o.mp&&o.ap&&!o.af&&o.mp<o.ap){out.warn.push({key:`w:ap:${o.num}`,lvl:"red",num:o.num,text:`${ordLbl(o.num)}: монтаж ${fDot(o.mp)} раньше сборки на производстве ${fDot(o.ap)}`});ask(o,`Монтаж стоит на ${fDot(o.mp)}, а сборка на производстве — ${fDot(o.ap)}. Какую дату монтажа ставим?`,"red");}
     if(o.mp&&o.mp<today&&!fut.length){const was=planned.some(i=>i.date<today);ask(o,was?`Монтаж по плану был ${fDot(o.mp)} — он сделан? Отметьте факт монтажа в заказе или дайте новую дату.`:`Плановый монтаж ${fDot(o.mp)} прошёл, в календаре его нет. Монтаж сделан или переносим?`,"red");if(!was)demand.push({o,urgent:true,overdue:aiDiff(today,o.mp)});return;}
     if(!o.mp){if(o.ap||o.af||o.dep){ask(o,`Нет плановой даты монтажа${o.ap?` (сборка на производстве ${fDot(o.ap)})`:""}. Когда клиенту удобно?`,o.ap&&aiDiff(o.ap,today)<=14?"red":"info");if(o.ap&&!fut.length)demand.push({o,noDate:true});}return;}
-    if(fut.length){const d0=fut.map(i=>i.date).sort()[0];if(d0!==o.mp)out.warn.push({key:`w:mp:${o.num}:${d0}`,lvl:"info",num:o.num,text:`№${o.num}: в календаре монтаж ${fDot(d0)}, в заказе — ${fDot(o.mp)}. Обновить дату в заказе?`});return;}
+    if(fut.length){const d0=fut.map(i=>i.date).sort()[0];if(d0!==o.mp)out.warn.push({key:`w:mp:${o.num}:${d0}`,lvl:"info",num:o.num,text:`${ordLbl(o.num)}: в календаре монтаж ${fDot(d0)}, в заказе — ${fDot(o.mp)}. Обновить дату в заказе?`});return;}
     if(o.mp<=H)demand.push({o});});
   demand.forEach(x=>{const o=x.o;const tgt=x.noDate?aiNextWork(o.ap,3):o.mp;x.target=tgt<today?aiNextWork(today):tgt;x.days=o.days||(o.amount&&o.amount<25000?1:o.amount&&o.amount<60000?2:o.amount?3:2);x.est=!o.days;
     x.pri=(x.urgent?100+(x.overdue||0):60-Math.max(0,aiDiff(x.target,today)))+Math.min(15,o.amount/10000);});
@@ -11415,7 +11452,7 @@ function montAssist({orders,plan,abs,emps,shifts,today}){
       if(r.length>1){const rest=r.slice(1).sort((a,b)=>(sc(b)+(pair[crew[0].id+"|"+b.id]||0)*0.6)-(sc(a)+(pair[crew[0].id+"|"+a.id]||0)*0.6));crew.push(rest[0]);}
       const dist=aiDiff(d,x.target);const s=-(dist<0?-dist*1.5:dist*2.5)-(new Date(d+"T12:00").getDay()===6?3:0)+crew.reduce((a,e)=>a+sc(e),0)+(crew.length<2?-6:0);
       if(!best||s>best.s)best={s,days,crew};}
-    if(!best){out.warn.push({key:`w:nocrew:${o.num}`,lvl:"orange",num:o.num,text:`№${o.num}: на ближайшие 2 недели нет свободной бригады — нужен перенос других работ или доп. люди`});return;}
+    if(!best){out.warn.push({key:`w:nocrew:${o.num}`,lvl:"orange",num:o.num,text:`${ordLbl(o.num)}: на ближайшие 2 недели нет свободной бригады — нужен перенос других работ или доп. люди`});return;}
     best.days.forEach(d=>best.crew.forEach(e=>{(occ[d]=occ[d]||{})[e.id]=1;}));
     const why=[];if(x.urgent)why.push(`просрочен: монтаж был запланирован на ${fDot(o.mp)}`);else if(x.noDate)why.push(`даты нет — предлагаю через 3 раб. дня после сборки (${fDot(o.ap)})`);else why.push(`дата монтажа в заказе: ${fDot(o.mp)}${best.days[0]!==o.mp?` → ближайший слот со свободной бригадой ${fDot(best.days[0])}`:""}`);
     if(o.ap&&!o.af)why.push(`сборка на производстве по плану ${fDot(o.ap)}`);
@@ -11424,10 +11461,10 @@ function montAssist({orders,plan,abs,emps,shifts,today}){
     if(x.est)ask(o,`Сколько дней займёт монтаж? Я заложил ${x.days} дн. (по сумме заказа${o.amount?" "+fmtZ(o.amount):""}).`,"info");
     out.sugg.push({key:`s:${o.num}:${best.days[0]}:${best.crew.map(e=>e.id).join(",")}`,num:o.num,client:o.client,mgr:o.mgr,days:best.days,crew:best.crew.map(e=>e.id),why,urgent:!!x.urgent||aiDiff(best.days[0],today)<=3,est:x.est,pri:x.pri});});
   // ── 3) проверка уже составленного плана ──
-  items.filter(i=>i.date>=today&&i.date<=H).forEach(i=>{const T=montType(i.type);const lbl=`${fDot(i.date).slice(0,5)} ${i.order?"№"+i.order+" ":""}${T[1]}`;
+  items.filter(i=>i.date>=today&&i.date<=H).forEach(i=>{const T=montType(i.type);const lbl=`${fDot(i.date).slice(0,5)} ${i.order?ordLbl(i.order)+" ":""}${T[1]}`;
     (i.crew||[]).forEach(e=>{if(absOn(i.date,e)){const rep=emps.filter(x=>!(i.crew||[]).includes(x.id)&&isFree(i.date,x.id)).sort((a,b)=>(prof[b.id].inst-load(b.id,i.date)*0.2)-(prof[a.id].inst-load(a.id,i.date)*0.2))[0];
       out.warn.push({key:`w:abs:${i.id}:${e}`,lvl:"red",text:`${lbl}: ${nm(e)} в этот день отсутствует`,fix:rep?{label:`Заменить на ${nm(rep.id)}`,item:{id:i.id,crew:(i.crew||[]).map(x=>x===e?rep.id:x)}}:null,item:i});}});
-    (i.crew||[]).forEach(e=>{const two=items.filter(j=>j.id!==i.id&&j.date===i.date&&(j.crew||[]).includes(e));if(two.length&&i.id<two[0].id&&(AI_FIELD.includes(i.type)||AI_FIELD.includes(two[0].type)))out.warn.push({key:`w:dbl:${i.id}:${e}`,lvl:"orange",text:`${fDot(i.date).slice(0,5)}: ${nm(e)} одновременно в «${i.order?"№"+i.order:T[1]}» и «${two[0].order?"№"+two[0].order:montType(two[0].type)[1]}»${i.time||two[0].time?"":" — время не указано"}`,item:i});});
+    (i.crew||[]).forEach(e=>{const two=items.filter(j=>j.id!==i.id&&j.date===i.date&&(j.crew||[]).includes(e));if(two.length&&i.id<two[0].id&&(AI_FIELD.includes(i.type)||AI_FIELD.includes(two[0].type)))out.warn.push({key:`w:dbl:${i.id}:${e}`,lvl:"orange",text:`${fDot(i.date).slice(0,5)}: ${nm(e)} одновременно в «${i.order?ordLbl(i.order):T[1]}» и «${two[0].order?ordLbl(two)[0].order:montType(two[0].type)[1]}»${i.time||two[0].time?"":" — время не указано"}`,item:i});});
     if((i.type==="install"||i.type==="fix")&&!(i.crew||[]).length){const fr=emps.filter(x=>isFree(i.date,x.id)).sort((a,b)=>prof[b.id].inst-prof[a.id].inst).slice(0,2);out.warn.push({key:`w:empty:${i.id}`,lvl:"orange",text:`${lbl}: не назначена бригада`,fix:fr.length?{label:`Назначить ${fr.map(x=>nm(x.id)).join(" + ")}`,item:{id:i.id,crew:fr.map(x=>x.id)}}:null,item:i});}
     else if(i.type==="install"&&(i.crew||[]).length===1)out.warn.push({key:`w:one:${i.id}`,lvl:"info",text:`${lbl}: монтаж одним человеком — так задумано?`,item:i});
     if(!aiWork(i.date))out.warn.push({key:`w:sun:${i.id}`,lvl:"info",text:`${lbl}: запланировано на воскресенье`,item:i});
@@ -11435,7 +11472,7 @@ function montAssist({orders,plan,abs,emps,shifts,today}){
   emps.forEach(e=>{const w=calMon(today);for(let k=0;k<3;k++){const ws=calAdd(w,7*k);let n=0;for(let i=0;i<7;i++)if((occ[calAdd(ws,i)]||{})[e.id])n++;if(n>=6)out.warn.push({key:`w:load:${e.id}:${ws}`,lvl:"orange",text:`${nm(e.id)}: неделя с ${fDot(ws).slice(0,5)} — ${n} рабочих дней подряд, нет выходного`});}});
   // план не выполнен (прошлые 7 дней)
   items.filter(i=>i.date<today&&i.date>=calAdd(today,-7)&&i.order&&(i.type==="install"||i.type==="fix")&&(i.crew||[]).length).forEach(i=>{const did=(i.crew||[]).some(e=>(shifts[e]||[]).some(s=>s.day===i.date&&s.segs.some(g=>String(g.order)===String(i.order))));
-    if(!did)out.warn.push({key:`w:miss:${i.id}`,lvl:"info",text:`${fDot(i.date).slice(0,5)} №${i.order}: по плану был ${montType(i.type)[1].toLowerCase()}, но смен по этому заказу нет — работа перенесена?`,item:i});});
+    if(!did)out.warn.push({key:`w:miss:${i.id}`,lvl:"info",text:`${fDot(i.date).slice(0,5)} ${ordLbl(i.order)}: по плану был ${montType(i.type)[1].toLowerCase()}, но смен по этому заказу нет — работа перенесена?`,item:i});});
   // простой: свободные люди при несобранном спросе
   const idle=[];for(let k=1,d=today;k<=5;){d=calAdd(d,1);if(!aiWork(d))continue;k++;const fr=emps.filter(e=>isFree(d,e.id));if(fr.length)idle.push(`${fDot(d).slice(0,5)}: ${fr.map(e=>nm(e.id)).join(", ")}`);}
   if(idle.length)out.warn.push({key:`w:idle:${today}`,lvl:"info",text:`Свободны без плана — ${idle.join(" · ")}`});
@@ -11448,7 +11485,7 @@ function MontAI({db,K,emps,shifts,today,can,onEdit,onClose}){const cd=K.data;con
   const nm=id=>(emps.find(e=>e.id===id)||{name:"?"}).name;const LV={red:C.red,orange:"#f59e0b",info:C.blue};
   const accept=s=>{K.op(KX.planAdd(s.days.map(d=>({date:d,type:"install",order:s.num,crew:s.crew,time:"",note:"🤖 предложено помощником",ai:true}))));doHide(s.key);};
   const byMgr={};Q.forEach(q=>{(byMgr[q.mgr]=byMgr[q.mgr]||[]).push(q);});
-  const copy=(m,L)=>{const t=`${m}, вопросы по монтажам:\n`+L.map(q=>`• №${q.num}${q.client?" ("+q.client+")":""}: ${q.text}`).join("\n");try{navigator.clipboard.writeText(t);window.alert("Скопировано — можно вставить в чат менеджеру.");}catch{window.prompt("Скопируйте",t);}};
+  const copy=(m,L)=>{const t=`${m}, вопросы по монтажам:\n`+L.map(q=>`• ${ordLbl(q.num)}${q.client?" ("+q.client+")":""}: ${q.text}`).join("\n");try{navigator.clipboard.writeText(t);window.alert("Скопировано — можно вставить в чат менеджеру.");}catch{window.prompt("Скопируйте",t);}};
   const tabs=[["sugg","💡 Предложения",S.length],["warn","⚠ Проверка плана",W.filter(w=>w.lvl!=="info").length||W.length],["ask","❓ Вопросы менеджерам",Q.length]];
   return <div style={{position:"fixed",top:0,right:0,bottom:0,width:"min(460px,100vw)",background:fDk()?"#0a1a3a":"#fff",borderLeft:`1px solid ${C.accentBorder}`,boxShadow:"-20px 0 60px rgba(0,0,0,.5)",zIndex:900,display:"flex",flexDirection:"column",paddingTop:"env(safe-area-inset-top)"}}>
     <div style={{padding:"14px 16px 10px",borderBottom:`1px solid ${C.border}`}}><div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:22}}>🤖</span><div style={{flex:1}}><div style={{fontWeight:900,fontSize:16,color:C.text}}>Помощник планирования</div><div style={{fontSize:11.5,color:C.muted}}>Только предлагает — в календарь попадает то, что вы приняли</div></div><button onClick={onClose} style={{background:"none",border:"none",color:C.muted,fontSize:20,cursor:"pointer"}}>✕</button></div>
@@ -11456,7 +11493,7 @@ function MontAI({db,K,emps,shifts,today,can,onEdit,onClose}){const cd=K.data;con
     <div style={{flex:1,overflowY:"auto",padding:12,display:"flex",flexDirection:"column",gap:8}}>
       {sec==="sugg"&&<>{can&&S.filter(s=>s.urgent).length>1&&<button onClick={()=>S.filter(s=>s.urgent).forEach(accept)} style={fBtn(C.accent,true)}>✓ Принять все срочные ({S.filter(s=>s.urgent).length})</button>}
         {S.map(s=><div key={s.key} style={{background:C.card,border:`1px solid ${s.urgent?C.red+"88":C.border}`,borderLeft:`4px solid ${s.urgent?C.red:VZ.inst}`,borderRadius:12,padding:10}}>
-          <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><b style={{color:C.accent,fontSize:15}}>№{s.num}</b><span style={{color:C.text,fontWeight:700,fontSize:13}}>{s.client}</span>{s.urgent&&<span style={{fontSize:10.5,fontWeight:900,color:C.red}}>СРОЧНО</span>}<div style={{flex:1}}/><span style={{fontSize:11,color:C.dim}}>{s.mgr}</span></div>
+          <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}><b style={{color:C.accent,fontSize:15}}>{ordLbl(s.num)}</b><span style={{color:C.text,fontWeight:700,fontSize:13}}>{s.client}</span>{s.urgent&&<span style={{fontSize:10.5,fontWeight:900,color:C.red}}>СРОЧНО</span>}<div style={{flex:1}}/><span style={{fontSize:11,color:C.dim}}>{s.mgr}</span></div>
           <div style={{display:"flex",gap:5,flexWrap:"wrap",marginTop:6}}>{s.days.map(d=><span key={d} style={{fontSize:12,fontWeight:800,color:VZ.inst,background:`${VZ.inst}1f`,border:`1px solid ${VZ.inst}66`,borderRadius:7,padding:"1px 7px",textTransform:"capitalize"}}>🔧 {cDayLbl(d)}</span>)}{s.est&&<span style={{fontSize:11,color:"#f59e0b"}}>дни — оценка</span>}</div>
           <div style={{display:"flex",gap:8,flexWrap:"wrap",marginTop:6}}>{s.crew.map(e=><span key={e} style={{display:"inline-flex",alignItems:"center",gap:5,fontSize:12.5,fontWeight:800,color:C.text}}><CrewAva name={nm(e)} color={crewColorOf(e,emps)} size={20}/>{nm(e)}</span>)}</div>
           <ul style={{margin:"6px 0 0",paddingLeft:16,fontSize:11.5,color:C.muted,lineHeight:1.45}}>{s.why.map((w,i)=><li key={i}>{w}</li>)}</ul>
@@ -11469,7 +11506,7 @@ function MontAI({db,K,emps,shifts,today,can,onEdit,onClose}){const cd=K.data;con
         {!W.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>В плане на 3 недели проблем не вижу ✓</div>}</>}
       {sec==="ask"&&<>{Object.entries(byMgr).map(([m,L])=><div key={m} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:10}}>
           <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:6}}><Avatar name={m} color={MGR_COLOR[m]} size={22}/><b style={{color:C.text,flex:1}}>{m}</b><button onClick={()=>copy(m,L)} style={fBtn(C.accent,false,{padding:"3px 9px",minHeight:0,fontSize:11.5})}>📋 Скопировать вопросы</button></div>
-          {L.map(q=><div key={q.key} style={{display:"flex",gap:6,padding:"5px 0",borderTop:`1px dashed ${C.border}`,fontSize:12.5,color:C.text,lineHeight:1.4}}><b style={{color:q.lvl==="red"?C.red:C.accent,whiteSpace:"nowrap"}}>№{q.num}</b><span style={{flex:1}}>{q.text}</span><button onClick={()=>doHide(q.key)} title="Уже спросил / неактуально" style={{background:"none",border:"none",color:C.dim,cursor:"pointer"}}>✓</button></div>)}</div>)}
+          {L.map(q=><div key={q.key} style={{display:"flex",gap:6,padding:"5px 0",borderTop:`1px dashed ${C.border}`,fontSize:12.5,color:C.text,lineHeight:1.4}}><b style={{color:q.lvl==="red"?C.red:C.accent,whiteSpace:"nowrap"}}>{ordLbl(q.num)}</b><span style={{flex:1}}>{q.text}</span><button onClick={()=>doHide(q.key)} title="Уже спросил / неактуально" style={{background:"none",border:"none",color:C.dim,cursor:"pointer"}}>✓</button></div>)}</div>)}
         {!Q.length&&<div style={{color:C.dim,textAlign:"center",padding:20,fontSize:13}}>Вопросов к менеджерам нет</div>}
         <div style={{fontSize:11,color:C.dim,lineHeight:1.45}}>Это подсказки: помощник никому ничего не отправляет. Данные он берёт из заказов (плановая дата монтажа, сборка на производстве, сумма) — чем полнее заказы, тем точнее план.</div></>}
     </div>
@@ -11489,7 +11526,7 @@ function CrewStats({emps,shifts,cd,fin,now,onOpenOrder}){const [days,setDays]=us
       return {e,name:e.name.split(" ")[0],ws:st("workshop"),inst:st("install"),n:L.length,start:hm(avg(L.map(s=>mins(s.start)))),end:hm(avg(closed.map(s=>mins(s.endAt)))),len:closed.length?cHM(avg(closed.map(s=>s.work))):"—",
         auto:L.filter(s=>s.auto).length,nogeo:L.filter(s=>s.startEv&&!s.startEv.g&&!s.admin).length,odev:L.filter(s=>main&&s.startEv&&s.startEv.dev&&s.startEv.dev.id&&s.startEv.dev.id!==main).length,plan:pl.length?Math.round(okP/pl.length*100):null};}).filter(r=>r.n>0||true);
     const ord={};all.forEach(s=>Object.entries(s.by).forEach(([k,ms])=>{const o=k.split("|")[0];if(!o)return;(ord[o]=ord[o]||{h:0,c:0});ord[o].h+=ms/3600000;ord[o].c+=ms/3600000*finRateAt(s.e,s.day);}));
-    const topO=Object.entries(ord).map(([o,v])=>({o:"№"+o,num:o,h:r2(v.h),c:Math.round(v.c)})).sort((a,b)=>b.h-a.h).slice(0,10);
+    const topO=Object.entries(ord).map(([o,v])=>({o:ordLbl(o),num:o,h:r2(v.h),c:Math.round(v.c)})).sort((a,b)=>b.h-a.h).slice(0,10);
     const wd=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"].map((n,i)=>{const ds=[];for(let d=from;d<=today;d=calAdd(d,1))if((new Date(d+"T12:00").getDay()+6)%7===i)ds.push(d);const tot=all.filter(s=>ds.includes(s.day)).reduce((a,s)=>a+s.work,0);return {n,h:ds.length?r2(tot/3600000/ds.length):0};});
     const tot=all.reduce((a,s)=>a+s.work,0);const inst=byEmp.reduce((a,r)=>a+r.inst,0);
     const plAll=byEmp.reduce((a,r)=>a,0);
@@ -11515,6 +11552,47 @@ function CrewStats({emps,shifts,cd,fin,now,onOpenOrder}){const [days,setDays]=us
   </div>;}
 
 
+
+// ── 🇨🇿 заказы Праги в польской CRM: только для бригады (часы, доплаты, календарь монтажа) ──
+// Хранятся в строке бригады (id=4 → cz), в польские заказы/продажи/аналитику НЕ попадают.
+function CzOrders({K,F,me,onBack}){const cd=K&&K.data;const L=((cd&&cd.cz)||[]).slice().sort((a,b)=>(+b.num||0)-(+a.num||0));
+  const [ed,setEd]=useState(null);const [showDone,setShowDone]=useState(false);
+  const fin=F&&F.fin;const stat=useMemo(()=>{const m={};if(!fin)return m;(fin.tse||[]).forEach(r=>{if(!isCzOrd(r.order))return;const x=m[r.order]=m[r.order]||{h:0,c:0,pw:0};const e=fin.emps.find(e=>e.id===r.emp);x.h+=+r.hours||0;x.c+=(+r.hours||0)*(e?finRateAt(e,r.date):0);});
+    (fin.pw||[]).forEach(r=>{if(!isCzOrd(r.order))return;const x=m[r.order]=m[r.order]||{h:0,c:0,pw:0};x.pw+=+r.amount||0;});return m;},[fin]);
+  const save=()=>{const num=String(ed.num||"").trim();if(!/^\d{1,6}$/.test(num)){window.alert("Номер — только цифры (как в чешской CRM)");return;}
+    if(L.some(x=>x.num===num&&x.id!==ed.id)){window.alert(`Чешский заказ №${num} уже есть`);return;}
+    const o={num,client:String(ed.client||"").trim(),addr:String(ed.addr||"").trim(),note:String(ed.note||"").trim(),done:!!ed.done,by:me};
+    K.op(ed.id?KX.czSet(ed.id,o):KX.czAdd(o));setEd(null);};
+  const V=L.filter(o=>showDone||!o.done);
+  return <div style={{padding:18,display:"flex",flexDirection:"column",gap:14}}>
+    <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
+      <button onClick={onBack} style={{...fBtn(C.muted,false,{padding:"6px 12px"})}}>← Заказы</button>
+      <div style={{fontSize:18,fontWeight:800,color:C.text}}>🇨🇿 Заказы Праги <span style={{fontSize:12,color:C.muted}}>({L.filter(o=>!o.done).length} в работе)</span></div>
+      <label style={{fontSize:12,color:C.muted,display:"flex",alignItems:"center",gap:5,cursor:"pointer"}}><input type="checkbox" checked={showDone} onChange={e=>setShowDone(e.target.checked)}/> показать завершённые</label>
+      <button onClick={()=>setEd({num:"",client:"",addr:"",note:""})} style={fBtn(C.accent,true,{marginLeft:"auto",padding:"8px 14px"})}>＋ Чешский заказ</button></div>
+    <div style={{fontSize:12.5,color:C.muted,lineHeight:1.5,background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:"10px 14px"}}>
+      Эти заказы нужны только бригаде: сборщики выбирают их в приложении («№123 🇨🇿»), пишут на них часы, доплаты и бензин, их можно ставить в календарь монтажа.
+      В польские заказы, продажи, финансы заказов и аналитику они не попадают — польский №123 и чешский №123 🇨🇿 никак не связаны.</div>
+    {!V.length&&<div style={{padding:30,textAlign:"center",color:C.muted}}>Чешских заказов пока нет — нажмите «＋ Чешский заказ».</div>}
+    <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fill,minmax(280px,1fr))",gap:10}}>
+      {V.map(o=>{const st=stat[CZ_PFX+o.num]||{h:0,c:0,pw:0};return <div key={o.id} onClick={()=>setEd({...o})} className="ord-card" style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:14,padding:14,cursor:"pointer",opacity:o.done?.55:1}}>
+        <div style={{display:"flex",alignItems:"baseline",gap:8}}><b style={{fontSize:20,color:C.accent}}>№{o.num}</b><span style={{fontSize:16}}>🇨🇿</span><span style={{flex:1,fontWeight:700,color:C.text,overflow:"hidden",textOverflow:"ellipsis",whiteSpace:"nowrap"}}>{o.client||"—"}</span>{o.done&&<span style={{fontSize:11,color:C.green}}>✓ завершён</span>}</div>
+        {o.addr&&<div style={{fontSize:12,color:C.muted,marginTop:4}}>📍 {o.addr}</div>}{o.note&&<div style={{fontSize:12,color:C.muted,marginTop:2}}>{o.note}</div>}
+        <div style={{display:"flex",gap:14,marginTop:8,fontSize:12,color:C.text}}><span>⏱ <b>{fmtF(st.h,1)} ч</b></span><span>👷 {fmtZ(st.c)}</span>{st.pw>0&&<span>💸 {fmtZ(st.pw)}</span>}</div></div>;})}</div>
+    {ed&&<div onClick={()=>setEd(null)} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",zIndex:200,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+      <div onClick={e=>e.stopPropagation()} style={{...fCard({padding:20}),width:"100%",maxWidth:440}}>
+        <div style={{fontSize:17,fontWeight:900,color:C.text,marginBottom:12}}>{ed.id?`Чешский заказ №${ed.num} 🇨🇿`:"Новый чешский заказ 🇨🇿"}</div>
+        <div style={{display:"grid",gap:10}}>
+          <div><div style={fLbl}>Номер (как в чешской CRM)</div><input autoFocus inputMode="numeric" value={ed.num} onChange={e=>setEd({...ed,num:e.target.value.replace(/\D/g,"").slice(0,6)})} placeholder="123" style={fIn({fontWeight:900,fontSize:16})}/></div>
+          <div><div style={fLbl}>Клиент</div><input value={ed.client||""} onChange={e=>setEd({...ed,client:e.target.value})} placeholder="имя клиента" style={fIn()}/></div>
+          <div><div style={fLbl}>Адрес монтажа</div><input value={ed.addr||""} onChange={e=>setEd({...ed,addr:e.target.value})} placeholder="Praha …" style={fIn()}/></div>
+          <div><div style={fLbl}>Комментарий</div><input value={ed.note||""} onChange={e=>setEd({...ed,note:e.target.value})} placeholder="что делаем" style={fIn()}/></div>
+          {ed.id&&<label style={{fontSize:13,color:C.text,display:"flex",gap:8,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={!!ed.done} onChange={e=>setEd({...ed,done:e.target.checked})}/> Завершён (сборщики больше не увидят его в списке)</label>}</div>
+        <div style={{display:"flex",gap:8,marginTop:16}}>
+          <button onClick={save} onKeyDown={e=>{if(e.key==="Enter")save();}} style={fBtn(C.accent,true,{flex:1,padding:11})}>✓ Сохранить</button>
+          {ed.id&&<button onClick={()=>{if(window.confirm(`Удалить чешский заказ №${ed.num}? Часы, уже записанные на него, останутся в табелях.`)){K.op(KX.czDel(ed.id));setEd(null);}}} style={fBtn(C.red,false,{padding:"11px 14px"})}>Удалить</button>}
+          <button onClick={()=>setEd(null)} style={fBtn(C.muted,false,{padding:"11px 14px"})}>Отмена</button></div></div></div>}
+  </div>;}
 function SettingsPage({db,updateDb,lang,t,srcList,setDomains,currentUser}){
   const ru=lang!=="pl";
   const [name,setName]=useState("");
@@ -11870,7 +11948,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
       {quickBind==='order'&&<>
         <select value={quickOrder||''} onChange={e=>setQuickOrder(e.target.value?Number(e.target.value):null)} style={{...inp,colorScheme:'dark'}}>
           <option value="">— {ru?'заказ':'zamówienie'} —</option>
-          {(orders||[]).filter(o=>o.status!=='done').map(o=><option key={o.id} value={o.id}>№{o.num} · {o.client||'—'}</option>)}
+          {(orders||[]).filter(o=>o.status!=='done').slice().sort(ordByNum).map(o=><option key={o.id} value={o.id}>№{o.num} · {o.client||'—'}</option>)}
         </select>
         <div style={{display:'flex',gap:5,flexWrap:'wrap',alignItems:'center'}}>
           <span style={{fontSize:9,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:0.8,marginRight:2}}>{ru?'Тип':'Typ'}</span>
@@ -12019,7 +12097,7 @@ function DynamicsPage({leads,sales,t,lang,range}){
     {key:"avg",    label:t.dynAvg,    color:C.purple, axis:"avg",  hint:t.dynByCreated},
   ];
 
-  const scoped=mgr==="all"?leads:leads.filter(l=>l.manager===mgr);
+  const scoped=mgr==="all"?leads:leads.filter(l=>mgrIs(l.manager,mgr));
   const scopedSales=mgr==="all"?(sales||[]):(sales||[]).filter(s=>s.manager===mgr);
 
   const data=(()=>{
@@ -12926,7 +13004,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.3 · обед можно закончить раньше</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.4 · правки 10.12 · заказы Праги</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
