@@ -115,6 +115,10 @@ module.exports = async function handler(req, res) {
       try { st.ownHidden = (await sb.hideLead(st.own, "start")) === true; if (!st.ownHidden) st.own = null; }
       catch (e) { st.leadError = String(e.message || e).slice(0, 300); }
     }
+    // чат клиента — в карточку: из CRM потом можно отправить «Пригласить в салон» в этот же чат
+    if (st.own && st.ownHidden && st.tgLinked !== st.own) {
+      try { await sb.setLeadTg(st.own, { chat: chatId, user: st.tgUser || "" }); st.tgLinked = st.own; } catch (e) { /* повторим со следующим сообщением */ }
+    }
     if (msg.voice || msg.audio || msg.video_note) add("(клиент прислал голосовое — ты его не слышишь)");
     if (msg.sticker) add("(клиент прислал стикер)");
     if (msg.video) add("(клиент прислал видео — видео ты не смотришь, попроси фото)");
@@ -232,7 +236,7 @@ module.exports = async function handler(req, res) {
         const res2 = await sb.upsertLead({
           name: (TEST ? "🧪 ТЕСТ · " : "") + name, phone: st.phone || "", lang: CRM_LANG[lang] || "pl", source: "Telegram · Dawid",
           notes: dup + buildLeadNotes(st.brain, st.history, `Telegram${st.tgUser ? " @" + st.tgUser : ""}`), files: st.files, noMatch: true,
-          extra: { dwl: { at: Date.now(), via: "bot" } }, // разговаривал с Dawid → сразу во вкладку «Dawid Leads»
+          extra: { dwl: { at: Date.now(), via: "bot" }, dwTg: { chat: String(chatId), user: st.tgUser || "" } }, // разговаривал с Dawid → сразу во вкладку «Dawid Leads»
           histAction: r.handoff ? "🤖 Dawid (Telegram): клиент просит менеджера" : "🤖 Dawid (Telegram): данные для просчёта собраны",
         });
         st.leadId = res2.id; st.leadNo = res2.leadId; st.leadError = ""; st.synced = st.files.map(f => f.path);

@@ -1003,6 +1003,7 @@ function useDatabase(){
       let out=win;
       // Dawid Leads: отметку не теряем, даже если правка без неё новее (карточку могли открыть до перехода лида)
       if(lose.dwl&&!win.dwl)out={...out,dwl:lose.dwl};
+      if(lose.dwTg&&!win.dwTg)out={...out,dwTg:lose.dwTg};
       if(lose.dwCand&&!win.dwCand)out={...out,dwCand:lose.dwCand};
       if(win.forwardedAt===lose.forwardedAt&&win.manager===lose.manager&&(lose.seenBy||[]).some(x=>!(win.seenBy||[]).includes(x)))
         out={...out,seenBy:[...new Set([...(win.seenBy||[]),...(lose.seenBy||[])])],seenAt:win.seenAt||lose.seenAt};
@@ -4583,7 +4584,7 @@ function waVisit(l,tl,N,G){const d=l.visitDate?new Date(l.visitDate+"T12:00"):nu
   const dd=d?`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")}`:"";const eve=new Date().getHours()>=18;const wd=d?d.getDay():0;
   const map=WA_SALON.map?`\n${WA_SALON.map}`:"";
   if(tl==="ua"){const D=["Неділя","Понеділок","Вівторок","Середа","Четвер","П'ятниця","Субота"],A=["в неділю","в понеділок","у вівторок","в середу","в четвер","в п'ятницю","в суботу"];
-    const who=N.vocUa?`${N.g==="m"?"Пане":N.g==="f"?"Пані":""} ${N.vocUa}`.trim()+", ":"";const hi=(who?who+(eve?"добрий вечір":"добрий день"):(eve?"Добрий вечір":"Добрий день"))+"!";
+    const who=N.vocUa?`${N.vocUa}, `:"";/* украинцам — просто по имени: «Назаре, добрий день!» */const hi=(who?who+(eve?"добрий вечір":"добрий день"):(eve?"Добрий вечір":"Добрий день"))+"!";
     const bye=diff===0?"сьогодні":diff===1?"завтра":d?A[wd]:"‹день›";
     return[`${hi}\nДякую за приємну розмову. Як ми домовилися телефоном, підтверджую дату візиту:\n${d?D[wd]:"‹день›"}, ${dd||"‹дата›"}, о ${t||"‹час›"}\n${WA_SALON.addr}${map}\nЯкщо у Вас щось зміниться, будь ласка, повідомте мені.\nУ вкладенні надсилаю комерційну пропозицію.\nЗ повагою, до зустрічі ${bye}`];}
   if(tl==="cz"){const D=["Neděle","Pondělí","Úterý","Středa","Čtvrtek","Pátek","Sobota"],A=["v neděli","v pondělí","v úterý","ve středu","ve čtvrtek","v pátek","v sobotu"];
@@ -4620,6 +4621,59 @@ function waDrafts(l,scn,tl,mgr){const P=waParse(l,tl);const N=waName(l.name);con
     `Otrzymaliśmy ${G.gen} zapytanie:\n${q(P.info,"informacje o kuchni ze zgłoszenia")}\n${talk} Proszę też o informację, czy zapytanie jest nadal aktualne.`];
   if(scn==="calc")return[`${hi} ${G.sub} zapytanie o wycenę kuchni ${waShapePl(P.shape)} o wymiarach:\n${sides("Strona")}\nMateriał: ${q(P.material,"materiał")}\nProszę o informację, czy zapytanie jest nadal aktualne.`];
   return[`${hi} W nawiązaniu do naszej rozmowy telefonicznej — czekam na informacje potrzebne do wyceny kuchni (wymiary, rzut lub zdjęcia pomieszczenia).\nPrzypominam: jeśli ${G.snd} informacje w ciągu 2 godzin, wycena będzie gotowa jeszcze dzisiaj, najpóźniej jutro.`];}
+// ✈ «Пригласить в салон» — Dawid отправляет клиенту в тот же Telegram-чат: текст подтверждения визита (генератор WhatsApp,
+// сценарий «visit»), видео салона и выбранное КП из файлов карточки. Менеджер проверяет/правит и подтверждает отправку.
+function InviteModal({form,lang,currentUser,onClose,onSent}){const pl=lang==="pl";const L=(ru,p)=>pl?p:ru;
+  const kps=(form.files||[]).filter(f=>f&&f.path&&(f.kp||(/\.pdf$/i.test(f.name||"")&&/(kp|oferta|кп)/i.test(f.name||"")))).slice().sort((a,b)=>(b.at||0)-(a.at||0));
+  const [date,setDate]=useState(form.visitDate||"");const [time,setTime]=useState(form.visitTime||"");
+  const [tl,setTl]=useState(form.clientLang==="pl"?"pl":"ua");const [ed,setEd]=useState(null);
+  const [video,setVideo]=useState(true);const [kp,setKp]=useState(kps[0]?kps[0].path:"");
+  const [stage,setStage]=useState("edit");const [err,setErr]=useState("");
+  const base=waDrafts({...form,visitDate:date,visitTime:time,action:"visit"},"visit",tl,currentUser).join("\n\n");
+  const text=ed!=null?ed:base;const miss=/‹[^›]*›/.test(text);const kpf=kps.find(f=>f.path===kp)||null;
+  const send=async()=>{setStage("sending");setErr("");
+    try{const r=await fetch("/api/tg-invite",{method:"POST",headers:{"Content-Type":"application/json",Authorization:SB_HDR.Authorization},body:JSON.stringify({leadId:form.id,text,video,kpPath:kpf?kpf.path:"",kpName:kpf?kpf.name:""})});
+      const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.message||j.error||("HTTP "+r.status));
+      setStage("done");onSent&&onSent({date,time,sent:j.sent||{},kpName:kpf?kpf.name:""});}
+    catch(e){setErr(String(e.message||e));setStage("edit");}};
+  const B="#5cb8ff";const chip=on=>({padding:"4px 10px",borderRadius:8,border:`1.5px solid ${on?B:C.borderMd}`,background:on?`${B}22`:"transparent",color:on?B:C.muted,fontSize:11.5,fontWeight:700,cursor:"pointer"});
+  const inp={background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:8,padding:"6px 8px",fontSize:13};
+  return <div onClick={e=>{if(e.target===e.currentTarget&&stage!=="sending")onClose();}} style={{position:"fixed",inset:0,background:"rgba(0,0,0,.6)",zIndex:3000,display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+    <div style={{background:C.card||C.surface,border:`1px solid ${B}66`,borderRadius:14,padding:18,width:"min(640px,100%)",maxHeight:"92vh",overflow:"auto",display:"flex",flexDirection:"column",gap:12}}>
+      <div style={{display:"flex",alignItems:"center",gap:8}}><span style={{fontSize:16,fontWeight:800,color:C.text,flex:1}}>✈ {L("Пригласить в салон","Zaproś do salonu")} · {form.name||""}</span>
+        {stage!=="sending"&&<button onClick={onClose} style={{background:"none",border:"none",color:C.muted,fontSize:18,cursor:"pointer"}}>✕</button>}</div>
+      {stage==="done"?<div style={{display:"flex",flexDirection:"column",gap:12,alignItems:"flex-start"}}>
+        <div style={{fontSize:14,color:"#22c55e",fontWeight:800}}>✓ {L("Dawid отправил клиенту в Telegram","Dawid wysłał klientowi na Telegramie")}: {L("текст","tekst")}{video?L(", видео",", wideo"):""}{kpf?L(", КП",", ofertę"):""}</div>
+        <Btn onClick={onClose} small>OK</Btn></div>:<>
+      <div style={{fontSize:12,color:C.muted}}>{L("Dawid отправит это в тот же Telegram-чат, где говорил с клиентом.","Dawid wyśle to na ten sam czat Telegram, w którym rozmawiał z klientem.")}</div>
+      <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
+        <span style={{fontSize:12,fontWeight:700,color:C.text}}>{L("Визит","Wizyta")}:</span>
+        <input type="date" value={date} onChange={e=>{setDate(e.target.value);setEd(null);}} style={inp}/>
+        <input type="time" value={time} onChange={e=>{setTime(e.target.value);setEd(null);}} style={inp}/>
+        <span style={{flex:1}}/>{["ua","pl"].map(k=><button key={k} onClick={()=>{setTl(k);setEd(null);}} style={chip(tl===k)}>{k.toUpperCase()}</button>)}
+      </div>
+      <div>
+        <div style={{display:"flex",alignItems:"center",gap:8,marginBottom:4}}><span style={{fontSize:12,fontWeight:800,color:C.text}}>{L("Сообщение","Wiadomość")}</span>
+          {miss&&<span style={{fontSize:11,color:"#f59e0b",fontWeight:700}}>⚠ {L("заполни то, что в ‹скобках› (дата/время визита)","uzupełnij to, co w ‹nawiasach› (data/godzina wizyty)")}</span>}
+          <span style={{flex:1}}/>{ed!=null&&ed!==base&&<button onClick={()=>setEd(null)} style={{background:"none",border:"none",color:C.muted,fontSize:11,cursor:"pointer"}}>↺ {L("сбросить","resetuj")}</button>}</div>
+        <textarea value={text} onChange={e=>setEd(e.target.value)} rows={Math.min(16,Math.max(6,(text.match(/\n/g)||[]).length+3))} style={{width:"100%",boxSizing:"border-box",background:C.surface,border:`1px solid ${miss?"#f59e0b":C.borderMd}`,color:C.text,borderRadius:9,padding:"8px 10px",fontSize:13,lineHeight:1.45,resize:"vertical",fontFamily:"inherit"}}/>
+      </div>
+      <label style={{display:"flex",alignItems:"center",gap:8,fontSize:13,color:C.text,cursor:"pointer"}}><input type="checkbox" checked={video} onChange={e=>setVideo(e.target.checked)}/>🎬 {L("Видео салона","Wideo salonu")}</label>
+      <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:13,color:C.text}}>📄 {L("КП","Oferta")}:
+        <select value={kp} onChange={e=>setKp(e.target.value)} style={{...inp,maxWidth:"100%",flex:1}}>
+          <option value="">{L("— без КП —","— bez oferty —")}</option>
+          {kps.map(f=><option key={f.path} value={f.path}>{f.name}{f.at?` · ${new Date(f.at).toLocaleString(pl?"pl-PL":"ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`:""}</option>)}
+        </select></div>
+      {!kps.length&&<div style={{fontSize:11.5,color:"#f59e0b"}}>{L("В карточке нет КП. Создай его кнопкой «📄 КП» у просчёта — оно появится здесь.","W karcie nie ma oferty. Utwórz ją przyciskiem «📄 Oferta» przy wycenie — pojawi się tutaj.")}</div>}
+      {kps.length>0&&<div style={{fontSize:11.5,color:C.muted}}>{L("Если меняли просчёт — сначала создай новое КП, чтобы ушла актуальная цена.","Jeśli zmieniano wycenę — najpierw utwórz nową ofertę, żeby wysłać aktualną cenę.")}</div>}
+      {err&&<div style={{fontSize:12.5,color:C.red,fontWeight:700}}>⚠ {err}</div>}
+      <div style={{display:"flex",gap:8,justifyContent:"flex-end",flexWrap:"wrap"}}>
+        {stage==="confirm"?<><span style={{fontSize:12.5,color:C.text,fontWeight:700,alignSelf:"center"}}>{L("Отправить клиенту сейчас?","Wysłać klientowi teraz?")}</span>
+          <Btn onClick={()=>setStage("edit")} variant="ghost" small>{L("Назад","Wstecz")}</Btn><Btn onClick={send} small>✈ {L("Да, отправить","Tak, wyślij")}</Btn></>
+        :<Btn onClick={()=>setStage("confirm")} small disabled={stage==="sending"||miss||!text.trim()}>{stage==="sending"?L("Отправляю…","Wysyłam…"):"✈ "+L("Отправить","Wyślij")}</Btn>}
+      </div></>}
+    </div></div>;}
+
 function WaDraftBox({form,lang,currentUser,srcList,funnels,onKP}){const pl=lang==="pl";const L=(ru,p)=>pl?p:ru;
   const auto=waScenario(form,srcList,funnels);const autoTl=(form.clientLang==="ua")?"ua":(JR_CZ?"cz":"pl");
   const [open,setOpen]=useState(()=>waShouldOpen(form));const [scnS,setScn]=useState(null);const boxRef=useRef(null);const trig=(form.c1==="no"?"c1no":"")+(auto==="visit"?"visit"+form.visitDate+form.visitTime:"");const prevTrig=useRef(trig);
@@ -7399,7 +7453,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
   const [showVisit,setShowVisit]=useState(false);
   const [showPush,setShowPush]=useState(false);
   const [showStickers,setShowStickers]=useState(false);
-  const [calcOpen,setCalcOpen]=useState(null);const [calcKP,setCalcKP]=useState(null);
+  const [calcOpen,setCalcOpen]=useState(null);const [calcKP,setCalcKP]=useState(null);const [invite,setInvite]=useState(false);
   // 🧪 отметка в A/B тесте: пишем в abLog, фиксируем группу, первое действие = первый контакт
   const abLog=(tst,v,a,early,ch)=>{const pl=lang==="pl";const now=Date.now();const me=currentUser&&currentUser!=="all"?currentUser:"?";
     const e={id:now.toString(36)+Math.random().toString(36).slice(2,6),t:tst.id,a,at:now,by:me,...(ch?{ch}:{})};const A=AB_ACT[a]||{};
@@ -7581,7 +7635,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
         <div style={{padding:22}}>
         <div className="ld-head" style={{display:"flex",alignItems:"center",justifyContent:"space-between",gap:12,marginBottom:18,paddingBottom:16,borderBottom:"1px solid rgba(191,164,126,0.2)"}}>
           <div style={{display:"flex",alignItems:"center",gap:14}}><div style={{position:"relative"}}><Avatar name={lead.name||lead.phone} color={QUAL_COLOR[form.qualification]} size={56} noMedal/><div style={{position:"absolute",right:-3,bottom:-3,width:14,height:14,borderRadius:"50%",background:QUAL_COLOR[form.qualification]||C.accent,border:"2px solid #00132f"}}/></div><div><div style={{fontSize:20,fontWeight:900,color:"#fff",letterSpacing:0.2}}>{lead.name||lead.phone}</div><div style={{display:"flex",alignItems:"center",gap:8}}><a className="ld-tel" href={`tel:+${String(lead.phone||"").replace(/\D/g,"")}`} onClick={e=>e.stopPropagation()} style={{fontSize:11,color:C.muted,textDecoration:"none"}}>{lead.phone}</a><button onClick={()=>setShowTask(true)} title={lang==="pl"?"Nowe zadanie":"Новая задача"} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(239,68,68,0.10)",border:"1px solid rgba(239,68,68,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#ef4444",cursor:"pointer"}}>☰ {leadTasks.length>0?leadTasks.length:"+"}</button><button onClick={()=>setShowStickers(true)} title={t.addSticker} style={{display:"inline-flex",alignItems:"center",gap:3,background:"rgba(240,192,64,0.12)",border:"1px solid rgba(240,192,64,0.4)",borderRadius:8,padding:"2px 8px",fontSize:11,fontWeight:700,color:"#f0c040",cursor:"pointer"}}>📝 {(form.stickers&&form.stickers.length)||0}</button></div></div><Badge label={t[form.qualification]} color={QUAL_COLOR[form.qualification]}/></div>
-          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{visCalcs(form.calcs,currentUser).length?` (${visCalcs(form.calcs,currentUser).length})`:""}</Btn>}{CALC_ON&&dawidOK(currentUser)&&<Btn onClick={runDawid} variant="ghost" small disabled={dw.busy}>🤖 {dw.busy?(lang==="pl"?"Dawid liczy…":"Dawid считает…"):(lang==="pl"?"Wycena Dawid":"Просчёт Dawid")}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{onCopy&&!editing&&<Btn onClick={()=>{if(window.confirm(lang==="pl"?`Utworzyć kopię leada ${lead.name||""}? Źródło i dane kontaktowe zostaną skopiowane (nowa sprzedaż temu samemu klientowi).`:`Создать копию лида ${lead.name||""}? Источник и контакты скопируются — для новой продажи тому же клиенту.`))onCopy(lead);}} variant="ghost" small>⧉ {lang==="pl"?"Kopia":"Копия"}</Btn>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
+          <div className="ld-acts" style={{display:"flex",gap:8}}>{CALC_ON&&<Btn onClick={()=>setCalcOpen({})} variant="ghost" small>📐 {lang==="pl"?"Wycena":"Просчёт"}{visCalcs(form.calcs,currentUser).length?` (${visCalcs(form.calcs,currentUser).length})`:""}</Btn>}{CALC_ON&&dawidOK(currentUser)&&<Btn onClick={runDawid} variant="ghost" small disabled={dw.busy}>🤖 {dw.busy?(lang==="pl"?"Dawid liczy…":"Dawid считает…"):(lang==="pl"?"Wycena Dawid":"Просчёт Dawid")}</Btn>}{CALC_ON&&<Btn onClick={()=>setCalcOpen({kind:"szafa"})} variant="ghost" small>🚪 {lang==="pl"?"Szafy":"Шкафы"}</Btn>}{dawidOK(currentUser)&&(form.dwl||form.dwTg)&&<Btn onClick={()=>setInvite(true)} variant="ghost" small>✈ {lang==="pl"?"Zaproś do salonu":"Пригласить в салон"}</Btn>}{!editing?<Btn onClick={()=>setEditing(true)} small>✎ {t.edit}</Btn>:<><Btn onClick={save} small>✓ {t.save}</Btn><Btn onClick={()=>{setEditing(inline&&autoEdit);setForm({...lead});}} variant="ghost" small>{t.cancel}</Btn></>}{onCopy&&!editing&&<Btn onClick={()=>{if(window.confirm(lang==="pl"?`Utworzyć kopię leada ${lead.name||""}? Źródło i dane kontaktowe zostaną skopiowane (nowa sprzedaż temu samemu klientowi).`:`Создать копию лида ${lead.name||""}? Источник и контакты скопируются — для новой продажи тому же клиенту.`))onCopy(lead);}} variant="ghost" small>⧉ {lang==="pl"?"Kopia":"Копия"}</Btn>}{!inline&&<Btn onClick={onClose} variant="ghost" small>✕</Btn>}</div>
         </div>
         {(dw.busy||dw.err||dw.note)&&<div style={{display:"flex",alignItems:"center",gap:10,margin:"-8px 0 14px",padding:"8px 12px",borderRadius:10,border:`1px solid ${dw.err?"rgba(239,68,68,.45)":"rgba(227,184,96,.4)"}`,background:dw.err?"rgba(239,68,68,.08)":"rgba(227,184,96,.07)",fontSize:12,color:dw.err?"#ff7d8c":C.text}}>
           <span>🤖</span><span style={{flex:1}}>{dw.busy?`${lang==="pl"?"Dawid liczy":"Dawid считает"}${dw.step?` · ${dw.step}`:""}… ${lang==="pl"?"(do minuty)":"(до минуты)"}`:(dw.err||dw.note)}</span>
@@ -7731,6 +7785,12 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
       onCancel={()=>{setShowVisit(false);setForm(p=>({...p,score:4,qualification:"qualified"}));}}/>}
     {calcOpen&&(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<WardrobeCalcModal lead={form} calc={calcOpen.calc||null} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)}/>}
     {calcOpen&&!(calcOpen.kind==="szafa"||(calcOpen.calc&&calcOpen.calc.kind==="szafa"))&&<CalcModal lead={form} calc={calcOpen.calc||null} fresh={!!calcOpen.fresh} lang={lang} currentUser={currentUser} onSave={onCalcSave} onClose={()=>setCalcOpen(null)} onKP={c=>setCalcKP({amount:c.disc?c.totalDisc:c.total,stone:c.stone&&c.stone.on?calcNum(c.stone.amt):0,calc:c})}/>}
+    {invite&&<InviteModal form={form} lang={lang} currentUser={currentUser} onClose={()=>setInvite(false)} onSent={({date,time,sent,kpName})=>{const now=Date.now();const pl=lang==="pl";
+      const what=[pl?"tekst":"текст",sent.video?(pl?"wideo":"видео"):"",sent.kp?((pl?"oferta ":"КП ")+(kpName||"")).trim():""].filter(Boolean).join(", ");
+      const h={date:nowStr(),action:`✈ Dawid: ${pl?"zaproszenie do salonu wysłane na Telegramie":"приглашение в салон отправлено в Telegram"} (${what})${date?` · ${date}${time?" "+time:""}`:""}`,by:currentUser||"—"};
+      const vis=date&&(date!==form.visitDate||time!==form.visitTime)?{visitDate:date,visitTime:time}:{};
+      setForm(f=>({...f,...vis,dwInviteAt:now,history:[...(f.history||[]),h]}));
+      updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,...vis,dwInviteAt:now,updatedAt:now,history:[...(l.history||[]),h]}:l)}),true);}}/>}
     {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} calc={calcKP.calc||null} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}
       onSaveFile={async pdf=>{const name=kpFileName(form,calcKP.amount);const meta=await uploadLeadFile(lead.id,new File([pdf],name,{type:"application/pdf"}),{raw:true});
         const fm={...meta,id:Date.now()+Math.random(),by:currentUser||"—",at:Date.now(),kp:true,calcId:calcKP.calc&&calcKP.calc.id};const now=Date.now();const pl=lang==="pl";
@@ -7765,66 +7825,31 @@ function GcalBar({lang}){const pl=lang==="pl";const [st,setSt]=useState(null);co
     <span style={{color:C.dim,fontSize:11}}>{pl?"auto co 2 min":"авто каждые 2 мин · задачи с дедлайном тоже"}</span>
     <button disabled={busy} onClick={run} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"5px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{busy?"⏳":"🔄"} {pl?"Synchronizuj":"Синхронизировать"}</button>
   </div>;}
-// 📅 Google Календарь фирмы во весь экран (адрес — в базе: garnocrm id=7 → gcal.embed, не в коде)
-// Встроенный вид Google только показывает события; «＋ Событие» открывает редактор Google уже с выбранным календарём фирмы.
-// Тёмная тема — инверсия цвета (у Google для встройки своей тёмной темы нет). Режимы встройки Google: месяц / неделя / список.
-function GcalEmbed({lang,full=false}){const pl=lang==="pl";const [cfg,setCfg]=useState(null);
-  const [mode,setMode]=useState(()=>{try{return localStorage.getItem("garno_gcal_mode")||"MONTH";}catch{return "MONTH";}});
-  const [dark,setDark]=useState(()=>{try{return localStorage.getItem("garno_gcal_dark")!=="0";}catch{return true;}});
-  const [edit,setEdit]=useState(false);const [v,setV]=useState("");const [nev,setNev]=useState(null);const [k,setK]=useState(0);const [fs,setFs]=useState(false);
-  const load=async()=>{try{const r=await rowRead(7);setCfg({...(r.data||{})});}catch{setCfg({});}};useEffect(()=>{load();},[]);
+// 📅 Встроенный Google Календарь фирмы (адрес календаря хранится в базе: garnocrm id=7 → gcal.embed, не в коде)
+function GcalEmbed({lang}){const pl=lang==="pl";const [cfg,setCfg]=useState(null);const [open,setOpen]=useState(()=>{try{return localStorage.getItem("garno_gcal_open")!=="0";}catch{return true;}});const [mode,setMode]=useState("WEEK");const [edit,setEdit]=useState(false);const [v,setV]=useState("");
+  const load=async()=>{try{const r=await rowRead(7);setCfg({...(r.data||{}),_ver:r.ver});}catch{setCfg({});}};useEffect(()=>{load();},[]);
   const cal=cfg&&cfg.gcal&&cfg.gcal.embed;
   const saveCal=async()=>{const id=v.trim();for(let i=0;i<3;i++){const r=await rowRead(7);if(await rowWriteCAS(7,{...(r.data||{}),gcal:{...((r.data||{}).gcal||{}),embed:id}},r.ver))break;}setEdit(false);load();};
-  const setM=m=>{setMode(m);try{localStorage.setItem("garno_gcal_mode",m);}catch{}};
-  const setD=d=>{setDark(d);try{localStorage.setItem("garno_gcal_dark",d?"1":"0");}catch{}};
-  useEffect(()=>{if(!fs)return;const h=e=>{if(e.key==="Escape")setFs(false);};window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h);},[fs]);
-  const src=cal?`https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cal)}&ctz=Europe%2FWarsaw&mode=${mode}&showPrint=0&showTitle=0&showTabs=0&showCalendars=0&wkst=2&hl=${pl?"pl":"ru"}&bgcolor=%23ffffff`:"";
-  // новое событие → редактор Google с выбранным календарём фирмы
-  const openNew=()=>{const d=new Date();const iso=d.toISOString().slice(0,10);setNev({title:"",date:iso,from:"10:00",to:"11:00",allDay:false,place:"",desc:""});};
-  const goNew=()=>{const e=nev;const ymd=e.date.replace(/-/g,"");const hm=x=>x.replace(":","")+"00";
-    let dates;if(e.allDay){const n=new Date(e.date+"T12:00");n.setDate(n.getDate()+1);dates=`${ymd}/${n.toISOString().slice(0,10).replace(/-/g,"")}`;}else dates=`${ymd}T${hm(e.from)}/${ymd}T${hm(e.to)}`;
-    const u=`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(e.title||"")}&dates=${dates}&ctz=Europe%2FWarsaw&details=${encodeURIComponent(e.desc||"")}&location=${encodeURIComponent(e.place||"")}${cal?`&src=${encodeURIComponent(cal)}`:""}`;
-    window.open(u,"_blank","noopener");setNev(null);setTimeout(()=>setK(x=>x+1),15000);};
-  const btn=(on,txt,click,title)=><button onClick={click} title={title||""} style={{background:on?`${C.accent}22`:"transparent",border:`1px solid ${on?C.accent:C.border}`,color:on?C.accent:C.muted,borderRadius:8,padding:"5px 11px",fontSize:12,fontWeight:700,cursor:"pointer",whiteSpace:"nowrap"}}>{txt}</button>;
-  const inp={background:"rgba(255,255,255,.05)",border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 10px",color:C.text,fontSize:13,colorScheme:"dark",boxSizing:"border-box"};
-  const box=<div style={fs?{position:"fixed",inset:0,zIndex:2500,background:C.bg||"#020a1e",display:"flex",flexDirection:"column",padding:12}:{display:"flex",flexDirection:"column",height:full?"calc(100vh - 150px)":640,minHeight:480}}>
-    <div style={{display:"flex",alignItems:"center",gap:8,padding:"0 0 10px",flexWrap:"wrap"}}>
-      {cal&&[["MONTH",pl?"Miesiąc":"Месяц"],["WEEK",pl?"Tydzień":"Неделя"],["AGENDA",pl?"Lista":"Список"]].map(([m,l])=>btn(mode===m,l,()=>setM(m)))}
-      {cal&&btn(dark,dark?"🌙 "+(pl?"Ciemny":"Тёмная"):"☀ "+(pl?"Jasny":"Светлая"),()=>setD(!dark))}
-      {cal&&btn(false,"🔄",()=>setK(x=>x+1),pl?"Odśwież":"Обновить")}
+  const tog=()=>{const n=!open;setOpen(n);try{localStorage.setItem("garno_gcal_open",n?"1":"0");}catch{}};
+  const src=cal?`https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cal)}&ctz=Europe%2FWarsaw&mode=${mode}&showPrint=0&showTitle=0&showTabs=0&wkst=2&hl=${pl?"pl":"ru"}`:"";
+  return <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,marginBottom:12,overflow:"hidden"}}>
+    <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",flexWrap:"wrap"}}>
+      <button onClick={tog} style={{background:"transparent",border:"none",color:C.text,fontWeight:800,fontSize:13,cursor:"pointer",padding:0}}>{open?"▾":"▸"} 📅 Google {pl?"Kalendarz firmy":"Календарь фирмы"}</button>
+      {cal&&open&&["DAY","WEEK","MONTH","AGENDA"].map(m=><button key={m} onClick={()=>setMode(m)} style={{background:mode===m?`${C.accent}22`:"transparent",border:`1px solid ${mode===m?C.accent:C.border}`,color:mode===m?C.accent:C.muted,borderRadius:7,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{({DAY:pl?"Dzień":"День",WEEK:pl?"Tydzień":"Неделя",MONTH:pl?"Miesiąc":"Месяц",AGENDA:pl?"Lista":"Список"})[m]}</button>)}
       <div style={{flex:1}}/>
-      {cal&&<button onClick={openNew} style={{background:`linear-gradient(135deg,${C.accent},#d4b896)`,color:"#00132f",border:"none",borderRadius:8,padding:"7px 14px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>＋ {pl?"Wydarzenie w Google":"Событие в Google"}</button>}
-      {cal&&<a href={`https://calendar.google.com/calendar/u/0/r/month`} target="_blank" rel="noreferrer" style={{fontSize:12,color:C.accent,textDecoration:"none",fontWeight:700,padding:"0 4px"}}>{pl?"Google ↗":"Открыть Google ↗"}</a>}
-      {btn(fs,fs?"✕ "+(pl?"Zamknij":"Свернуть"):"⛶ "+(pl?"Pełny ekran":"Во весь экран"),()=>setFs(!fs))}
-      <button onClick={()=>{setV(cal||"");setEdit(e=>!e);}} title={pl?"Adres kalendarza":"Адрес календаря"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:8,padding:"5px 9px",fontSize:12,cursor:"pointer"}}>⚙</button></div>
-    {edit&&<div style={{display:"flex",gap:8,paddingBottom:10,alignItems:"center",flexWrap:"wrap"}}>
-      <input value={v} onChange={e=>setV(e.target.value)} placeholder={pl?"adres kalendarza (e-mail lub ID z ustawień Google)":"адрес календаря (почта или ID из настроек Google)"} style={{...inp,flex:1,minWidth:240}}/>
-      <button onClick={saveCal} style={{background:C.accent,color:"#00132f",border:"none",borderRadius:8,padding:"7px 14px",fontWeight:800,cursor:"pointer"}}>OK</button></div>}
-    {cal?<div style={{flex:1,minHeight:0,borderRadius:12,overflow:"hidden",border:`1px solid ${C.border}`,background:dark?"#0b0b0b":"#fff"}}>
-        <iframe key={k+mode} title="Google Calendar" src={src} style={{border:0,width:"100%",height:"100%",display:"block",filter:dark?"invert(.92) hue-rotate(180deg) saturate(1.15)":"none"}} frameBorder="0"/></div>
-      :<div style={{padding:"18px 4px",fontSize:13,color:C.muted}}>{cfg===null?"…":(pl?"Kalendarz nie jest ustawiony — kliknij ⚙ i wpisz adres.":"Календарь не задан — нажмите ⚙ и впишите адрес календаря.")}</div>}
-    {cal&&<div style={{fontSize:10.5,color:C.dim,paddingTop:6}}>{pl?"Wydarzenia widać, gdy w tej przeglądarce jesteś zalogowany na konto Google z dostępem do kalendarza firmy. Nowe wydarzenie otwiera edytor Google — po zapisaniu pojawi się tutaj.":"События видны, если в этом браузере вы вошли в Google-аккаунт с доступом к календарю фирмы. «＋ Событие» открывает редактор Google с календарём фирмы — после «Сохранить» событие появится здесь (обновится само через 15 с или кнопкой 🔄)."}</div>}
-    {nev&&<div onClick={()=>setNev(null)} style={{position:"fixed",inset:0,zIndex:2600,background:"rgba(0,0,0,.6)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
-      <div onClick={e=>e.stopPropagation()} style={{background:"#0b1f45",border:`1px solid ${C.borderMd||C.border}`,borderRadius:16,padding:20,width:"100%",maxWidth:440,display:"flex",flexDirection:"column",gap:10}}>
-        <div style={{fontSize:17,fontWeight:900,color:C.text}}>＋ {pl?"Wydarzenie w Google Kalendarzu":"Событие в Google Календарь фирмы"}</div>
-        <input autoFocus value={nev.title} onChange={e=>setNev({...nev,title:e.target.value})} placeholder={pl?"Nazwa (np. Pomiar — Kowalski)":"Название (напр. Замер — Kowalski)"} style={inp}/>
-        <div style={{display:"flex",gap:8,alignItems:"center",flexWrap:"wrap"}}>
-          <input type="date" value={nev.date} onChange={e=>setNev({...nev,date:e.target.value})} style={inp}/>
-          {!nev.allDay&&<><input type="time" value={nev.from} onChange={e=>setNev({...nev,from:e.target.value})} style={inp}/><span style={{color:C.muted}}>—</span><input type="time" value={nev.to} onChange={e=>setNev({...nev,to:e.target.value})} style={inp}/></>}
-          <label style={{fontSize:12,color:C.muted,display:"flex",gap:5,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={nev.allDay} onChange={e=>setNev({...nev,allDay:e.target.checked})}/>{pl?"cały dzień":"весь день"}</label></div>
-        <input value={nev.place} onChange={e=>setNev({...nev,place:e.target.value})} placeholder={pl?"Miejsce / adres":"Место / адрес"} style={inp}/>
-        <textarea value={nev.desc} onChange={e=>setNev({...nev,desc:e.target.value})} rows={3} placeholder={pl?"Opis (telefon, numer zamówienia…)":"Описание (телефон, № заказа…)"} style={{...inp,resize:"vertical",fontFamily:"inherit"}}/>
-        <div style={{display:"flex",gap:8,marginTop:4}}><button onClick={goNew} disabled={!nev.title.trim()} style={{flex:1,background:C.accent,color:"#00132f",border:"none",borderRadius:10,padding:11,fontWeight:900,cursor:"pointer",opacity:nev.title.trim()?1:.5}}>{pl?"Dalej → zapisz w Google":"Дальше → сохранить в Google"}</button>
-          <button onClick={()=>setNev(null)} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:10,padding:"11px 14px",cursor:"pointer"}}>{pl?"Anuluj":"Отмена"}</button></div>
-        <div style={{fontSize:10.5,color:C.dim}}>{pl?"Otworzy się Google z wypełnionym wydarzeniem i kalendarzem firmy — kliknij tam «Zapisz».":"Откроется Google с заполненным событием и выбранным календарём фирмы — там нажмите «Сохранить»."}</div></div></div>}
-  </div>;
-  return box;}
+      {cal&&<a href={`https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(cal)}`} target="_blank" rel="noreferrer" style={{fontSize:11.5,color:C.accent,textDecoration:"none",fontWeight:700}}>{pl?"Otwórz w Google ↗":"Открыть в Google ↗"}</a>}
+      <button onClick={()=>{setV(cal||"");setEdit(e=>!e);}} title={pl?"Adres kalendarza":"Адрес календаря"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 8px",fontSize:11,cursor:"pointer"}}>⚙</button></div>
+    {edit&&<div style={{display:"flex",gap:8,padding:"0 12px 10px",alignItems:"center",flexWrap:"wrap"}}>
+      <input value={v} onChange={e=>setV(e.target.value)} placeholder={pl?"adres kalendarza (e-mail lub ID z ustawień Google)":"адрес календаря (почта или ID из настроек Google)"} style={{flex:1,minWidth:240,background:"transparent",border:`1px solid ${C.border}`,borderRadius:8,padding:"6px 10px",color:C.text,fontSize:12.5}}/>
+      <button onClick={saveCal} style={{background:C.accent,color:"#00132f",border:"none",borderRadius:8,padding:"6px 14px",fontWeight:800,cursor:"pointer"}}>OK</button></div>}
+    {open&&(cal?<><iframe title="Google Calendar" src={src} style={{border:0,width:"100%",height:620,display:"block",background:"#fff"}} frameBorder="0" scrolling="no"/>
+        <div style={{fontSize:10.5,color:C.dim,padding:"6px 12px"}}>{pl?"Wydarzenia widać, gdy w tej przeglądarce jesteś zalogowany na konto Google z dostępem do kalendarza firmy.":"События видны, если в этом браузере вы вошли в Google-аккаунт, у которого есть доступ к календарю фирмы (владелец календаря выдаёт доступ в настройках Google Календаря → «Доступ для отдельных пользователей»)."}</div></>
+      :<div style={{padding:"10px 12px 14px",fontSize:12.5,color:C.muted}}>{cfg===null?"…":(pl?"Kalendarz nie jest ustawiony — kliknij ⚙ i wpisz adres.":"Календарь не задан — нажмите ⚙ и впишите адрес календаря.")}</div>)}
+  </div>;}
 function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
   const [calDate,setCalDate]=useState(()=>{const d=new Date();return{year:d.getFullYear(),month:d.getMonth()};});
   const [popup,setPopup]=useState(null);
   const [dayModal,setDayModal]=useState(null); // {date, events[]}
-  const [calTab,setCalTab]=useState(()=>{try{return localStorage.getItem("garno_cal_tab")||"garno";}catch{return "garno";}});
-  const goTab=v=>{setCalTab(v);try{localStorage.setItem("garno_cal_tab",v);}catch{}};
   const prevM=()=>setCalDate(p=>{const m=p.month-1;return m<0?{year:p.year-1,month:11}:{year:p.year,month:m};});
   const nextM=()=>setCalDate(p=>{const m=p.month+1;return m>11?{year:p.year+1,month:0}:{year:p.year,month:m};});
   const dIM=new Date(calDate.year,calDate.month+1,0).getDate();
@@ -7849,17 +7874,9 @@ function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
 
   const MAX_VISIBLE=3; // max events shown in cell before "еще N"
 
-  const calSeg=<div style={{display:"inline-flex",background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:3,gap:3}}>
-    {[["garno","📅 Garno"],["google","G Google"]].map(([k,l])=><button key={k} onClick={()=>goTab(k)} style={{background:calTab===k?`linear-gradient(135deg,${C.accent},#d4b896)`:"transparent",color:calTab===k?"#00132f":C.muted,border:"none",borderRadius:8,padding:"6px 14px",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>{l}</button>)}</div>;
-  if(calTab==="google")return(
-    <div style={{padding:18}}>
-      <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:12}}>{calSeg}<div style={{fontSize:18,fontWeight:700,color:C.text}}>Google {lang==="pl"?"Kalendarz firmy":"Календарь фирмы"}</div></div>
-      <GcalEmbed lang={lang} full/>
-    </div>);
   return(
     <div style={{padding:18}}>
       <div style={{display:"flex",alignItems:"center",gap:12,marginBottom:14}}>
-        {calSeg}
         <button onClick={prevM} style={{background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:8,padding:"7px 14px",cursor:"pointer",fontSize:16,fontWeight:700}}>‹</button>
         <div style={{fontSize:18,fontWeight:700,color:C.text,minWidth:180,textAlign:"center"}}>{mName} {calDate.year}</div>
         <button onClick={nextM} style={{background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:8,padding:"7px 14px",cursor:"pointer",fontSize:16,fontWeight:700}}>›</button>
@@ -7868,6 +7885,7 @@ function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
       </div>
 
       <GcalBar lang={lang}/>
+      <GcalEmbed lang={lang}/>
       {/* CALENDAR GRID */}
       <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden",marginBottom:16}}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",borderBottom:`1px solid ${C.border}`}}>
@@ -13184,7 +13202,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.8 · Google Календарь во весь экран</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.7 · подтверждение визита · Google Календарь · цена в КП</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
