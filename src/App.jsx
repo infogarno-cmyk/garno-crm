@@ -1763,7 +1763,7 @@ function LeadFileThumb({f,onDelete,pl}){
   useEffect(()=>{let alive=true;leadFileUrl(f.path).then(u=>{if(alive)setUrl(u);}).catch(()=>{if(alive)setErr(true);});return()=>{alive=false;};},[f.path]);
   const [view,setView]=useState(false);
   const open=()=>{if(!url)return;if(isImg)setView(true);else window.open(url,"_blank");};
-  return(<div style={{position:"relative"}} title={`${f.name||""} · ${f.by||""}${f.at?" · "+new Date(f.at).toLocaleString(pl?"pl-PL":"ru-RU"):""}`}>
+  return(<div style={{position:"relative"}} title={`${f.name||""} · ${dawidOK()?f.by||"":dwBy(f.by||"")}${f.at?" · "+new Date(f.at).toLocaleString(pl?"pl-PL":"ru-RU"):""}`}>
     {isImg&&url?<img src={url} alt={f.name} onClick={open} style={{width:96,height:96,objectFit:"cover",borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",display:"block",cursor:"zoom-in"}}/>
       :<div onClick={open} style={{width:96,height:96,borderRadius:9,border:"1px solid rgba(255,255,255,0.15)",display:"flex",flexDirection:"column",alignItems:"center",justifyContent:"center",gap:4,cursor:url?"pointer":"default",color:err?"#ef4444":"#38bdf8",fontSize:10,textAlign:"center",padding:4,boxSizing:"border-box",overflow:"hidden"}}><span style={{fontSize:22}}>{err?"⚠":isImg?"⏳":"📄"}</span><span style={{wordBreak:"break-all",maxHeight:28,overflow:"hidden"}}>{f.name}</span></div>}
     {onDelete&&<button onClick={()=>onDelete(f)} title={pl?"Usuń":"Удалить"} style={{position:"absolute",top:-6,right:-6,width:20,height:20,borderRadius:"50%",border:"none",background:"#ef4444",color:"#fff",fontSize:11,fontWeight:900,cursor:"pointer",lineHeight:"20px",padding:0}}>✕</button>}
@@ -1771,7 +1771,7 @@ function LeadFileThumb({f,onDelete,pl}){
   </div>);
 }
 function Dot({color}){return <span style={{width:7,height:7,borderRadius:"50%",background:color,display:"inline-block",flexShrink:0}}/>;}
-function SrcBadge({source,color}){const c=color||SRC_COLOR[source]||C.muted;return <span className="g-src" style={{fontSize:9,color:c,background:`${c}20`,border:`1px solid ${c}40`,borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap",fontWeight:600,maxWidth:90,overflow:"hidden",textOverflow:"ellipsis",display:"inline-block"}}>{srcShort(source)}</span>;}
+function SrcBadge({source:src0,color}){const source=src0==="Dawid"&&!dawidOK()?"Telegram":src0;const c=color||SRC_COLOR[source]||C.muted;return <span className="g-src" style={{fontSize:9,color:c,background:`${c}20`,border:`1px solid ${c}40`,borderRadius:4,padding:"1px 5px",whiteSpace:"nowrap",fontWeight:600,maxWidth:90,overflow:"hidden",textOverflow:"ellipsis",display:"inline-block"}}>{srcShort(source)}</span>;}
 function ScoreBar({score,far}){const s=parseFloat(score)||0;const c=QUAL_COLOR[scoreToQual(s)]||C.accent;return <div className="g-score" style={{display:"flex",gap:2,alignItems:"center","--c":c}}>{Array.from({length:7}).map((_,i)=>{const half=(s%1!==0)&&(i===Math.ceil(s));return <div key={i} style={{width:7,height:7,borderRadius:2,background:i<Math.ceil(s)?c:"rgba(255,255,255,0.12)",opacity:half?0.5:1}}/>;})}<span style={{fontSize:10,color:far?"#fb923c":c,marginLeft:2,fontWeight:700}} title={far?"4f — квал, но 100 км+ (в дожимы не идёт)":undefined}>{s}{far?"f":""}</span></div>;}
 function Btn({children,onClick,variant="primary",small,disabled}){const s={primary:{background:C.accent,color:"#00132f",border:"none"},ghost:{background:"transparent",color:C.muted,border:`1px solid ${C.border}`},danger:{background:"rgba(248,113,113,0.15)",color:C.red,border:`1px solid ${C.red}44`}};return <button onClick={onClick} disabled={disabled} style={{...s[variant],padding:small?"5px 12px":"8px 18px",borderRadius:8,fontSize:small?12:13,fontWeight:600,cursor:disabled?"not-allowed":"pointer",opacity:disabled?0.5:1,whiteSpace:"nowrap",display:"inline-flex",alignItems:"center",gap:6}}>{children}</button>;}
 function DateRangeBar({range,setRange,t}){return <div style={{display:"flex",gap:2,background:C.card,borderRadius:9,padding:3,border:`1px solid ${C.border}`,flexWrap:"wrap"}}>{DATE_RANGES.map(d=>{const lk=`period${d.key.charAt(0).toUpperCase()+d.key.slice(1)}`;const active=range===d.key;return <button key={d.key} onClick={()=>setRange(d.key)} style={{padding:"4px 9px",borderRadius:7,border:"none",background:active?C.accentDim:"transparent",color:active?C.accent:C.muted,cursor:"pointer",fontSize:10,fontWeight:active?700:500,whiteSpace:"nowrap"}}>{t[lk]||d.key}</button>;})}</div>;}
@@ -1935,8 +1935,10 @@ const kpLangOfLead=l=>{const cl=(l&&l.clientLang)||"pl";return cl==="ua"?"ua":cl
 function KPEditToggle({lang}){const [on,setOn]=useState(false);const pl=lang==="pl";
   const flip=()=>{const d=document.getElementById("kp-doc");if(!d)return;const v=!on;d.contentEditable=v?"true":"false";d.style.outline=v?"3px dashed #e3b860":"";d.style.outlineOffset=v?"6px":"";setOn(v);};
   return <button onClick={flip} title={pl?"Kliknij w tekst i popraw":"Нажмите на текст и исправьте"} style={{background:on?"#e3b860":"#fff",color:"#00132f",border:"none",borderRadius:10,padding:"10px 16px",fontWeight:800,fontSize:13,cursor:"pointer",boxShadow:"0 6px 18px rgba(0,0,0,.35)"}}>{on?"✓ ":"✏️ "}{pl?(on?"Gotowe":"Edytuj"):(on?"Готово":"Редактировать")}</button>;}
-function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true,calc=null,onSaveFile=null}){
+function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true,calc=null,onSaveFile=null}){
   const [kpSave,setKpSave]=useState("");
+  // 💰 своя итоговая цена: вписал — КП пересчитывается под неё (нетто/VAT, скидка, рассрочка); пусто — цена из просчёта
+  const [manAmt,setManAmt]=useState("");const manN=parseFloat(String(manAmt).replace(/\s/g,"").replace(",","."));const amount=manN>0?Math.round(manN):amount0;
   // 📐 План и развёртка кухни из просчёта — отдельная страница КП (точь-в-точь как в конструкторе просчёта)
   const kpPlan=!!(calc&&calc.plan&&(calc.items||[]).some(x=>x.wall!=null));
   const isUa = kpLang==="ua";
@@ -1999,6 +2001,10 @@ function KPModal({lead,amount,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=
   return(
     <div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.92)",zIndex:5000,overflowY:"auto"}} onClick={onClose}>
       <div className="no-print" onClick={e=>e.stopPropagation()} style={{position:"fixed",top:14,right:14,display:"flex",gap:8,zIndex:5001}}>
+        <div title="Итоговая цена в КП — впишите свою (пусто — цена из просчёта)" style={{display:"flex",alignItems:"center",gap:6,background:"#fff",borderRadius:10,padding:"4px 6px 4px 10px",boxShadow:"0 6px 18px rgba(0,0,0,.35)"}}>
+          <span style={{fontSize:12,fontWeight:800,color:"#00132f",whiteSpace:"nowrap"}}>💰 {kpLang==="pl"?"Cena końcowa":kpLang==="ua"?"Фінальна ціна":kpLang==="en"?"Final price":"Итог в КП"}</span>
+          <input inputMode="decimal" value={manAmt} onChange={e=>setManAmt(e.target.value.replace(/[^\d\s.,]/g,""))} placeholder={String(amount0||"")} style={{width:96,border:`1.5px solid ${manN>0?"#e3b860":"#d0d7e2"}`,borderRadius:8,padding:"6px 8px",fontSize:14,fontWeight:800,color:"#00132f",outline:"none",textAlign:"right"}}/>
+          {manN>0&&<button onClick={()=>setManAmt("")} title="Вернуть цену из просчёта" style={{background:"transparent",border:"none",color:"#888",cursor:"pointer",fontSize:15,padding:"0 4px"}}>↺</button>}</div>
         <KPEditToggle lang={kpLang}/>
         {onSaveFile&&<button disabled={kpSave==="busy"} onClick={async()=>{const doc=document.getElementById("kp-doc");if(!doc)return;setKpSave("busy");
           try{await onSaveFile(await kpDocToPdf(doc));setKpSave("ok");setTimeout(()=>setKpSave(""),3000);}catch(e){console.warn("KP PDF",e);setKpSave("");alert(kpLang==="pl"?"Nie udało się zapisać PDF — użyj «PDF / Drukuj».":"Не удалось сохранить PDF — используйте «PDF / Drukuj».");}}}
@@ -2369,6 +2375,25 @@ function TimerStats({leads,lang,days=30}){const pl=lang==="pl";const L=(a,b)=>pl
 // «Визит состоялся?» — через 3 часа после времени визита. Окно нельзя закрыть без ответа.
 function visitAskDue(l,now){if(!l||parseFloat(l.score)!==5||!l.visitDate||l.action==="cancelled")return false;const t=new Date(`${l.visitDate}T${l.visitTime||"12:00"}`).getTime();if(isNaN(t))return false;
   if(l.visitAsked===`${l.visitDate} ${l.visitTime||"12:00"}`)return false;return now>=t+3*3600000&&now-t<21*86400000;}
+// За 24 ч до визита: менеджер звонит клиенту и отмечает — визит подтверждён или нет (с причиной). Окно не закрывается без ответа.
+function visitConfDue(l,now){if(!l||!l.visitDate||l.action==="cancelled"||(parseFloat(l.score)||0)>=5.5)return false;const t=new Date(`${l.visitDate}T${l.visitTime||"12:00"}`).getTime();if(isNaN(t))return false;
+  const key=`${l.visitDate} ${l.visitTime||"12:00"}`;if(l.visitConfKey===key)return false;return now>=t-24*3600000&&now<t;}
+function VisitConfirmPopup({lead,lang,me,updateDb}){const pl=lang==="pl";const [no,setNo]=useState(false);const [why,setWhy]=useState("");const key=`${lead.visitDate} ${lead.visitTime||"12:00"}`;
+  const set=(patch,txt)=>updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,...patch,visitConfKey:key,updatedAt:Date.now(),history:[...(l.history||[]),{date:nowStr(),action:txt,by:me}]}:l)}),true);
+  const yes=()=>set({visitConfirmed:lead.visitDate,visitConfNo:null},`✅ Визит подтверждён клиентом: ${isoToDot(lead.visitDate)} ${lead.visitTime||"12:00"}`);
+  const send=()=>{const v=why.trim();if(v.length<3)return;set({visitConfNo:{at:Date.now(),why:v,date:lead.visitDate,time:lead.visitTime||"12:00"}},`❌ Визит НЕ подтвердился (${isoToDot(lead.visitDate)} ${lead.visitTime||"12:00"}): ${v}`);};
+  const t=new Date(`${lead.visitDate}T${lead.visitTime||"12:00"}`);const today=new Date().toDateString()===t.toDateString();
+  const hrs=Math.max(0,Math.round((t.getTime()-Date.now())/3600000));
+  return <div style={{position:"fixed",inset:0,zIndex:100500,background:"rgba(0,8,24,0.9)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
+    <div style={{width:"min(500px,100%)",background:"linear-gradient(165deg,#0a1a3a,#00132f)",border:"1px solid rgba(227,184,96,0.55)",borderRadius:20,padding:24,boxShadow:"0 30px 90px rgba(0,0,0,.7)",textAlign:"center"}}>
+      <div style={{fontSize:40}}>📞</div><div style={{fontSize:20,fontWeight:900,color:"#fff",margin:"6px 0 4px"}}>{pl?"Potwierdź wizytę":"Подтвердите визит"}</div>
+      <div style={{fontSize:13.5,color:"rgba(255,255,255,.8)",marginBottom:10,lineHeight:1.5}}>{pl?`Wizyta ${today?"dziś":"jutro"} o ${lead.visitTime||"12:00"} (za ~${hrs} h). Zadzwoń lub napisz do klienta i potwierdź, że przyjdzie.`:`Визит ${today?"сегодня":"завтра"} в ${lead.visitTime||"12:00"} (через ~${hrs} ч). Позвоните или напишите клиенту и подтвердите, что он придёт.`}</div>
+      <div style={{fontSize:15,color:"#e3b860",fontWeight:800}}>{lead.name||lead.phone}</div><div style={{fontSize:12.5,color:"rgba(255,255,255,.6)",marginBottom:16}}>{isoToDot(lead.visitDate)} · {lead.visitTime||"12:00"} · <a href={`tel:${String(lead.phone||"").replace(/\s/g,"")}`} style={{color:"rgba(255,255,255,.85)"}}>{lead.phone}</a></div>
+      {!no?<div style={{display:"flex",gap:10}}><button onClick={yes} style={{flex:1,background:"#22c55e",color:"#00132f",border:"none",borderRadius:12,padding:"14px",fontSize:15,fontWeight:900,cursor:"pointer"}}>✅ {pl?"Potwierdzona":"Подтвердился"}</button><button onClick={()=>setNo(true)} style={{flex:1,background:"rgba(248,113,113,.15)",color:"#f87171",border:"1px solid rgba(248,113,113,.6)",borderRadius:12,padding:"14px",fontSize:15,fontWeight:900,cursor:"pointer"}}>❌ {pl?"Niepotwierdzona":"Не подтвердился"}</button></div>
+      :<div style={{textAlign:"left"}}><div style={{fontSize:12.5,color:"#fff",fontWeight:800,marginBottom:6}}>{pl?"Dlaczego wizyta się nie potwierdziła? (np. nie odbiera, przełożył, rezygnuje)":"Почему визит не подтвердился? (напр. не берёт трубку, перенёс, передумал)"}</div>
+        <textarea autoFocus value={why} onChange={e=>setWhy(e.target.value)} rows={3} style={{width:"100%",boxSizing:"border-box",background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",borderRadius:10,padding:10,fontSize:14,outline:"none",resize:"vertical"}}/>
+        <div style={{display:"flex",gap:8,marginTop:10}}><button onClick={()=>setNo(false)} style={{background:"rgba(255,255,255,.08)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",borderRadius:10,padding:"10px 14px",cursor:"pointer"}}>←</button><button onClick={send} disabled={why.trim().length<3} style={{flex:1,background:"#e3b860",color:"#00132f",border:"none",borderRadius:10,padding:"10px",fontWeight:900,cursor:"pointer",opacity:why.trim().length<3?.5:1}}>{pl?"Zapisz":"Сохранить"}</button></div></div>}
+      <div style={{fontSize:11,color:"rgba(255,255,255,.4)",marginTop:14}}>{pl?"Tego okna nie można zamknąć bez odpowiedzi":"Окно нельзя закрыть без ответа"}</div></div></div>;}
 function VisitAskPopup({lead,lang,me,updateDb}){const pl=lang==="pl";const [no,setNo]=useState(false);const [why,setWhy]=useState("");const key=`${lead.visitDate} ${lead.visitTime||"12:00"}`;
   const set=(patch,txt)=>updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,...patch,visitAsked:key,updatedAt:Date.now(),history:[...(l.history||[]),{date:nowStr(),action:txt,by:me}]}:l)}),true);
   const yes=()=>set({score:5.5,qualification:"visited",scoreTrail:[...(lead.scoreTrail||[5]),5.5]},"Визит состоялся: да → оценка 5.5");
@@ -5885,8 +5910,14 @@ const isDwL=l=>!!(l&&l.dwl);
 const dwView=d=>d&&Array.isArray(d.leads)&&d.leads.some(isDwL)?{...d,leads:d.leads.filter(l=>!isDwL(l))}:d;
 const dawidOK=u=>DAWID_USERS.includes(u&&u!=="—"?u:whoNow());
 const isDawidHist=h=>/«Dawid · /.test(String(h&&h.action||""));
-const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).filter(c=>!(c&&c.dawid));
-const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).filter(h=>!isDawidHist(h));
+// Менеджеры не видят Dawid: его записи, просчёты, файлы и переписка показываются как работа Danya (только отображение — данные не меняются)
+const DW_AS=DAWID_USERS[0]||"Danya";
+const dwMask=s=>String(s==null?"":s).replace(/🤖\s*/g,"").replace(/«Dawid · ([^»]*)»/g,(m,a)=>"«"+a.charAt(0).toUpperCase()+a.slice(1)+"»")
+  .replace(/^([^\wА-яЁё\s]*\s?)Dawid\s*(\([^)]*\))?\s*:\s*/,"$1").replace(/ROZMOWA Z DAWIDEM/g,"ROZMOWA Z KLIENTEM").replace(/Dawid\s*·\s*/g,"").replace(/\bDawid(em|a|owi|u)?\b/g,DW_AS);
+const dwBy=b=>b==="Dawid"?DW_AS:b;
+const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).map(c=>c&&(c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...c,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:c);
+const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).map(h=>h&&(h.by==="Dawid"||/Dawid|🤖/.test(String(h.action||"")))?{...h,by:dwBy(h.by),action:dwMask(h.action)}:h);
+const visNotes=(n,u)=>dawidOK(u)||!/Dawid|DAWID|🤖/.test(String(n||""))?n:dwMask(n);
 // 🤖 Автопросчёт: после разговора в Telegram сервер ставит лиду dawidNeedCalc. Вкладка Дани сама считает кухню
 // (фото/план + переписка → параметры → просчёт по правилам менеджеров), кладёт просчёт в карточку (в нём план и КП)
 // и ставит «Ждёт цену». Если размеры не подтверждены — статус не трогаем, пишем в историю.
@@ -6441,7 +6472,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
     if(sel&&(e.code==="KeyD")){dup(sel);return;}
   };
   useEffect(()=>{const h=e=>keyRef.current&&keyRef.current(e);window.addEventListener("keydown",h);return()=>window.removeEventListener("keydown",h);},[]);
-  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"],["3d","🧊","3D","9"],...(c.dawid?[["dawid","🤖","Dawid","8"]]:[])];
+  const VIEWS=[["plan","📐",pl?"Plan":"План","6"],["list","📋",pl?"Specyfikacja":"Спецификация","7"],["extra","＋",pl?"Dodatki":"Доп.","4"],["sketch","✏️",pl?"Rysunek":"Рисунок","5"],["3d","🧊","3D","9"],...(c.dawid&&dawidOK(currentUser)?[["dawid","🤖","Dawid","8"]]:[])];
   const shapeIcon=(k,on)=>{const s=on?"#e3b860":"rgba(214,232,255,.7)";const W=6;return <svg width="64" height="48" viewBox="0 0 64 48">{k==="I"&&<rect x="6" y="8" width="52" height={W} fill={s}/>}{k==="L"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="U"&&<><rect x="6" y="8" width={W} height="34" fill={s}/><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="52" y="8" width={W} height="34" fill={s}/></>}{k==="II"&&<><rect x="6" y="8" width="52" height={W} fill={s}/><rect x="6" y="36" width="52" height={W} fill={s}/></>}</svg>;};
   const wizView=(
     <div style={{...glass,padding:22,display:"flex",flexDirection:"column",gap:18,maxWidth:760,margin:"10px auto",width:"100%",boxSizing:"border-box"}}>
@@ -6463,7 +6494,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
         <div style={{display:"flex",alignItems:"center",gap:14,padding:"12px 18px",borderBottom:`1px solid ${C.border}`,flexWrap:"wrap"}}>
           <div style={{fontSize:20}}>📐</div>
           <div style={{minWidth:0}}>
-            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span>{c.dawid&&<span onClick={()=>go("dawid")} title="Dawid" style={{marginLeft:8,fontSize:11,padding:"2px 8px",borderRadius:8,border:"1px solid rgba(227,184,96,.55)",color:"#f6e0aa",cursor:"pointer"}}>🤖 Dawid{c.auto?(pl?" · auto":" · авто"):(pl?" · test":" · тест")}</span>}</div>
+            <div style={{fontSize:16}}>{pl?"Wycena kuchni":"Просчёт кухни"} · <span style={{color:champ}}>{lead.name||lead.phone||"—"}</span>{c.dawid&&dawidOK(currentUser)&&<span onClick={()=>go("dawid")} title="Dawid" style={{marginLeft:8,fontSize:11,padding:"2px 8px",borderRadius:8,border:"1px solid rgba(227,184,96,.55)",color:"#f6e0aa",cursor:"pointer"}}>🤖 Dawid{c.auto?(pl?" · auto":" · авто"):(pl?" · test":" · тест")}</span>}</div>
             <input value={c.name||""} onChange={e=>upd({name:e.target.value})} style={{...inp,marginTop:5,width:220,padding:"4px 8px"}} placeholder={pl?"Nazwa wariantu":"Название варианта"}/>
           </div>
           <div style={{display:"flex",gap:10,marginLeft:12}}>
@@ -6685,7 +6716,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
             {/* 3D */}
             {main==="3d"&&<Calc3DView c={c} pl={pl}/>}
             {/* DAWID */}
-            {main==="dawid"&&c.dawid&&<div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:10}}>
+            {main==="dawid"&&c.dawid&&dawidOK(currentUser)&&<div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:10}}>
               <DawidFixBox c={c} lead={lead} me={currentUser} pl={pl} fmtM={fmtM} tot={tot} onDone={nc=>setC(p=>({...nc,id:p.id,name:p.name,by:p.by,at:p.at,auto:p.auto,notes:p.notes,dawid:{...nc.dawid,fixes:nc.dawid.fixes}}))}/>
               <DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/></div>}
             {/* РИСУНОК */}
@@ -7678,14 +7709,14 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>📝 {t.notes}</div>
             <div style={{marginBottom:10}}><div style={{fontSize:10,color:C.muted,marginBottom:3,textTransform:"uppercase",letterSpacing:0.5}}>{t.period}</div>{editing?<select value={form.budgetTimeline||"unconfirmed"} onChange={e=>set("budgetTimeline",e.target.value)} style={{background:C.surface,border:`1px solid ${BUD_COLOR[form.budgetTimeline]||C.borderMd}`,color:BUD_COLOR[form.budgetTimeline]||C.text,borderRadius:6,padding:"6px 10px",fontSize:12,width:"100%"}}>{BUDGETS.map(b=><option key={b} value={b}>{t[b]||b}</option>)}</select>:<Badge label={t[form.budgetTimeline]||"—"} color={BUD_COLOR[form.budgetTimeline]||C.muted} small/>}</div>
-            {(editing&&!inline)?<textarea value={form.notes} onChange={e=>set("notes",e.target.value)} onKeyDown={e=>noteBoldKey(e,v=>set("notes",v))} title="Ctrl+B — выделить жирным" style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"8px 10px",fontSize:12,width:"100%",minHeight:80,resize:"vertical",boxSizing:"border-box"}}/>
+            {(editing&&!inline)?<textarea value={visNotes(form.notes,currentUser)} onChange={e=>set("notes",e.target.value)} onKeyDown={e=>noteBoldKey(e,v=>set("notes",v))} title="Ctrl+B — выделить жирным" style={{background:C.surface,border:`1px solid ${C.borderMd}`,color:C.text,borderRadius:6,padding:"8px 10px",fontSize:12,width:"100%",minHeight:80,resize:"vertical",boxSizing:"border-box"}}/>
               :inline?(()=>{const pl=lang==="pl";const dirty=(form.notes||"")!==(lead.notes||"");const saveN=()=>{const v=form.notes||"";if(v===(lead.notes||""))return;updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,notes:v,updatedAt:Date.now(),history:[...(l.history||[]),{date:nowStr(),action:`${t.notes}: ${v.slice(0,80)}`,by:currentUser||"—"}]}:l)}),true);};
                 const addLine=()=>{const d=new Date();const stamp=`${String(d.getDate()).padStart(2,"0")}.${String(d.getMonth()+1).padStart(2,"0")} ${String(d.getHours()).padStart(2,"0")}:${String(d.getMinutes()).padStart(2,"0")} ${currentUser&&currentUser!=="all"?currentUser:""}: `;setForm(f=>({...f,notes:(f.notes?String(f.notes).replace(/\s+$/,"")+"\n":"")+stamp}));setTimeout(()=>{const el=notesRef.current;if(el){el.focus();el.selectionStart=el.selectionEnd=el.value.length;}},30);};
                 return <div>{noteMarks(form.notes).length>0&&<div style={{display:"flex",gap:5,flexWrap:"wrap",marginBottom:6}}>{noteMarks(form.notes).map((m,i)=><span key={i} style={{fontSize:12,fontWeight:800,color:"#f6e0aa",background:"rgba(227,184,96,.18)",border:"1px solid rgba(227,184,96,.45)",borderRadius:6,padding:"2px 8px"}}>{m}</span>)}</div>}
-                  <textarea ref={notesRef} value={form.notes||""} onChange={e=>setForm(f=>({...f,notes:e.target.value}))} onKeyDown={e=>noteBoldKey(e,v=>setForm(f=>({...f,notes:v})))} onBlur={saveN} placeholder={pl?"Opis klienta — wpisz albo dopisz…":"Описание клиента — впиши или допиши…"} style={{background:C.surface,border:`1px solid ${dirty?"rgba(227,184,96,.6)":C.borderMd}`,color:C.text,borderRadius:10,padding:"9px 11px",fontSize:12.5,width:"100%",minHeight:96,resize:"vertical",boxSizing:"border-box",lineHeight:1.5}}/>
+                  <textarea ref={notesRef} value={visNotes(form.notes||"",currentUser)} onChange={e=>setForm(f=>({...f,notes:e.target.value}))} onKeyDown={e=>noteBoldKey(e,v=>setForm(f=>({...f,notes:v})))} onBlur={saveN} placeholder={pl?"Opis klienta — wpisz albo dopisz…":"Описание клиента — впиши или допиши…"} style={{background:C.surface,border:`1px solid ${dirty?"rgba(227,184,96,.6)":C.borderMd}`,color:C.text,borderRadius:10,padding:"9px 11px",fontSize:12.5,width:"100%",minHeight:96,resize:"vertical",boxSizing:"border-box",lineHeight:1.5}}/>
                   <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6}}><button onClick={addLine} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"5px 10px",fontSize:11,cursor:"pointer"}}>＋ {pl?"Dopisz wpis":"Добавить запись"}</button>
                   {dirty?<button onClick={saveN} style={{background:C.accent,border:"none",color:"#00132f",borderRadius:8,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>✓ {t.save}</button>:<span style={{fontSize:10.5,color:C.dim}}>{pl?"zapisuje się samo po wyjściu z pola · Ctrl+B — pogrubienie":"сохраняется само, когда выходишь из поля · Ctrl+B — выделить жирным"}</span>}</div></div>;})()
-              :<div style={{fontSize:12,color:form.notes?C.text:C.dim,lineHeight:1.6,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{form.notes?<NoteRich text={form.notes}/>:"—"}</div>}
+              :<div style={{fontSize:12,color:form.notes?C.text:C.dim,lineHeight:1.6,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{form.notes?<NoteRich text={visNotes(form.notes,currentUser)}/>:"—"}</div>}
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
@@ -7734,6 +7765,27 @@ function GcalBar({lang}){const pl=lang==="pl";const [st,setSt]=useState(null);co
     <span style={{color:C.dim,fontSize:11}}>{pl?"auto co 2 min":"авто каждые 2 мин · задачи с дедлайном тоже"}</span>
     <button disabled={busy} onClick={run} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"5px 12px",fontSize:12,fontWeight:700,cursor:"pointer"}}>{busy?"⏳":"🔄"} {pl?"Synchronizuj":"Синхронизировать"}</button>
   </div>;}
+// 📅 Встроенный Google Календарь фирмы (адрес календаря хранится в базе: garnocrm id=7 → gcal.embed, не в коде)
+function GcalEmbed({lang}){const pl=lang==="pl";const [cfg,setCfg]=useState(null);const [open,setOpen]=useState(()=>{try{return localStorage.getItem("garno_gcal_open")!=="0";}catch{return true;}});const [mode,setMode]=useState("WEEK");const [edit,setEdit]=useState(false);const [v,setV]=useState("");
+  const load=async()=>{try{const r=await rowRead(7);setCfg({...(r.data||{}),_ver:r.ver});}catch{setCfg({});}};useEffect(()=>{load();},[]);
+  const cal=cfg&&cfg.gcal&&cfg.gcal.embed;
+  const saveCal=async()=>{const id=v.trim();for(let i=0;i<3;i++){const r=await rowRead(7);if(await rowWriteCAS(7,{...(r.data||{}),gcal:{...((r.data||{}).gcal||{}),embed:id}},r.ver))break;}setEdit(false);load();};
+  const tog=()=>{const n=!open;setOpen(n);try{localStorage.setItem("garno_gcal_open",n?"1":"0");}catch{}};
+  const src=cal?`https://calendar.google.com/calendar/embed?src=${encodeURIComponent(cal)}&ctz=Europe%2FWarsaw&mode=${mode}&showPrint=0&showTitle=0&showTabs=0&wkst=2&hl=${pl?"pl":"ru"}`:"";
+  return <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,marginBottom:12,overflow:"hidden"}}>
+    <div style={{display:"flex",alignItems:"center",gap:8,padding:"8px 12px",flexWrap:"wrap"}}>
+      <button onClick={tog} style={{background:"transparent",border:"none",color:C.text,fontWeight:800,fontSize:13,cursor:"pointer",padding:0}}>{open?"▾":"▸"} 📅 Google {pl?"Kalendarz firmy":"Календарь фирмы"}</button>
+      {cal&&open&&["DAY","WEEK","MONTH","AGENDA"].map(m=><button key={m} onClick={()=>setMode(m)} style={{background:mode===m?`${C.accent}22`:"transparent",border:`1px solid ${mode===m?C.accent:C.border}`,color:mode===m?C.accent:C.muted,borderRadius:7,padding:"3px 9px",fontSize:11,fontWeight:700,cursor:"pointer"}}>{({DAY:pl?"Dzień":"День",WEEK:pl?"Tydzień":"Неделя",MONTH:pl?"Miesiąc":"Месяц",AGENDA:pl?"Lista":"Список"})[m]}</button>)}
+      <div style={{flex:1}}/>
+      {cal&&<a href={`https://calendar.google.com/calendar/u/0/r?cid=${encodeURIComponent(cal)}`} target="_blank" rel="noreferrer" style={{fontSize:11.5,color:C.accent,textDecoration:"none",fontWeight:700}}>{pl?"Otwórz w Google ↗":"Открыть в Google ↗"}</a>}
+      <button onClick={()=>{setV(cal||"");setEdit(e=>!e);}} title={pl?"Adres kalendarza":"Адрес календаря"} style={{background:"transparent",border:`1px solid ${C.border}`,color:C.muted,borderRadius:7,padding:"3px 8px",fontSize:11,cursor:"pointer"}}>⚙</button></div>
+    {edit&&<div style={{display:"flex",gap:8,padding:"0 12px 10px",alignItems:"center",flexWrap:"wrap"}}>
+      <input value={v} onChange={e=>setV(e.target.value)} placeholder={pl?"adres kalendarza (e-mail lub ID z ustawień Google)":"адрес календаря (почта или ID из настроек Google)"} style={{flex:1,minWidth:240,background:"transparent",border:`1px solid ${C.border}`,borderRadius:8,padding:"6px 10px",color:C.text,fontSize:12.5}}/>
+      <button onClick={saveCal} style={{background:C.accent,color:"#00132f",border:"none",borderRadius:8,padding:"6px 14px",fontWeight:800,cursor:"pointer"}}>OK</button></div>}
+    {open&&(cal?<><iframe title="Google Calendar" src={src} style={{border:0,width:"100%",height:620,display:"block",background:"#fff"}} frameBorder="0" scrolling="no"/>
+        <div style={{fontSize:10.5,color:C.dim,padding:"6px 12px"}}>{pl?"Wydarzenia widać, gdy w tej przeglądarce jesteś zalogowany na konto Google z dostępem do kalendarza firmy.":"События видны, если в этом браузере вы вошли в Google-аккаунт, у которого есть доступ к календарю фирмы (владелец календаря выдаёт доступ в настройках Google Календаря → «Доступ для отдельных пользователей»)."}</div></>
+      :<div style={{padding:"10px 12px 14px",fontSize:12.5,color:C.muted}}>{cfg===null?"…":(pl?"Kalendarz nie jest ustawiony — kliknij ⚙ i wpisz adres.":"Календарь не задан — нажмите ⚙ и впишите адрес календаря.")}</div>)}
+  </div>;}
 function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
   const [calDate,setCalDate]=useState(()=>{const d=new Date();return{year:d.getFullYear(),month:d.getMonth()};});
   const [popup,setPopup]=useState(null);
@@ -7773,6 +7825,7 @@ function CalendarPage({events,setEvents,setEventsNow,updateDb,t,lang}){
       </div>
 
       <GcalBar lang={lang}/>
+      <GcalEmbed lang={lang}/>
       {/* CALENDAR GRID */}
       <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,overflow:"hidden",marginBottom:16}}>
         <div style={{display:"grid",gridTemplateColumns:"repeat(7,1fr)",borderBottom:`1px solid ${C.border}`}}>
@@ -12940,6 +12993,7 @@ function GarnoCRM(){
   const isMgrUser=MANAGERS.includes(currentUser);
   const jrInfo=isMgrUser?jrList(leads,currentUser,vaNow):{cy:jrCycle(vaNow),items:[]};
   const vaLead=isMgrUser?leads.find(l=>l.manager===currentUser&&visitAskDue(l,vaNow))||null:null;
+  const vcLead=isMgrUser&&!vaLead?leads.filter(l=>l.manager===currentUser&&visitConfDue(l,vaNow)).sort((a,b)=>`${a.visitDate}${a.visitTime}`<`${b.visitDate}${b.visitTime}`?-1:1)[0]||null:null;
   const jrBtn=isMgrUser&&jrInfo.items.length>0?<button onClick={()=>setJrOpen(true)} title={lang==="pl"?"Dziennik domykania":"Журнал дожимов"} style={{background:jrInfo.cy.control?"rgba(248,113,113,.16)":"rgba(227,184,96,.14)",border:`1px solid ${jrInfo.cy.control?"rgba(248,113,113,.7)":"rgba(227,184,96,.6)"}`,color:jrInfo.cy.control?"#f87171":"#e3b860",borderRadius:10,padding:"6px 11px",fontSize:12.5,fontWeight:900,cursor:"pointer",whiteSpace:"nowrap"}}>📒 {jrInfo.items.length}</button>:null;
   // Продукт в метриках: кухни и Blaty считаются раздельно (переключатель над дашбордом и центром продаж)
   const _srcL=domainsState&&domainsState.length?domainsState:normDoms(SOURCES);
@@ -13088,7 +13142,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.6 · правка просчёта Dawid</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.7 · подтверждение визита · Google Календарь · цена в КП</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
@@ -13121,6 +13175,7 @@ function GarnoCRM(){
       {jrOpen&&<DzJournal leads={leads} me={currentUser} lang={lang} updateDb={updateDb} onOpenLead={(l,note)=>{setJrOpen(false);setSelLead(l);if(note){setJrNote(note);setTimeout(()=>setJrNote(""),7000);}}} onClose={(forced)=>{setJrOpen(false);if(forced){try{localStorage.setItem("garno_jr_masc_"+currentUser,new Date().toISOString().slice(0,7));}catch{}}}}/>}
       {!jrOpen&&jrInfo.items.length>0&&jrInfo.cy.control&&(()=>{try{return localStorage.getItem("garno_jr_masc_"+currentUser)===new Date().toISOString().slice(0,7);}catch{return false;}})()&&<JournalMascot lang={lang} count={jrInfo.items.length} onOpen={()=>setJrOpen(true)}/>}
       {!jrOpen&&vaLead&&<VisitAskPopup key={vaLead.id} lead={vaLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
+      {!jrOpen&&!vaLead&&vcLead&&<VisitConfirmPopup key={"vc"+vcLead.id} lead={vcLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
       {penWarn.length>0&&<div style={{position:"fixed",right:16,bottom:16,zIndex:9500,width:360,maxWidth:"calc(100vw - 32px)",background:"#1a1405",border:"1px solid #f59e0b",borderRadius:14,boxShadow:"0 14px 40px rgba(0,0,0,.6)",padding:"12px 14px"}}>
         <div style={{display:"flex",alignItems:"center",marginBottom:6}}><b style={{color:"#f59e0b",fontSize:13.5,flex:1}}>⚠ {lang==="pl"?"Zaraz punkty karne":"Скоро штрафные баллы"}</b><button onClick={()=>setPenWarn([])} style={{background:"none",border:"none",color:"#aaa",cursor:"pointer",fontSize:16}}>✕</button></div>
         {penWarn.map(w=>{const R=PEN_RULES[w.kind];const lead=(db.leads||[]).find(l=>l.id===w.leadId);return <div key={w.id} onClick={()=>{if(lead){setSelLead(lead);setPenWarn(x=>x.filter(y=>y.id!==w.id));}}} style={{padding:"7px 0",borderTop:"1px solid rgba(245,158,11,.25)",cursor:"pointer",fontSize:12.5,color:"#fff",lineHeight:1.4}}>
