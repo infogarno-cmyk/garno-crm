@@ -2008,7 +2008,7 @@ function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,pr
           {manN>0&&<button onClick={()=>setManAmt("")} title="Вернуть цену из просчёта" style={{background:"transparent",border:"none",color:"#888",cursor:"pointer",fontSize:15,padding:"0 4px"}}>↺</button>}</div>
         <KPEditToggle lang={kpLang}/>
         {onSaveFile&&<button disabled={kpSave==="busy"} onClick={async()=>{const doc=document.getElementById("kp-doc");if(!doc)return;setKpSave("busy");
-          try{await onSaveFile(await kpDocToPdf(doc));setKpSave("ok");setTimeout(()=>setKpSave(""),3000);}catch(e){console.warn("KP PDF",e);setKpSave("");alert(kpLang==="pl"?"Nie udało się zapisać PDF — użyj «PDF / Drukuj».":"Не удалось сохранить PDF — используйте «PDF / Drukuj».");}}}
+          try{await onSaveFile(await kpDocToPdf(doc),amount,amount!==amount0);setKpSave("ok");setTimeout(()=>setKpSave(""),3000);}catch(e){console.warn("KP PDF",e);setKpSave("");alert(kpLang==="pl"?"Nie udało się zapisać PDF — użyj «PDF / Drukuj».":"Не удалось сохранить PDF — используйте «PDF / Drukuj».");}}}
           style={{background:kpSave==="ok"?"#22c55e":"rgba(255,255,255,0.12)",color:"#fff",border:"1px solid rgba(255,255,255,0.3)",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer"}}>
           {kpSave==="busy"?"⏳ …":kpSave==="ok"?(kpLang==="pl"?"✓ Zapisano w karcie":"✓ Сохранено в карточку"):(kpLang==="pl"?"📎 Do karty leada":"📎 В карточку лида")}</button>}
         <button onClick={()=>{
@@ -4662,7 +4662,7 @@ function InviteModal({form,lang,currentUser,onClose,onSent}){const pl=lang==="pl
       <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap",fontSize:13,color:C.text}}>📄 {L("КП","Oferta")}:
         <select value={kp} onChange={e=>setKp(e.target.value)} style={{...inp,maxWidth:"100%",flex:1}}>
           <option value="">{L("— без КП —","— bez oferty —")}</option>
-          {kps.map(f=><option key={f.path} value={f.path}>{f.name}{f.at?` · ${new Date(f.at).toLocaleString(pl?"pl-PL":"ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`:""}</option>)}
+          {kps.map((f,i)=><option key={f.path} value={f.path}>{i===0?"🆕 ":""}{f.name}{f.at?` · ${new Date(f.at).toLocaleString(pl?"pl-PL":"ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}`:""}</option>)}
         </select></div>
       {!kps.length&&<div style={{fontSize:11.5,color:"#f59e0b"}}>{L("В карточке нет КП. Создай его кнопкой «📄 КП» у просчёта — оно появится здесь.","W karcie nie ma oferty. Utwórz ją przyciskiem «📄 Oferta» przy wycenie — pojawi się tutaj.")}</div>}
       {kps.length>0&&<div style={{fontSize:11.5,color:C.muted}}>{L("Если меняли просчёт — сначала создай новое КП, чтобы ушла актуальная цена.","Jeśli zmieniano wycenę — najpierw utwórz nową ofertę, żeby wysłać aktualną cenę.")}</div>}
@@ -7801,10 +7801,10 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
       setForm(f=>({...f,...vis,dwInviteAt:now,history:[...(f.history||[]),h]}));
       updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,...vis,dwInviteAt:now,updatedAt:now,history:[...(l.history||[]),h]}:l)}),true);}}/>}
     {calcKP&&<KPModal lead={form} amount={calcKP.amount} stoneAmt={calcKP.stone||0} calc={calcKP.calc||null} lang={kpLangOf()} vatOn={true} onClose={()=>setCalcKP(null)}
-      onSaveFile={async pdf=>{const name=kpFileName(form,calcKP.amount);const meta=await uploadLeadFile(lead.id,new File([pdf],name,{type:"application/pdf"}),{raw:true});
-        const fm={...meta,id:Date.now()+Math.random(),by:currentUser||"—",at:Date.now(),kp:true,calcId:calcKP.calc&&calcKP.calc.id};const now=Date.now();const pl=lang==="pl";
+      onSaveFile={async (pdf,amt,manual)=>{const A=Math.round(+amt||calcKP.amount||0);const name=kpFileName(form,A); /* цена в имени — та, что в КП (в т.ч. вписанная вручную) */const meta=await uploadLeadFile(lead.id,new File([pdf],name,{type:"application/pdf"}),{raw:true});
+        const fm={...meta,id:Date.now()+Math.random(),by:currentUser||"—",at:Date.now(),kp:true,kpAmount:A,...(manual?{kpManual:true}:{}),calcId:calcKP.calc&&calcKP.calc.id};const now=Date.now();const pl=lang==="pl";
         setForm(f=>({...f,files:[...(f.files||[]),fm]}));
-        updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,files:[...(l.files||[]),fm],updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`📄 ${pl?"Oferta (PDF) zapisana w plikach":"КП (PDF) сохранено в «Фото / файлы»"}: ${name}`,by:currentUser||"—"}]}:l)}),true);}}/>}
+        updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,files:[...(l.files||[]),fm],updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`📄 ${pl?"Oferta (PDF) zapisana w plikach":"КП (PDF) сохранено в «Фото / файлы»"}: ${name}${manual?(pl?" · cena wpisana ręcznie":" · цена вписана вручную"):""}`,by:currentUser||"—"}]}:l)}),true);}}/>}
     {showStickers&&<StickerModal lead={form} t={t} currentUser={currentUser} onSave={addStickerLD} onDelete={deleteStickerLD} onClose={()=>setShowStickers(false)}/>}
     {showTask&&<TaskModal task={{status:"todo",assignee:creatorLD||"—"}} onSave={addTaskForLead} onClose={()=>setShowTask(false)} t={t} taskTypes={taskTypes} leads={[]} onAddType={addTypeLD} presetLead={lead} lang={lang}/>}
     {showPush&&<PushModal lead={form} t={t} initDate={form.pushDate} initTime={form.pushTime}
@@ -13276,7 +13276,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.9 · Dawid-лид → общий поток · события в Google</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.10 · КП: цена в имени файла · свежее КП в приглашении</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
