@@ -7,8 +7,6 @@ import { askDawid } from "./dawid/client.js";
 import DawidTab from "./dawid/DawidTab.jsx";
 import DawidChatTest from "./dawid/ChatTest.jsx";
 import { renderKitchen3D } from "./dawid/kitchen3d.js";
-// 🗓 Планировщик монтажей (src/montage)
-import MontagePlannerUI from "./montage/Planner.jsx";
 // Фото для КП. Импорт «целиком»: если в kpPhotos.js какого-то фото нет — сборка не падает, просто без этого фото.
 import * as KP_PHOTOS from "./kpPhotos.js";
 const IMG_KRONOSPAN=KP_PHOTOS.IMG_KRONOSPAN||"",IMG_FRONTY=KP_PHOTOS.IMG_FRONTY||"",IMG_HETTICH=KP_PHOTOS.IMG_HETTICH||"",IMG_HANDSHAKE=KP_PHOTOS.IMG_HANDSHAKE||"",IMG_SHOWROOM1=KP_PHOTOS.IMG_SHOWROOM1||"",IMG_TEAM=KP_PHOTOS.IMG_TEAM||"",IMG_RODA=KP_PHOTOS.IMG_RODA||"",IMG_MAP=KP_PHOTOS.IMG_MAP||"",IMG_OLEH=KP_PHOTOS.IMG_OLEH||"",IMG_DMYTRO=KP_PHOTOS.IMG_DMYTRO||"",IMG_PATRYK=KP_PHOTOS.IMG_PATRYK||"";
@@ -11136,14 +11134,14 @@ const crewStatus=(shifts,now)=>{const L=shifts||[];const open=L.find(s=>s.open);
 const CREW_ST={work:["На смене","#22c55e"],lunch:["Обед","#f59e0b"],off:["Не работает","#ef4444"]};
 
 // ═══ ПАНЕЛЬ «БРИГАДА» (CRM) ═══
-function CrewPage({db,updateDb,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
+function CrewPage({db,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
   useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),20000);return()=>clearInterval(id);},[]);useEffect(()=>{K.live();},[tab,now]);
   if(!CREW_ADMIN.includes(currentUser))return <div style={{padding:30,color:C.muted}}>Раздел доступен администраторам: {CREW_ADMIN.join(", ")}.</div>;
   if(!unl)return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
   const fin=F.fin;const cd=K.data;if(!fin||!cd)return <div className="fin-g" style={{padding:30,color:C.muted}}><FinStyle/>Загружаю бригаду…</div>;
   const emps=fin.emps.filter(e=>e.active!==false&&e.role!=="manager");const shifts=crewAllShifts(cd.ev,now);
   const onShift=emps.filter(e=>crewStatus(shifts[e.id],now)!=="off").length;
-  const TT={live:["🟢","Сейчас",onShift],log:["📒","Журнал смен"],money:["💰","Часы и деньги"],stats:["📊","Аналитика"],plan:["🗓","Планировщик монтажей"],emps:["👷","Сборщики, ставки, PIN"]};
+  const TT={live:["🟢","Сейчас",onShift],log:["📒","Журнал смен"],money:["💰","Часы и деньги"],stats:["📊","Аналитика"],plan:["📅","Календарь монтажа"],emps:["👷","Сборщики, ставки, PIN"]};
   return <div className="fin-g" style={{paddingBottom:60}}><FinStyle/>
     <TabBar tabs={Object.entries(TT).map(([key,[icon,label,count]])=>({key,icon,label,count}))} active={tab} onChange={setTab}/>
     <div style={{padding:"16px 18px",maxWidth:1500}}>
@@ -11153,7 +11151,7 @@ function CrewPage({db,updateDb,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang=
     {tab==="live"&&<CrewLive emps={emps} shifts={shifts} cd={cd} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="log"&&<CrewLog emps={emps} shifts={shifts} cd={cd} K={K} now={now} me={currentUser} fin={fin} db={db}/>}
     {tab==="money"&&<CrewMoney emps={emps} shifts={shifts} fin={fin} F={F} K={K} db={db} me={currentUser} now={now} onOpenOrder={onOpenOrder}/>}
-    {tab==="plan"&&<MontagePlanner db={db} updateDb={updateDb} F={F} K={K} currentUser={currentUser} onOpenOrder={onOpenOrder}/>}
+    {tab==="plan"&&<MontageCal db={db} F={F} K={K} currentUser={currentUser} embedded/>}
     {tab==="stats"&&<CrewStats emps={emps} shifts={shifts} cd={cd} fin={fin} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="emps"&&<div><div style={{fontSize:12.5,color:C.muted,margin:"4px 0 10px",lineHeight:1.5}}>PIN — личный пароль сборщика для входа в приложение смен ({location.origin}/#smena). Ставка — PLN/ч, действует с указанной даты. Роль «менеджер салона» в бригаду не попадает.</div><FinEmps fin={fin} F={F}/></div>}
   </div></div>;}
@@ -11310,9 +11308,7 @@ const [per,setPer]=useState(()=>fHalf(fToday()));const [mode,setMode]=useState("
 const CAL_WD=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const calMon=d=>{const x=new Date(d+"T12:00");const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return fIso(x);};
 const calAdd=(d,k)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+k);return fIso(x);};
-function MontagePage(p){return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1800}}><FinStyle/><MontagePlanner {...p}/></div>;}
-// Новый планировщик (11.12.2026) вместо MontageCal; старый календарь остаётся в коде для отката.
-function MontagePlanner(p){const kit={C,fBtn,fIn,CrewAva,crewColorOf,crewAllShifts,KX,useIsMobile,CREW_ADMIN,fmtZ,nowStr};return <MontagePlannerUI {...p} kit={kit}/>;}
+function MontagePage(p){return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1600}}><FinStyle/><MontageCal {...p}/></div>;}
 function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
   const can=CREW_ADMIN.includes(currentUser);const cd=K.data;const fin=F.fin;
   const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
@@ -13302,7 +13298,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.13 · планировщик монтажей (Бригада → Планировщик)</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.12 · копия Dawid-лида — полностью от Danya</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
@@ -13321,8 +13317,8 @@ function GarnoCRM(){
           {page==="orders"     && <OrdersPage db={db} updateDb={updateDb} leads={leads} sales={sales} tasks={tasks} currentUser={currentUser} lang={lang} t={t} onOpenLead={setSelLead} mgr={mgr} F={F} K={K} focusNum={orderFocus} onFocused={()=>setOrderFocus(null)}/>}
           {page==="finance"    && <FinancePage db={db} F={F} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
           {page==="timesheets" && <TimesheetsPage db={db} F={F} currentUser={currentUser} lang={lang} updateDb={updateDb} onOpenLead={setSelLead}/>}
-          {page==="crew"&&crewOpen() && <CrewPage db={db} updateDb={updateDb} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
-          {page==="montage"&&crewOpen() && <MontagePage db={db} updateDb={updateDb} F={F} K={K} currentUser={currentUser} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
+          {page==="crew"&&crewOpen() && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
+          {page==="montage"&&crewOpen() && <MontagePage db={db} F={F} K={K} currentUser={currentUser}/>}
           
           {ALERTS_PAGE_ON&&page==="alerts"     && <AlertsPage chatHistory={chatHist} setChatHistory={setChatHistory} tasks={tasks} updateDb={updateDb} currentUser={currentUser} t={t} lang={lang} leads={leads} onOpenLead={setSelLead} onGoTasks={()=>setPage("tasks")}/>}
           {(page==="salescenter"||page==="funnel"||page==="analytics")&& <SalesCenterTabs goals={db.goals||[]} initialTab={page==="salescenter"?"center":"funnel"} srcList={srcList} funnels={db.funnels||[]} leads={mLeads} sales={mSales} tasks={tasks} chatHistory={chatHist} currentUser={currentUser} t={t} lang={lang} onOpenLead={setSelLead} updateDb={updateDb} setPage={setPage} setSales={setSales} setSalesNow={setSalesNow}/>}
