@@ -6023,7 +6023,7 @@ function dwHealKp(db,updateDb,now){
 // ❓ Уточнения клиенту: Dawid не считает «как думает» — если после чтения карточки остались вопросы или размеры не подтверждены,
 // он сам спрашивает клиента в том же Telegram-чате (api/tg-ask.js; не больше 2 заходов, до 3 вопросов, без цен). Ответ клиента
 // запускает пересчёт. За 24 ч ответа нет — в историю лида: нужен звонок менеджера.
-const DW_ASK_MAX=2,DW_ASK_WAIT_MS=24*3600000;
+const DW_ASK_MAX=1,DW_ASK_WAIT_MS=24*3600000;
 const dwAskList=(c,ok)=>{const d=(c&&c.dawid)||{};const q=[...((d.params&&d.params.questions)||d.questions||[])].map(x=>String(x||"").trim()).filter(Boolean);
   if(!ok&&!q.length)q.push("Подтвердите, пожалуйста, длины стен кухни и её форму");return [...new Set(q)].slice(0,3);};
 const dwCanAsk=l=>{const a=(l&&l.dawidAsk)||{};return !!(l&&(l.dwl||(l.dwTg&&l.dwTg.chat)))&&(a.n||0)<DW_ASK_MAX&&!(a.at&&!a.answeredAt);};

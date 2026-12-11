@@ -15,7 +15,7 @@ const sb = require("../lib/sb.js");
 
 const SB_URL = process.env.SUPABASE_URL || "https://bnyjwjuejrfalbubdbcv.supabase.co";
 const SB_KEY = process.env.SUPABASE_ANON_KEY || "sb_publishable_frwr6x08dbBL1tfFlkb9iw_-egAa2Cm";
-const MAX_ROUNDS = 2, MAX_Q = 3, GAP_MS = 3600e3;
+const MAX_ROUNDS = 1, MAX_Q = 2, GAP_MS = 3600e3;
 const PRICE = /\d[\d\s.,]*\s?(zł|zl|pln|грн|uah|eur|€|\$)/i;
 const LEAK = /служебн|\bCRM\b/i;   // пересказ служебной заметки клиенту
 
