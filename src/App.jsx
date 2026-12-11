@@ -5976,13 +5976,29 @@ const dwBy=b=>b==="Dawid"?DW_AS:b;
 const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).map(c=>c&&(c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...c,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:c);
 const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).map(h=>h&&(h.by==="Dawid"||/Dawid|🤖/.test(String(h.action||"")))?{...h,by:dwBy(h.by),action:dwMask(h.action)}:h);
 // копия Dawid-лида для общего потока: всё от имени Danya, без вкладки Dawid; исходник остаётся в «Dawid Leads» (dwCopy → id копии)
-function dwHandoffCopy(l,nextNum,id){const now=Date.now();
+function dwHandoffCopy(l,nextNum,id){return dwScrub(dwHandoffCopy0(l,nextNum,id));}
+function dwHandoffCopy0(l,nextNum,id){const now=Date.now();
   const H=(l.history||[]).map(h=>h&&(h.by==="Dawid"||/Dawid|🤖/.test(String(h.action||"")))?{...h,by:dwBy(h.by),action:dwMask(h.action)}:h);
   const {dwl,dwCand,dawidNeedCalc,dawidCalcLock,dawidCalcTries,dwCopy,...rest}=l;
   return {...rest,id,leadId:makeLeadId(nextNum,l.createdAt),dwFrom:l.id,source:l.source==="Dawid"?"Telegram":l.source,notes:dwMask(l.notes||""),
     calcs:(l.calcs||[]).map(c=>{if(!c)return c;const {auto,autoSig,...r}=c;return (c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...r,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:r;}),
     files:(l.files||[]).map(f=>f&&f.by==="Dawid"?{...f,by:DW_AS}:f),stickers:(l.stickers||[]).map(x=>x&&x.by==="Dawid"?{...x,by:DW_AS,text:dwMask(x.text)}:x),
     quoteReadyBy:dwBy(l.quoteReadyBy),updatedAt:now,history:H.some(h=>h&&new RegExp(`Менеджер: .*→ ${l.manager}$`).test(String(h.action||"")))?H:[...H,{date:nowStr(),action:`Менеджер: ${DW_AS} → ${l.manager}`,by:DW_AS}]};}
+// Глубокая чистка копии: все строки и поля «by» — без Dawid (имена → Danya, служебные поля dawid* и calc.dawid убираем).
+// Пути/ссылки файлов не трогаем. dwDirty — остались ли следы (по нему копии дочищаются автоматически).
+const DW_KEEP=new Set(["path","url","src","thumb","dwTg","dwFrom"]);
+const dwText=v=>{let s=String(v);const talk=/(^|\n)\s*(Klient|Клиент|Клієнт|Client)\s*:/i.test(s);
+  s=s.replace(/🤖\s*/g,"").replace(/«Dawid · ([^»]*)»/g,(m,a)=>"«"+a.charAt(0).toUpperCase()+a.slice(1)+"»")
+   .replace(/—\s*DAWID\s*·\s*/g,"— ").replace(/ROZMOWA Z DAWIDEM/gi,"ROZMOWA Z KLIENTEM").replace(/Dawid\s*·\s*/g,"")
+   .replace(/(^|\n)([ \t]*)Dawid\s*(\([^)]*\))?\s*:\s*/g,(m,a,b)=>talk?`${a}${b}${DW_AS}: `:`${a}${b}`)
+   .replace(/DAWID[A-ZĄĘÓŁŚŻŹĆŃ]*/g,DW_AS.toUpperCase()).replace(/dawid[a-ząęółśżźćń]*/gi,DW_AS).replace(/[Дд]авид[а-яё]*/gi,"Даня");
+  return s;};
+const dwScrub=(v,k)=>{if(v==null)return v;if(typeof v==="string")return DW_KEEP.has(k)?v:dwText(v);
+  if(Array.isArray(v))return v.map(x=>dwScrub(x,k));
+  if(typeof v==="object"){const o={};for(const [kk,x] of Object.entries(v)){if(/^dawid/i.test(kk))continue;o[kk]=DW_KEEP.has(kk)?x:dwScrub(x,kk);}return o;}
+  return v;};
+const dwDirty=l=>{if(!l)return false;let bad=false;const walk=(v,k)=>{if(bad||v==null)return;if(typeof v==="string"){if(!DW_KEEP.has(k)&&/dawid|🤖|давид/i.test(v))bad=true;return;}
+  if(Array.isArray(v)){v.forEach(x=>walk(x,k));return;}if(typeof v==="object")for(const [kk,x] of Object.entries(v)){if(/^dawid/i.test(kk)){bad=true;return;}if(!DW_KEEP.has(kk))walk(x,kk);}};walk(l,"");return bad;};
 const dwNeedsCopy=l=>l&&l.dwl&&l.manager&&MANAGERS.includes(l.manager)&&l.manager!==DW_AS&&(!l.dwCopy||l.dwCopy.mgr!==l.manager);
 const visNotes=(n,u)=>dawidOK(u)||!/Dawid|DAWID|🤖/.test(String(n||""))?n:dwMask(n);
 // 🤖 Автопросчёт: после разговора в Telegram сервер ставит лиду dawidNeedCalc. Вкладка Дани сама считает кухню
@@ -12880,7 +12896,9 @@ function GarnoCRM(){
   const {db:dbAll,status,syncLabel,syncError,refresh,updateDb,setDomains,domainsState}=useDatabase();
   const db=useMemo(()=>dwView(dbAll),[dbAll]); // весь CRM видит базу без лидов «Dawid Leads»
   // Dawid-лид передали менеджеру → копия в общий поток, закреплена за ним, без следов Dawid (делает вкладка Dawid-пользователя)
-  useEffect(()=>{if(!dbAll||!dawidOK())return;const L=(dbAll.leads||[]).filter(dwNeedsCopy);if(!L.length)return;
+  useEffect(()=>{if(!dbAll||!dawidOK())return;const L=(dbAll.leads||[]).filter(dwNeedsCopy);
+    if((dbAll.leads||[]).some(x=>x&&x.dwFrom&&dwDirty(x)))updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x&&x.dwFrom&&dwDirty(x)?{...dwScrub(x),updatedAt:Date.now()}:x)}),true); // дочистка старых копий
+    if(!L.length)return;
     updateDb(p=>{let leads=(p.leads||[]).slice();let nn=p.nextNum||1;
       L.forEach(o=>{const i=leads.findIndex(x=>x&&x.id===o.id);if(i<0)return;const l=leads[i];if(!dwNeedsCopy(l))return;const now=Date.now();
         if(l.dwCopy&&leads.some(x=>x&&x.id===l.dwCopy.id)){ // уже копировали — меняем менеджера у копии
@@ -13280,7 +13298,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.11 · 2-й контакт: таймер 8 ч, просрочка 15 баллов</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.12 · копия Dawid-лида — полностью от Danya</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
