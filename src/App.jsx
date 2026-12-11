@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 // 🤖 Dawid — автопросчёт кухни (src/dawid)
 import { buildDawidCalc, paramsFromNotes } from "./dawid/engine.js";
-import { askDawid } from "./dawid/client.js";
+import { askDawid, askClientTg } from "./dawid/client.js";
 import DawidTab from "./dawid/DawidTab.jsx";
 import DawidChatTest from "./dawid/ChatTest.jsx";
 import { renderKitchen3D } from "./dawid/kitchen3d.js";
@@ -6020,6 +6020,13 @@ function dwHealKp(db,updateDb,now){
   updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==dup.id)return x;const d2=dwKpDedupe(x.files,x.deletedFiles);
     return d2?{...x,files:d2.files,deletedFiles:d2.deletedFiles,updatedAt:Date.now(),history:[...(x.history||[]),{date:nowStr(),action:"🧹 Dawid: лишнее КП убрано из «Фото / файлов» (оставлено последнее)",by:"Dawid"}]}:x;})}),true);
   setTimeout(()=>dd.drop.forEach(f=>f&&f.path&&deleteLeadFile(f.path)),4000);return true;}
+// ❓ Уточнения клиенту: Dawid не считает «как думает» — если после чтения карточки остались вопросы или размеры не подтверждены,
+// он сам спрашивает клиента в том же Telegram-чате (api/tg-ask.js; не больше 2 заходов, до 3 вопросов, без цен). Ответ клиента
+// запускает пересчёт. За 24 ч ответа нет — в историю лида: нужен звонок менеджера.
+const DW_ASK_MAX=2,DW_ASK_WAIT_MS=24*3600000;
+const dwAskList=(c,ok)=>{const d=(c&&c.dawid)||{};const q=[...((d.params&&d.params.questions)||d.questions||[])].map(x=>String(x||"").trim()).filter(Boolean);
+  if(!ok&&!q.length)q.push("Подтвердите, пожалуйста, длины стен кухни и её форму");return [...new Set(q)].slice(0,3);};
+const dwCanAsk=l=>{const a=(l&&l.dawidAsk)||{};return !!(l&&(l.dwl||(l.dwTg&&l.dwTg.chat)))&&(a.n||0)<DW_ASK_MAX&&!(a.at&&!a.answeredAt);};
 async function dawidAutoCalc(l,updateDb){
   const lock=Date.now();
   updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:lock,dawidCalcTries:(x.dawidCalcTries||0)+1}:x)}),true);
@@ -6056,6 +6063,9 @@ async function dawidAutoCalc(l,updateDb){
     setTimeout(()=>drop.forEach(f=>f&&f.path&&deleteLeadFile(f.path)),4000); // updater срабатывает позже самого вызова — удаляем из хранилища с задержкой
   }catch(e){console.warn("Dawid KP PDF",e);
     updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,history:[...(x.history||[]),{date:nowStr(),action:"⚠ Dawid: КП-файл не создался — откройте «📄 КП» у просчёта и нажмите «📎 В карточку лида»",by:"Dawid"}]}:x)}),true);}
+  // ❓ остались вопросы → Dawid спрашивает клиента в Telegram (в самом конце: запись сервера в лид не затирается правками выше)
+  try{const qs=dwAskList(c0,ok);if(qs.length&&dwCanAsk(l)){const j=await askClientTg({leadId:l.id,questions:qs,auth:SB_HDR.Authorization});if(j&&!j.ok)console.info("Dawid ask",j.skipped||j.error||j.message);}}
+  catch(e){console.warn("Dawid ask",e);}
 }
 // 3D-вид просчёта (вкладка «3D» в конструкторе): поворот кнопками, перерисовка при каждом изменении просчёта
 function Calc3DView({c,pl}){
@@ -12953,6 +12963,10 @@ function GarnoCRM(){
     if(!DAWID_CALC_USERS.includes(currentUser))return; // другие аккаунты автопросчёт не запускают
     const now=Date.now();
     if(dwHealKp(dbAll,updateDb,now))return; // старые дубли КП Dawid в карточке — чистим
+    // клиент сутки не отвечает на уточнения Dawid в Telegram → в историю: нужен звонок менеджера (один раз)
+    const stale=dbAll.leads.find(x=>x&&x.dawidAsk&&x.dawidAsk.at&&!x.dawidAsk.answeredAt&&!x.dawidAsk.escalatedAt&&now-x.dawidAsk.at>DW_ASK_WAIT_MS);
+    if(stale){updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===stale.id&&x.dawidAsk&&!x.dawidAsk.answeredAt&&!x.dawidAsk.escalatedAt?{...x,dawidAsk:{...x.dawidAsk,escalatedAt:now},updatedAt:now,
+      history:[...(x.history||[]),{date:nowStr(),action:"🤖 Dawid: клиент за 24 ч не ответил в Telegram на уточнения к просчёту — нужен звонок менеджера",by:"Dawid"}]}:x)}),true);return;}
     const l=dbAll.leads.find(x=>x&&x.dawidNeedCalc&&(x.dawidCalcTries||0)<3&&!(x.dawidCalcLock&&now-x.dawidCalcLock<DW_LOCK_MS));if(!l)return;
     // Считает вкладка Дани (почти сразу). Если её нет онлайн — через 2 минуты вкладка Ильи. Перед стартом
     // ещё раз смотрим свежую базу: вдруг лид уже взяли в работу — иначе две вкладки считают одно и то же и кладут два КП.

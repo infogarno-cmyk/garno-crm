@@ -396,7 +396,8 @@ function buildOne(P, ctx, meta, params) {
     notes: `🤖 Dawid: ${P.summary || ""}`.trim(), plan,
     dawid: {
       v: DAWID_VERSION, at: Date.now(), model: meta.model || null, source: meta.source || "api",
-      summary: P.summary || "", params: P, raw: params,   // raw — как прочитала модель: по нему тот же лид пересчитывается без нового чтения assumptions: P.assumptions || [], questions: P.questions || [],
+      summary: P.summary || "", params: P, raw: params,   // raw — как прочитала модель: по нему тот же лид пересчитывается без нового чтения
+      assumptions: P.assumptions || [], questions: P.questions || [],
       confidence: P.confidence || null, log, flags: [...dimFlags.flags, ...flags], files: meta.files || [],
       dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts, slots, fillers, bigGaps,
     },

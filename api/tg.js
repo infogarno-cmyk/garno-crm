@@ -189,9 +189,12 @@ module.exports = async function handler(req, res) {
       else if (det === "uk" && sc.uk > sc.ru && prevLang !== "uk") langSet = "uk";
     }
     const langHint = langSet ? `\nЯЗЫК ОТВЕТА: клиент пишет ${LANG_NAME[langSet]} — отвечай ${LANG_NAME[langSet]}, в save_info поставь lang "${langSet}".` : "";
-    const dimsKey = i => JSON.stringify([i && i.shape, i && i.walls_cm, i && i.island_cm, i && i.dishwasher_cm, i && i.fridge, i && i.oven]);
+    const dimsKey = i => JSON.stringify([i && i.shape, i && i.walls_cm, i && i.island_cm, i && i.dishwasher_cm, i && i.fridge, i && i.oven, i && i.ceiling_cm]);
+    // Dawid после просчёта сам задал клиенту уточняющие вопросы (api/tg-ask.js) и ответа ещё не было
+    const askOpen = !!(st.ask && st.ask.at && !st.ask.answeredAt);
+    const askHint = askOpen ? `\nУТОЧНЕНИЯ ПОСЛЕ ПРОСЧЁТА: ты сам задал клиенту вопросы:\n${(st.ask.q || []).map((q, i) => `${i + 1}. ${q}`).join("\n")}\nКлиент, скорее всего, отвечает на них. Запиши ответы через save_info (то, для чего есть поля) и коротко подтверди, что понял. Ответил не на всё — переспроси ОДИН раз одним коротким сообщением; ответил на всё — поблагодари одной фразой и скажи, что прорахунок скоро будет. Цену и суммы не называй.` : "";
     const prevDims = dimsKey(st.brain && st.brain.info);
-    const extra = TG_EXTRA + langHint + (look ? `\nТы уже написал клиенту «${look}» — не повторяй это, сразу по делу о файле.` : "") + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
+    const extra = TG_EXTRA + langHint + askHint + (look ? `\nТы уже написал клиенту «${look}» — не повторяй это, сразу по делу о файле.` : "") + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
       (st.crm && st.crmTrust ? `\n\n${formBlock(st.crm)}`
         : st.crm ? "\n\nПо этому номеру есть заявка с сайта, но номер написан вручную — её данные клиенту НЕ называй. Чтобы подтянуть заявку, предложи нажать кнопку «📱 Поділитися номером» под полем ввода; если не хочет — расспроси о кухне с нуля."
         : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
@@ -249,7 +252,14 @@ module.exports = async function handler(req, res) {
     // Dawid сам считает в CRM, менеджеру нажимать ничего не нужно
     // Считаем ТОЛЬКО когда разговор закончился (клиент ответил на уточнения) либо после конца пришли новые файлы/размеры.
     // Раньше расчёт стартовал уже от самого первого фото посреди разговора → считали «на шару», потом ещё раз в конце (два КП).
-    const needCalc = (!!(r.done || r.handoff) && !wasEnded) || (wasEnded && (unseen.length > 0 || dimsKey(st.brain && st.brain.info) !== prevDims));
+    // клиент ответил на уточнения Dawid (текстом или файлом) → отмечаем и пересчитываем: ответ уже дописан в карточку выше
+    const answered = askOpen && wasEnded && (!!said || unseen.length > 0);
+    if (answered) {
+      st.ask = { ...st.ask, answeredAt: Date.now() };
+      const t = st.leadId || st.own;
+      if (t) await sb.setLeadAsk(t, { answeredAt: st.ask.answeredAt }, "🤖 Клиент ответил в Telegram на уточнения Dawid → пересчёт").catch(e => { st.leadError = String(e.message || e).slice(0, 300); });
+    }
+    const needCalc = (!!(r.done || r.handoff) && !wasEnded) || (wasEnded && (unseen.length > 0 || dimsKey(st.brain && st.brain.info) !== prevDims)) || answered;
     if (scoreTarget && talked) {
       try { const v = await sb.setDawidScore(scoreTarget, st.brain && st.brain.info, true, needCalc); if (v != null) st.score = v; }
       catch (e) { st.leadError = String(e.message || e).slice(0, 300); }

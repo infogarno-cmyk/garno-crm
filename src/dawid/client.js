@@ -88,3 +88,12 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = 
   useRules(j.brain && j.brain.rules);   // один Dawid: числа правил из офиса (нет ответа — значения по умолчанию)
   return { params: j.params, model: j.model, files: j.files || files.map(f => f.name), skipped, rulesV: j.brain ? j.brain.v : null };
 }
+
+// ❓ Уточнения клиенту в Telegram после просчёта: остались вопросы → Dawid сам спрашивает в том же чате (api/tg-ask.js).
+// Можно ли писать, решает сервер (есть чат, не больше 2 заходов, клиент не просил менеджера, прошлые вопросы не висят без ответа).
+export async function askClientTg({ leadId, questions, auth }) {
+  try {
+    const r = await fetch("/api/tg-ask", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" }, body: JSON.stringify({ leadId, questions }) });
+    return await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
+  } catch (e) { return { ok: false, error: "NET" }; }
+}
