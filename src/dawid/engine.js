@@ -3,8 +3,8 @@
 // в формате конструктора CRM: секции на стенах, доп. позиции, свои позиции, план.
 // Правила — по бланкам менеджеров (ноябрь 2026), см. RULES ниже.
 // Цены берутся из каталога CRM (категория 0 = ламинат) через ctx.calcPriceOf.
-// Исключение — мойки: в каталоге CRM 1940/2010, в бланке менеджеров 1540/1610;
-// в просчёте Dawid ставится цена бланка (только здесь, каталог менеджеров не меняется).
+// Владелец 11.12: под мойкой и под духовкой выдвижной ящик не считаем (мойка — шкаф с дверкой С-60, духовка под плитой — С-60Df),
+// шкаф с 3 ящиками — один на кухню и не больше, LED не считаем.
 
 export const DAWID_VERSION = 4;   // v4: перебор расстановок → самая дешёвая из допустимых, заполнение без дыр
 
@@ -20,7 +20,8 @@ export const RULES = {
   bokTall: 600, bokLow: 200,              // владелец 30.11: бок пенала 600, конец ряда 200
   fridgeSidePanels: 2000,                   // отдельностоящий холодильник в нише
   blatPerM: 450,                            // оценка, проверить
-  led: 700,                                 // владелец 30.11: LED всегда, 1 полоса
+  led: 0,                                   // владелец 11.12: LED не считаем (было 700 всегда)
+  kisMax: 1,                                // владелец 11.12: шкаф с 3 ящиками — 1 секция на кухню, не больше
   amortPct: 10,                             // владелец 01.12: «Amortyzacja» +10% к цене — пока Dawid учится считать как менеджеры
 };
 
@@ -113,7 +114,7 @@ function validate(c, P, ctx) {
   if (/Мойку не удалось|Плиту не удалось/.test(f)) bad.push("мойка или плита не встала");
   if (/Нет места под посудомойку/.test(f) && P.dishwasher) bad.push("нет места под посудомойку у мойки");
   if (/Наложение секций/.test(f)) bad.push("секции налезают друг на друга");
-  const hob = its.find(x => x.hob), sink = its.find(x => x.g === "cm" || x.g === "cmu"), tall = its.filter(x => x.zone === "tall" && x.g !== "ant");
+  const hob = its.find(x => x.hob), sink = its.find(x => x.sink || x.g === "cm" || x.g === "cmu"), tall = its.filter(x => x.zone === "tall" && x.g !== "ant");
   const gap = (a, b) => a.wall !== b.wall ? 1e9 : Math.max(a.x - (b.x + b.w), b.x - (a.x + a.w));
   if (hob && sink && gap(hob, sink) < 30) bad.push("плита вплотную к мойке");
   if (hob && tall.some(t => gap(hob, t) < 30)) bad.push("плита вплотную к колонне");
@@ -242,7 +243,7 @@ function buildOne(P, ctx, meta, params) {
         if (x != null) { flags.push(`Мойка не поместилась на стене ${sinkWall + 1} — поставлена на стену ${k + 1}, проверьте`); sinkWall = k; sinkX = x; break; }
       }
     }
-    if (sinkX != null) { add("См-60AiS", sinkWall, sinkX, "Мойка См-60AiS — по цене бланка 1540"); sinkDone = true; }
+    if (sinkX != null) { const sinkIt = add("С-60", sinkWall, sinkX, "Под мойкой шкаф с дверкой С-60 — выдвижной ящик под мойкой не считаем"); if (sinkIt) sinkIt.sink = true; sinkDone = true; }
     else flags.push("Мойку не удалось поставить — нет места, проверьте план");
   }
   if (sinkDone && dw && sinkWall != null) {
@@ -261,7 +262,8 @@ function buildOne(P, ctx, meta, params) {
   }
 
   // ── 4. Плита ───────────────────────────────────────────────────────────────
-  const hobCode = P.oven === "under_hob" ? "С-60DiS" : "С-60KIS";
+  const hobCode = P.oven === "under_hob" ? "С-60Df" : "С-60KIS";   // под духовкой ящик не считаем → фальш-панель
+  const kisCnt = () => items.filter(x => /KIS$/.test(x.code)).length;
   const kisFor = g => [90, 80, 60, 45].find(w => w <= g);
   const kisCode = w => `С-${w}KIS`;
   let hobWall = null;
@@ -275,25 +277,26 @@ function buildOne(P, ctx, meta, params) {
     }
     const hx = placeNear(hobWall, desired, 60);
     if (hx != null) {
-      const hobIt = add(hobCode, hobWall, hx, P.oven === "under_hob" ? "Духовка под плитой → С-60DiS" : "Духовка в пенале → плита над ящиками С-60KIS");
+      const hobIt = add(hobCode, hobWall, hx, P.oven === "under_hob" ? "Духовка под плитой → С-60Df (без выдвижного ящика)" : "Духовка в пенале → плита над ящиками С-60KIS");
       if (hobIt) hobIt.hob = true; // над этим шкафом — варочная панель (для 3D)
       const sf = sideFree(hobWall, hx, hx + 60); let nk = 0;
       const kisFit = g => fitWidths(Math.floor(g)).filter(v => [90, 80, 60, 45].includes(v)).sort((p, q) => q - p)[0] || null;
-      if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFit(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
+      if (kisCnt() >= RULES.kisMax) { /* шкаф с ящиками уже есть (плита над ящиками) — второй не ставим */ }
+      else if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFit(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
       else { const lw = sf.left >= 45 ? kisFit(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; } }
-      if (nk) log.push(`Возле плиты шкафы с ящиками (самой большой ширины): ${nk} шт.`);
+      if (nk) log.push(`Возле плиты шкаф с 3 ящиками (самой большой ширины)`);
     } else flags.push("Плиту не удалось поставить — проверьте план");
   }
 
   // ── 5. Остров ──────────────────────────────────────────────────────────────
   if (P.island && P.island.len >= 60) {
     let left = Math.floor(P.island.len);
-    const isl = [];
-    if (P.island.sink || (P.sink && P.sink.wall === "island")) { isl.push("См-60AiS"); left -= 60; if (dw) { left -= dw; log.push(`Посудомойка ${dw} см в острове у мойки`); } }
-    if (P.island.hob || (P.hob && P.hob.wall === "island")) { isl.push(hobCode); left -= 60; const w = left >= 45 ? kisFor(Math.min(left, 90)) : null; if (w) { isl.push(kisCode(w)); left -= w; } }
+    const isl = []; let islSink = -1;
+    if (P.island.sink || (P.sink && P.sink.wall === "island")) { islSink = isl.length; isl.push("С-60"); left -= 60; if (dw) { left -= dw; log.push(`Посудомойка ${dw} см в острове у мойки`); } }
+    if (P.island.hob || (P.hob && P.hob.wall === "island")) { isl.push(hobCode); left -= 60; const w = left >= 45 && kisCnt() + isl.filter(c => /KIS$/.test(c)).length < RULES.kisMax ? kisFor(Math.min(left, 90)) : null; if (w) { isl.push(kisCode(w)); left -= w; } }
     while (left >= 60) { isl.push("С-60"); left -= 60; }
     if (left >= 45) { isl.push("С-45"); left -= 45; } else if (left >= 30) { isl.push("С-30"); left -= 30; }
-    isl.forEach(c => { const it = add(c, null, 0, null); if (it) { it.isl = true; if (c === hobCode) it.hob = true; } });
+    isl.forEach((c, j) => { const it = add(c, null, 0, null); if (it) { it.isl = true; if (c === hobCode) it.hob = true; if (j === islSink) it.sink = true; } });
     addCustom(P.island.bar ? "Barek: boki, plecy" : "Wyspa: boki, plecy", RULES.islandPanels);
     log.push(`Остров ${P.island.len} см: ${isl.join(", ")} + боковины и задняя стенка ${RULES.islandPanels} zł (на плане CRM острова нет — секции в спецификации)`);
   }
@@ -301,10 +304,8 @@ function buildOne(P, ctx, meta, params) {
   // ── 6. Заполнение низа ─────────────────────────────────────────────────────
   let fillers = 0;
   const kisNow = () => items.filter(x => /KIS$/.test(x.code)).length;
-  // как у менеджеров: примерно 1 шкаф с ящиками на 1,6 м низа (от 1 до 5)
-  const lowFree = W.reduce((a, w, i) => a + freeIntervals(floor[i], fs[i], fe[i]).reduce((s2, [p, q]) => s2 + (q - p), 0), 0);
-  const lowAll = lowFree + items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0);
-  const kisTarget = Math.max(1, Math.min(5, Math.round(lowAll / 160)));
+  // владелец 11.12: шкаф с 3 ящиками — один на кухню, не больше (было: 1 на 1,6 м низа, от 1 до 5)
+  const kisTarget = Math.max(0, Math.round(RULES.kisMax));
   let bigGaps = 0;
   W.forEach((w, i) => {
     for (const [a, b] of freeIntervals(floor[i], fs[i], fe[i])) {
@@ -314,7 +315,7 @@ function buildOne(P, ctx, meta, params) {
       ws.sort((p, q) => q - p);
       for (const cw of ws) {
         let code;
-        if (cw >= 45 && cw !== 30 && (kisNow() < kisTarget || kisNow() === 0) && [45, 60, 80, 90].includes(cw)) code = kisCode(cw);
+        if (cw >= 45 && cw !== 30 && kisNow() < kisTarget && [45, 60, 80, 90].includes(cw)) code = kisCode(cw);
         else code = cw === 90 ? "С2-90" : cw === 80 ? "С2-80" : cw === 60 ? "С-60" : cw === 45 ? "С-45" : "С-30";
         add(code, i, x, null); x += cw;
       }
@@ -323,8 +324,8 @@ function buildOne(P, ctx, meta, params) {
       if (left > 15) bigGaps++;   // до 15 см закрывает бленда (фальшпанель), шире — дыра
     }
   });
-  log.push(`Шкафов с ящиками ${kisNow()} (1 на 1,6 м низа, как у менеджеров)`);
-  log.push("Остальное место закрыто подбором ширин (90/80/60/45/30) почти без остатка: шкафы с ящиками — по норме, остальное — с дверками; остаток до 15 см — бленда");
+  log.push(`Шкаф с 3 ящиками: ${kisNow()} (правило владельца — одна секция на кухню, не больше)`);
+  log.push("Остальное место закрыто подбором ширин (90/80/60/45/30) почти без остатка, шкафами с дверками; остаток до 15 см — бленда");
 
   // ── 7. Верх ────────────────────────────────────────────────────────────────
   const upWalls = W.map((w, i) => P.walls[i].uppers !== false);
@@ -367,7 +368,7 @@ function buildOne(P, ctx, meta, params) {
     if (!w.c1 && !(tallWall === i && tallX + tallW >= fe[i] - 1) && Math.max(...lows.map(x => x.x + x.w)) >= w.len - 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
   });
   // производство до 25к 1000 / выше 1300; бленды 900 + цоколь 700 (как у менеджеров);
-  // монтаж по дням: до 24к — 2 дня 3000, 24–30к — 2,5 дня 3750, от 30к — 3 дня 4500; LED всегда
+  // монтаж по дням: до 24к — 2 дня 3000, 24–30к — 2,5 дня 3750, от 30к — 3 дня 4500; LED не считаем
   const secSum = items.reduce((a, x) => a + (x.price || 0) * (x.qty || 1), 0) + custom.reduce((a, c) => a + (+c.sum || 0), 0);
   const base = secSum + blat + RULES.led;
   const produkcja = base > 25000 ? 1300 : 1000;
@@ -375,10 +376,11 @@ function buildOne(P, ctx, meta, params) {
   const montaz = kitchen < 24000 ? 3000 : kitchen < 30000 ? 3750 : 4500;
   log.push(`Производство ${produkcja} (кухня ${base > 25000 ? "дороже" : "до"} 25 000); бленды 900 + цоколь 700`);
   log.push(`Монтаж ${montaz}: ${montaz === 3000 ? "2 дня" : montaz === 3750 ? "2,5 дня" : "3 дня"} (кухня ≈ ${Math.round(kitchen)} zł)`);
-  log.push(`LED ${RULES.led} — всегда 1 полоса`);
+  if (RULES.led > 0) log.push(`LED ${RULES.led} — 1 полоса`); else log.push("LED не считаем (правило владельца)");
+  if (P.led && !(RULES.led > 0)) flags.push("Клиент сам просит подсветку — LED в просчёт не включён, добавьте вручную");
   const extras = {
     produkcja: { price: String(produkcja) }, montaz: { price: String(montaz) },
-    blat: { price: String(blat) }, blendy: { price: "900" }, cokol: { price: "700" }, led: { price: String(RULES.led) },
+    blat: { price: String(blat) }, blendy: { price: "900" }, cokol: { price: "700" }, led: { price: RULES.led > 0 ? String(RULES.led) : "" },
   };
   // «Amortyzacja» — +10% ко всему просчёту (временно, пока Dawid учится считать как менеджеры)
   const amort = r100((kitchen + montaz) * RULES.amortPct / 100);

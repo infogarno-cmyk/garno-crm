@@ -20,6 +20,7 @@ const rgb = (c, k = 1) => `rgb(${Math.round(Math.min(255, c[0] * k))},${Math.rou
 // по коду секции — что на фасаде
 function frontKind(it) {
   const c = String(it.code || "");
+  if (it.sink && !/^(C|С)м/i.test(c)) return { t: "doors", n: 1, sink: true };   // под мойкой шкаф с дверкой, без ящика
   if (/^(C|С)му|^(C|С)у/i.test(c)) return { t: "doors", n: 1 };
   if (/^(C|С)му?-/i.test(c)) return { t: "drawers", n: 2, sink: true };
   if (/KIS$/i.test(c)) return { t: "drawers", n: 3 };
