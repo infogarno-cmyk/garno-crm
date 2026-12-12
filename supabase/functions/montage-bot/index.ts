@@ -61,6 +61,7 @@ async function managersOf(order: V): Promise<V[]> {
   const mgr = order.card?.mgr; const { data } = await db.from("mb_people").select("*").in("role", ["manager", "owner"]);
   const L = data ?? []; const m = L.filter((p) => p.emp_id === mgr); return m.length ? m : L.filter((p) => p.role === "owner");
 }
+const mgTag = (L: V[]) => (L.length ? L.map(mention).join(", ") : "Менеджер");
 const isMgr = (p: V | null) => !!p && (p.role === "manager" || p.role === "owner");
 async function staffNames(): Promise<Record<string, string>> {
   const { data } = await db.rpc("mb_staff"); const m: Record<string, string> = {}; (data ?? []).forEach((e: V) => m[e.id] = e.name);
@@ -73,6 +74,21 @@ const today = () => dfmt.format(new Date());
 const addD = (iso: string, k: number) => { const d = new Date(iso + "T12:00:00Z"); d.setUTCDate(d.getUTCDate() + k); return d.toISOString().slice(0, 10); };
 const WD = ["вс", "пн", "вт", "ср", "чт", "пт", "сб"];
 const dLabel = (iso: string) => { const d = new Date(iso + "T12:00:00Z"); return `${WD[d.getUTCDay()]} ${iso.slice(8, 10)}.${iso.slice(5, 7)}`; };
+// Время монтажа: старт = первая дата + время из плана (по Варшаве)
+function wawToUtc(date: string, hm: string): number {
+  const guess = Date.parse(`${date}T${hm || "08:00"}:00Z`);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: TZ, year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(guess)).map((x) => [x.type, x.value]));
+  const wall = Date.parse(`${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:00Z`);
+  return guess - (wall - guess);
+}
+const fmtDur = (ms: number) => { const m = Math.max(0, Math.round(ms / 60000)); const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), mm = m % 60; return d ? `${d} д ${h} ч` : h ? `${h} ч ${mm} мин` : `${mm} мин`; };
+function workLine(o: V): string {
+  const t = o.trip ?? {}; const d0 = (t.dates?.length ? t.dates : [t.date])[0]; if (!d0) return "";
+  const start = wawToUtc(d0, t.time || "08:00"); const startL = `${dLabel(d0)} ${t.time || "08:00"}`;
+  if (t.doneAt) return `⏱ Монтаж занял: <b>${fmtDur(Date.parse(t.doneAt) - start)}</b> (старт ${startL})`;
+  if (Date.now() < start) return `⏳ Старт: ${startL} · через ${fmtDur(start - Date.now())}`;
+  return `⏱ В работе: <b>${fmtDur(Date.now() - start)}</b> (старт ${startL})`;
+}
 const nowHM = () => new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, hour: "2-digit", minute: "2-digit" }).format(new Date());
 
 // ── заказ ──
@@ -104,11 +120,13 @@ function checkMsg(o: V): [string, V[][]] {
   const missing = CHECK.filter(([k]) => ch[k] === "no").map(([, l]) => l);
   const text = `🛠 <b>Сборка в цеху · №${esc(o.num)}</b>\n${LINE}\nОтмечай по готовности — каждое нажатие меняет статус:\n⬜ не проверено → ✅ готово → ❌ нет` +
     (missing.length ? `\n\n❌ <b>Не хватает:</b> ${missing.join(", ")}` : "") +
-    (o.state === "shop" ? (ready ? "\n\n🟢 Всё готово — менеджер может отправлять на выезд" : "") : "\n\n🚚 <b>Передан на выезд</b>");
+    (o.state === "shop" ? (ready ? "\n\n🟢 Всё готово — менеджер может отправлять на выезд" : all ? "\n\n📷 Всё отмечено — осталось фото упаковки" : "") : "\n\n🚚 <b>Передан на выезд</b>");
   const rows: V[][] = [];
   for (let i = 0; i < CHECK.length; i += 2) rows.push(CHECK.slice(i, i + 2).map(([k, l]) => btn(`${ST[ch[k] ?? ""] ?? "⬜"} ${l}`, `ck:${o.num}:${k}`)));
   rows.push([btn(o.photo_ok ? "✅ Фото упаковки есть" : "📷 Фото упаковки", `pk:${o.num}`)]);
-  if (o.state === "shop") rows.push([btn(ready ? "🚚 Готов к выезду" : "🔒 Готов к выезду (не всё отмечено)", `rd:${o.num}`)]);
+  const left = CHECK.filter(([k]) => ch[k] !== "ok" && ch[k] !== "na").map(([, l]) => l);
+  if (o.state === "shop") rows.push([btn(ready ? "🚚 Готов к выезду" : left.length ? `🔒 Не отмечено: ${left.slice(0, 3).join(", ")}${left.length > 3 ? "…" : ""}` : "🔒 Осталось: 📷 фото упаковки", `rd:${o.num}`)]);
+  rows.push([btn("🆘 Поделиться проблемой", `pb:${o.num}`)]);
   return [text, rows];
 }
 const cardKb = (o: V): V[][] => [[btn("✏️ Дополнить карточку", `kt:${o.num}`)]];
@@ -127,7 +145,7 @@ async function ordersList(me: V, mine: boolean): Promise<string> {
 }
 const PM = { keyboard: [[{ text: "📋 Мои выезды" }, { text: "🗂 Активные заказы" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true };
 // Менеджеру в личке — ещё работа с заказами: всё приватно, в общем чате никто не видит
-const PMM = { keyboard: [[{ text: "📥 Заказы из CRM" }, { text: "🗂 Активные заказы" }], [{ text: "📋 Мои выезды" }, { text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Номер заказа → тема, например 291" };
+const PMM = { keyboard: [[{ text: "📥 Заказы из CRM" }, { text: "⚠️ Проблемы" }], [{ text: "🗂 Активные заказы" }, { text: "📋 Мои выезды" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Номер заказа → тема, например 291" };
 const pmOf = (p: V | null) => (isMgr(p) ? PMM : PM);
 const dm = (uid: number, text: string, kb?: V[][], extra: V = {}) => send(uid, null, text, kb, extra);
 const MENU_TEXT = "🎛 <b>Меню монтажей</b>\n\n🤖 Темы заказов создаются сами, когда в CRM зафиксирована доплата.\n💬 Этот чат — для общения команды.\n\n🔒 Кнопки ниже отвечают <b>в личке бота</b> — в общем чате никто не видит:\n📥 <b>Заказы из CRM</b> — создать тему для заказа\n🗂 <b>Активные заказы</b> — что сейчас в работе\n📖 <b>Обучение</b> — как пользоваться ботом\n\n✍️ В личке бота можно просто вписать номер заказа — тема создастся здесь.";
@@ -174,14 +192,14 @@ function tripText(o: V, crewP: V[], names: Record<string, string>): string {
   return `🚚 <b>Монтаж №${esc(o.num)}</b>\n📅 <b>${days}${t.time ? " · " + esc(t.time) : ""}</b>\n${LINE}\n` +
     (c.adres ? `📍 ${esc(c.adres)} · <a href="https://maps.google.com/?q=${encodeURIComponent(c.adres)}">открыть карту</a>\n` : "📍 <i>адрес не заполнен</i>\n") +
     (c.etazh ? `🏢 ${esc(c.etazh)}\n` : "") + (c.vremya ? `🕘 Клиент ждёт: ${esc(c.vremya)}\n` : "") +
-    `👷 Бригада: ${who || "—"}\n` + (c.zabrat ? `💶 <b>Забрать: ${esc(c.zabrat)}</b>\n` : "") + (c.vzyat ? `🧰 Взять: ${esc(c.vzyat)}\n` : "") +
+    `👷 Бригада: ${who || "—"}\n` + (workLine(o) ? workLine(o) + "\n" : "") + (c.zabrat ? `💶 <b>Забрать: ${esc(c.zabrat)}</b>\n` : "") + (c.vzyat ? `🧰 Взять: ${esc(c.vzyat)}\n` : "") +
     (prog.length ? `\n<b>Ход работ</b>\n${prog.join("\n")}` : "\n👇 Отмечайте кнопками по ходу работы");
 }
 function tripKb(o: V): V[][] {
-  const st = o.trip?.log ?? {}; if (st.done) return [[btn("🔧 Доделка", `ms:${o.num}`)]];
+  const st = o.trip?.log ?? {}; if (st.done) return [[btn("🔧 Доделка", `ms:${o.num}`), btn("🆘 Проблема", `pb:${o.num}`)]];
   return [[btn(st.go ? `✅ Выехали ${st.go}` : "🚗 Выехали", `go:${o.num}`), btn(st.at ? `✅ На месте ${st.at}` : "📍 На месте", `at:${o.num}`)],
     [btn("🔧 Доделка", `ms:${o.num}`), btn(o.money_got != null ? `✅ ${o.money_got} zł` : "💶 Деньги получил", `mn:${o.num}`)],
-    [btn("🏁 Монтаж готов", `dn:${o.num}`)]];
+    [btn("🏁 Монтаж готов", `dn:${o.num}`), btn("🆘 Проблема", `pb:${o.num}`)]];
 }
 async function refreshTrip(o: V) {
   if (!o.msgs?.trip) return; const crewP = await peopleByEmp(o.trip?.crew ?? []); const names = await staffNames();
@@ -214,6 +232,45 @@ async function refreshFixes(o: V) {
   if (o.msgs?.fix) await edit(o.chat_id, o.msgs.fix, t, kb);
   else { const r = await send(o.chat_id, o.topic_id, t, kb); if (r.ok) { o.msgs = { ...o.msgs, fix: r.result.message_id }; await saveOrder(o.num, { msgs: o.msgs }); await tg("pinChatMessage", { chat_id: o.chat_id, message_id: r.result.message_id, disable_notification: true }); } }
 }
+// ── Проблемы: сборщик описывает и кидает фото/видео/кружки; после «Закончить» всё уходит в «Проблемы», а сообщения из темы удаляются
+const PST: Record<string, string> = { open: "🔴", done: "✅", rejected: "❌", postponed: "⏸" };
+const PSTN: Record<string, string> = { open: "открыта", done: "решена", rejected: "отклонена", postponed: "отложена" };
+function itemOf(m: V): V | null {
+  const cap = m.caption ?? null;
+  if (m.photo) return { t: "photo", v: m.photo[m.photo.length - 1].file_id, cap };
+  if (m.video) return { t: "video", v: m.video.file_id, cap };
+  if (m.video_note) return { t: "video_note", v: m.video_note.file_id };
+  if (m.voice) return { t: "voice", v: m.voice.file_id, cap };
+  if (m.audio) return { t: "audio", v: m.audio.file_id, cap };
+  if (m.document) return { t: "document", v: m.document.file_id, cap };
+  if (m.text) return { t: "text", v: m.text };
+  return null;
+}
+async function sendItem(chat: number, it: V) {
+  if (it.t === "text") return send(chat, null, `💬 ${esc(it.v)}`);
+  const key = it.t === "video_note" ? "video_note" : it.t; const method = "send" + it.t.split("_").map((x: string) => x[0].toUpperCase() + x.slice(1)).join("");
+  return tg(method, { chat_id: chat, [key]: it.v, ...(it.cap ? { caption: it.cap } : {}) });
+}
+async function probsMsg(o: V): Promise<string> {
+  const { data } = await db.from("mb_problems").select("*").eq("num", o.num).neq("status", "draft").order("id"); const L = data ?? [];
+  return `⚠️ <b>Проблемы №${esc(o.num)}</b>\n${LINE}\n` + (L.length ? L.map((p) => `${PST[p.status] ?? "🔴"} ${esc(p.title)} <i>· ${(p.items ?? []).length} влож.</i>`).join("\n") : "Проблем нет") +
+    "\n\n<i>Решают менеджеры в личке бота → «⚠️ Проблемы»</i>";
+}
+async function refreshProbs(o: V) {
+  const t = await probsMsg(o);
+  if (o.msgs?.prob) { const r = await edit(o.chat_id, o.msgs.prob, t); if (r.ok || /not modified/.test(r.description ?? "")) return; }
+  const r = await send(o.chat_id, o.topic_id, t, undefined, { disable_notification: true });
+  if (r.ok) { o.msgs = { ...o.msgs, prob: r.result.message_id }; await saveOrder(o.num, { msgs: o.msgs }); await tg("pinChatMessage", { chat_id: o.chat_id, message_id: r.result.message_id, disable_notification: true }); }
+}
+const probKb = (p: V): V[][] => [[btn("✅ Решено", `ps:${p.id}:done`), btn("❌ Отклонить", `ps:${p.id}:rejected`)], [btn("⏸ Отложить", `ps:${p.id}:postponed`), btn("⏰ Напомнить", `pr:${p.id}`)], [btn("👁 Показать фото/видео", `pv:${p.id}`)]];
+const probCard = (p: V, by = "") => `⚠️ <b>№${esc(p.num)} · ${esc(p.title)}</b>\n${PST[p.status] ?? "🔴"} ${PSTN[p.status] ?? p.status}${by ? " · " + esc(by) : ""} · ${(p.items ?? []).length} влож.` + (p.remind_at ? `\n⏰ Напомню: ${new Intl.DateTimeFormat("ru-RU", { timeZone: TZ, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }).format(new Date(p.remind_at))}` : "");
+async function probOrdersMsg(): Promise<[string, V[][]]> {
+  const { data } = await db.from("mb_problems").select("num, status").in("status", ["open", "postponed"]); const cnt: Record<string, number> = {};
+  (data ?? []).forEach((p: V) => cnt[p.num] = (cnt[p.num] ?? 0) + 1);
+  const nums = Object.keys(cnt); if (!nums.length) return ["⚠️ <b>Проблемы на заказах</b>\n\n🎉 Открытых проблем нет.", []];
+  const { data: os } = await db.from("mb_orders").select("num, card").in("num", nums);
+  return ["⚠️ <b>Проблемы на заказах</b>\n\nВыбери заказ 👇", nums.map((n) => [btn(`№${n} ${String((os ?? []).find((x: V) => x.num === n)?.card?.client ?? "").slice(0, 20)} · ${cnt[n]}`, `po:${n}`)])];
+}
 // Тема «🔧 Доделки» в группе: все доделки по заказам для менеджеров. ✅ — сообщение удаляется.
 async function fixHub(): Promise<V | null> {
   const g = await getGroup(); if (!g) return null;
@@ -231,7 +288,7 @@ async function postFix(o: V, f: V, by: V | null) {
   const mg = await managersOf(o); const t = o.trip ?? {};
   const days = (t.dates?.length ? t.dates : [t.date]).filter(Boolean).map(dLabel).join(", ") || o.card?.montage || "—";
   const cap = `🔧 <b>№${esc(o.num)}${o.card?.client ? " · " + esc(o.card.client) : ""}</b>\n📅 Монтаж: ${days}\n${LINE}\n📝 ${esc(f.text)}\n👷 ${esc(by?.name ?? "бригада")}\n\n` +
-    `${mg.map(mention).join(", ")} — кто везёт и когда? · <a href="${topicLink(o)}">тема заказа</a>`;
+    `${mgTag(mg)} — кто везёт и когда? · <a href="${topicLink(o)}">тема заказа</a>`;
   const kb = { inline_keyboard: [[btn("✅ Сделано", `fx:${f.id}`)]] };
   const r = f.photo ? await tg("sendPhoto", { chat_id: hub.chat_id, message_thread_id: hub.topic_id, photo: f.photo, caption: cap, parse_mode: "HTML", reply_markup: kb })
     : await send(hub.chat_id, hub.topic_id, cap, kb.inline_keyboard);
@@ -332,12 +389,23 @@ async function onMessage(m: V) {
   // ожидаемый ответ
   const { data: pend } = await db.from("mb_pending").select("*").eq("tg_id", from.id).eq("num", o.num).maybeSingle();
   if (pend && Date.now() - Date.parse(pend.at) < 3 * 3600000) {
-    if (pend.kind === "pack" && m.photo) { await db.from("mb_pending").delete().eq("tg_id", from.id); o.photo_ok = true; await saveOrder(o.num, { photo_ok: true }); await log(o.num, from.id, "pack_photo");
+    if (pend.kind === "prob_t" && text) { const pid = pend.data?.pid; const mids = [...(pend.data?.mids ?? []), m.message_id];
+      const r = await send(chat.id, topic, `📎 <b>${esc(text)}</b>\n\nТеперь кидай сюда всё по этой проблеме: фото, видео, кружки, голосовые, текст.\nКогда закончишь — жми кнопку 👇`, [[btn("✅ Закончить делиться проблемой", `pf:${pid}`)]]);
+      if (r.ok) mids.push(r.result.message_id);
+      await db.from("mb_problems").update({ title: text.slice(0, 120), msg_ids: mids }).eq("id", pid);
+      await db.from("mb_pending").upsert({ tg_id: from.id, num: o.num, kind: "prob_c", data: { pid }, at: new Date().toISOString() }); return; }
+    if (pend.kind === "prob_c") { const it = itemOf(m); const pid = pend.data?.pid; if (!it || !pid) return;
+      const { data: pr } = await db.from("mb_problems").select("items, msg_ids").eq("id", pid).maybeSingle(); if (!pr) return;
+      await db.from("mb_problems").update({ items: [...(pr.items ?? []), it], msg_ids: [...(pr.msg_ids ?? []), m.message_id] }).eq("id", pid);
+      await db.from("mb_pending").update({ at: new Date().toISOString() }).eq("tg_id", from.id);
+      return tg("setMessageReaction", { chat_id: chat.id, message_id: m.message_id, reaction: [{ type: "emoji", emoji: "👌" }] }); }
+    if (pend.kind === "pack" && m.photo) { await db.from("mb_pending").delete().eq("tg_id", from.id); for (const id of pend.data?.mids ?? []) await tg("deleteMessage", { chat_id: chat.id, message_id: id }); o.photo_ok = true; await saveOrder(o.num, { photo_ok: true }); await log(o.num, from.id, "pack_photo");
       await refreshCheck(o); return tg("setMessageReaction", { chat_id: chat.id, message_id: m.message_id, reaction: [{ type: "emoji", emoji: "👍" }] }); }
     if (pend.kind === "miss" && (text || m.photo)) { await db.from("mb_pending").delete().eq("tg_id", from.id);
       const photo = m.photo ? m.photo[m.photo.length - 1].file_id : null;
-      const { data: fx } = await db.from("mb_fixes").insert({ num: o.num, text: (text || "см. фото").slice(0, 300), photo, by_tg: from.id }).select().single(); await log(o.num, from.id, "missing", { text });
-      await send(chat.id, topic, `🔧 <b>Доделка записана</b>\n${esc(text || "см. фото")}\n\n📨 Передал менеджерам в тему «🔧 Доделки».`, undefined, { reply_to_message_id: m.message_id });
+      const ok = await send(chat.id, topic, `🔧 <b>Доделка записана</b>\n${esc(text || "см. фото")}\n\n📨 Передал менеджерам в тему «🔧 Доделки».`, undefined, { reply_to_message_id: m.message_id });
+      const mids = [...(pend.data?.mids ?? []), m.message_id, ...(ok.ok ? [ok.result.message_id] : [])];
+      const { data: fx } = await db.from("mb_fixes").insert({ num: o.num, text: (text || "см. фото").slice(0, 300), photo, by_tg: from.id, msg_ids: mids }).select().single(); await log(o.num, from.id, "missing", { text });
       if (fx) await postFix(o, fx, me);
       return refreshFixes(o); }
     if (pend.kind === "money") { const n = parseFloat(text.replace(/\s/g, "").replace(",", ".")); if (!isFinite(n)) return send(chat.id, topic, "🔢 Напиши сумму цифрами, например: <code>1420</code>");
@@ -381,7 +449,7 @@ async function createTopic(chatId: number, num: string, city: string, byTg: numb
   const miss = missingOf(card); const mg = await managersOf(o);
   await send(chatId, tid, (auto ? "🆕 <b>Заказ передан в монтаж</b> — доплата получена ✅\n\n" : (crm ? "✅ <b>Тема создана!</b>\n\n" : `⚠️ Заказа №${num} нет в CRM — карточку дополни вручную.\n\n`)) +
     "📋 Данные для сборщиков бот берёт из CRM — раздел «Монтаж» заказа." +
-    (miss.length ? `\n\n⚠️ <b>В CRM не заполнено:</b>\n${miss.map((x) => "• " + x).join("\n")}\n\n${mg.map(mention).join(", ")} — заполни в CRM, карточка обновится сама 🙏` : "\n\n✅ Все данные на месте.") +
+    (miss.length ? `\n\n⚠️ <b>В CRM не заполнено:</b>\n${miss.map((x) => "• " + x).join("\n")}\n\n${mgTag(mg)} — заполни в CRM, карточка обновится сама 🙏` : "\n\n✅ Все данные на месте.") +
     "\n\n🛠 Цех отмечает чек-лист ниже.\n👷 Бригаду Олег ставит в календаре монтажа — бот сам позовёт сборщиков.");
   return { ...o, title };
 }
@@ -403,6 +471,7 @@ async function onPrivate(m: V, me: V | null, text: string) {
   const chat = m.chat.id;
   if (me && (/^\/(help|obuchenie)/.test(text) || /^\/start\s+help/.test(text) || text === "📖 Обучение")) return startGuide(chat, roleKey(me));
   if (isMgr(me) && text === "📥 Заказы из CRM") { const [t, kb] = await crmListMsg(0); return send(chat, null, t, kb); }
+  if (isMgr(me) && text === "⚠️ Проблемы") { const [t, kb] = await probOrdersMsg(); return send(chat, null, t, kb); }
   if (isMgr(me) && text === "➕ Новый заказ") return send(chat, null, "✍️ Впиши сюда номер заказа, например <code>291</code> — тема создастся в группе.", undefined, { reply_markup: pmOf(me) });
   if (!isMgr(me) && (text === "📥 Заказы из CRM" || text === "➕ Новый заказ")) return send(chat, null, "🔐 Темы заказов создают менеджеры.", undefined, { reply_markup: pmOf(me) });
   if (isMgr(me) && (NUM_RE.test(text) || /^\/zakaz/.test(text) || (m.reply_to_message?.from?.is_bot && (m.reply_to_message.text ?? "").startsWith("➕ Новый заказ")))) return zakazFor(chat, me, text.replace(/^\/zakaz(@\w+)?/, ""));
@@ -464,9 +533,37 @@ async function onCallback(q: V) {
     const { data: hs } = await db.from("mb_settings").select("value").eq("key", "fixes_topic").maybeSingle();
     if (f.hub_mid && hs?.value) await tg("deleteMessage", { chat_id: hs.value.chat_id, message_id: f.hub_mid });
     const o = await getOrder(f.num);
-    if (o) { await send(o.chat_id, o.topic_id, `✅ <b>Доделка закрыта</b> · ${esc(me.name)}\n${esc(f.text)}`); await refreshFixes(o); await maybeClose(o); }
+    if (o) { for (const id of f.msg_ids ?? []) await tg("deleteMessage", { chat_id: o.chat_id, message_id: id }); await refreshFixes(o); await maybeClose(o); }
     return ans("Закрыто ✅");
   }
+  if (k === "pf") { const { data: p } = await db.from("mb_problems").select("*").eq("id", +a).maybeSingle(); if (!p) return ans();
+    if (p.by_tg !== from.id && !isMgr(me)) return ans("🔐 Закончить может тот, кто начал", true);
+    if (p.status !== "draft") return ans("Уже отправлено ✅");
+    const po = await getOrder(p.num); await db.from("mb_pending").delete().eq("tg_id", p.by_tg);
+    if (!p.title) { await db.from("mb_problems").delete().eq("id", p.id); if (po) for (const id of p.msg_ids ?? []) await tg("deleteMessage", { chat_id: po.chat_id, message_id: id }); return ans("Отменено — не было описания", true); }
+    await db.from("mb_problems").update({ status: "open" }).eq("id", p.id); await ans("Отправлено менеджерам ✅"); await log(p.num, from.id, "problem", { id: p.id });
+    if (!po) return;
+    for (const id of p.msg_ids ?? []) await tg("deleteMessage", { chat_id: po.chat_id, message_id: id });
+    await refreshProbs(po);
+    const who = (await person(p.by_tg))?.name ?? from.first_name;
+    for (const mg of await managersOf(po)) { await dm(mg.tg_id, probCard({ ...p, status: "open" }, who) + `\n\n<a href="${topicLink(po)}">тема заказа</a>`, probKb(p)); for (const it of p.items ?? []) await sendItem(mg.tg_id, it); }
+    return; }
+  if (k === "po") { if (!isMgr(me)) return ans("🔐 Только для менеджеров", true); await ans();
+    const { data: L } = await db.from("mb_problems").select("*").eq("num", a).in("status", ["open", "postponed"]).order("id");
+    if (!(L ?? []).length) return dm(from.id, `По №${esc(a)} открытых проблем нет 🎉`);
+    for (const p of L ?? []) await dm(from.id, probCard(p, (await person(p.by_tg))?.name ?? ""), probKb(p)); return; }
+  if (k === "ps" || k === "pt" || k === "pr" || k === "pv") { if (!isMgr(me)) return ans("🔐 Только для менеджеров", true);
+    const { data: p } = await db.from("mb_problems").select("*").eq("id", +a).maybeSingle(); if (!p) return ans("Не найдено");
+    if (k === "pv") { await ans(); for (const it of p.items ?? []) await sendItem(from.id, it); if (!(p.items ?? []).length) await dm(from.id, "Вложений нет"); return; }
+    if (k === "pr") { await ans(); return edit(msg.chat.id, msg.message_id, probCard(p) + "\n\n⏰ Когда напомнить?", [[btn("через 1 ч", `pt:${p.id}:1`), btn("через 3 ч", `pt:${p.id}:3`)], [btn("завтра 9:00", `pt:${p.id}:m`), btn("через 3 дня", `pt:${p.id}:72`)], [btn("◀️ Назад", `pt:${p.id}:x`)]]); }
+    if (k === "pt") { let at: string | null = p.remind_at;
+      if (b === "m") { const t1 = addD(today(), 1); at = new Date(wawToUtc(t1, "09:00")).toISOString(); } else if (b !== "x") at = new Date(Date.now() + (+b) * 3600000).toISOString();
+      await db.from("mb_problems").update({ remind_at: at }).eq("id", p.id); await ans(b === "x" ? "" : "⏰ Напомню");
+      return edit(msg.chat.id, msg.message_id, probCard({ ...p, remind_at: at }), probKb(p)); }
+    const st = b; await db.from("mb_problems").update({ status: st, closed_at: st === "done" || st === "rejected" ? new Date().toISOString() : null, remind_at: st === "postponed" ? p.remind_at : null }).eq("id", p.id);
+    await log(p.num, from.id, "problem_" + st, { id: p.id }); await ans(PST[st] + " " + PSTN[st]);
+    await edit(msg.chat.id, msg.message_id, probCard({ ...p, status: st }) + ` · ${esc(me.name)}`, st === "postponed" ? probKb(p) : undefined);
+    const po = await getOrder(p.num); if (po) await refreshProbs(po); return; }
   const o = await getOrder(a); if (!o) return ans("Заказ не найден");
   if (o.state === "closed") return ans("Заказ уже закрыт 🏁");
   if (k === "ck") {
@@ -475,14 +572,19 @@ async function onCallback(q: V) {
     await log(a, from.id, "check", { k: b, v: o.checks[b] }); await refreshCheck(o); await ans();
     if (o.checks[b] === "no") { const lbl = CHECK.find(([x]) => x === b)?.[1] ?? b; const mg = await managersOf(o);
       await send(o.chat_id, o.topic_id, `⚠️ <b>№${esc(a)} — не хватает: ${lbl}</b>` + (o.card?.gde ? `\n📦 Где лежит: ${esc(o.card.gde)}` : "") +
-        `\n\n${mg.map(mention).join(", ")} — кто везёт и когда? 🙏`);
+        `\n\n${mgTag(mg)} — кто везёт и когда? 🙏`);
       await db.from("mb_events").insert({ num: a, tg_id: from.id, kind: "alert_no", data: { k: b, lbl } }); }
     return;
   }
   if (k === "kt") { if (!isMgr(me)) return ans("🔐 Карточку меняют менеджеры", true); await ans();
     return send(o.chat_id, o.topic_id, KARTA, undefined, { reply_markup: { force_reply: true } }); }
-  if (k === "pk") { await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "pack", at: new Date().toISOString() }); await ans();
-    return send(o.chat_id, o.topic_id, `📷 ${mention(me)}, пришли сюда фото упакованного заказа.`); }
+  if (k === "pk") { await ans(); const r = await send(o.chat_id, o.topic_id, `📷 ${mention(me)}, пришли сюда фото упакованного заказа.`);
+    await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "pack", data: { mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() }); return; }
+  if (k === "pb") { await ans();
+    const { data: pr } = await db.from("mb_problems").insert({ num: a, by_tg: from.id, status: "draft" }).select().single(); if (!pr) return;
+    const r = await send(o.chat_id, o.topic_id, `🆘 ${mention(me)}, опиши коротко, что случилось.\nНапример: <i>отбит плинтус</i>`, undefined, { reply_markup: { force_reply: true, input_field_placeholder: "Что случилось?" } });
+    await db.from("mb_problems").update({ msg_ids: r.ok ? [r.result.message_id] : [] }).eq("id", pr.id);
+    await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "prob_t", data: { pid: pr.id, mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() }); return; }
   if (k === "rd") {
     if (!isMgr(me)) return ans("🔐 Отправку на выезд подтверждает менеджер", true);
     const ch = o.checks ?? {}; const left = CHECK.filter(([x]) => ch[x] !== "ok" && ch[x] !== "na").map(([, l]) => l);
@@ -519,8 +621,8 @@ async function onCallback(q: V) {
   if (["go", "at", "dn", "ms", "mn", "mf", "mo"].includes(k)) {
     const crewOk = isMgr(me) || (o.trip?.crew ?? []).includes(me.emp_id); if (!crewOk) return ans("🔐 Эти кнопки — для бригады этого выезда", true);
     if (k === "go" || k === "at") { const { data: tr } = await db.rpc("mb_trip_log", { p_num: a, p_key: k, p_val: nowHM() }); if (tr) o.trip = tr; await log(a, from.id, k); await refreshTrip(o); return ans(k === "go" ? "🚗 Отмечено: выехали" : "📍 Отмечено: на месте"); }
-    if (k === "ms") { await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "miss", at: new Date().toISOString() }); await ans();
-      return send(o.chat_id, o.topic_id, `🔧 ${mention(me)}, что нужно доделать или чего не хватает?\nНапиши текстом или пришли фото 📷`); }
+    if (k === "ms") { await ans(); const r = await send(o.chat_id, o.topic_id, `🔧 ${mention(me)}, что нужно доделать или чего не хватает?\nНапиши текстом или пришли фото 📷`);
+      await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "miss", data: { mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() }); return; }
     if (k === "mn") { const sum = (o.card?.zabrat ?? "").match(/[\d\s]+(?:[.,]\d+)?/); await ans();
       const kb = [[...(sum ? [btn(`✅ ${sum[0].trim()} zł`, `mf:${a}`)] : []), btn("✏️ Другая сумма", `mo:${a}`)]];
       return send(o.chat_id, o.topic_id, `💶 ${mention(me)}, сколько получил от клиента?`, kb); }
@@ -529,10 +631,10 @@ async function onCallback(q: V) {
       await send(o.chat_id, o.topic_id, `💶 Получено <b>${n} zł</b> · ${esc(me.name)}`); await refreshTrip(o); return ans(); }
     if (k === "mo") { await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "money", at: new Date().toISOString() }); await tg("deleteMessage", { chat_id: o.chat_id, message_id: msg.message_id }); await ans();
       return send(o.chat_id, o.topic_id, `🔢 ${mention(me)}, напиши сумму цифрами, например: <code>1420</code>`); }
-    if (k === "dn") { const { data: tr } = await db.rpc("mb_trip_log", { p_num: a, p_key: "done", p_val: nowHM() }); if (tr) o.trip = tr; o.state = "done"; await saveOrder(a, { state: "done" }); await log(a, from.id, "done");
+    if (k === "dn") { const { data: tr } = await db.rpc("mb_trip_log", { p_num: a, p_key: "done", p_val: nowHM() }); if (tr) o.trip = tr; o.state = "done"; o.trip = { ...o.trip, doneAt: o.trip?.doneAt ?? new Date().toISOString() }; await saveOrder(a, { state: "done", trip: o.trip }); await log(a, from.id, "done");
       await refreshTrip(o); await ans("🏁 Отмечено");
       const { count } = await db.from("mb_fixes").select("id", { count: "exact", head: true }).eq("num", a).eq("done", false);
-      if (count) { await refreshFixes(o); const mg = await managersOf(o); await send(o.chat_id, o.topic_id, `🏁 <b>Монтаж готов</b>, но осталось доделок: ${count}\n\n${mg.map(mention).join(", ")} — назначь, кто и когда их закроет 👇`); }
+      if (count) { await refreshFixes(o); const mg = await managersOf(o); await send(o.chat_id, o.topic_id, `🏁 <b>Монтаж готов</b>, но осталось доделок: ${count}\n\n${mgTag(mg)} — назначь, кто и когда их закроет 👇`); }
       return maybeClose(o); }
   }
   return ans();
@@ -603,6 +705,24 @@ async function cron() {
       (o.card?.adres ? `\n📍 ${esc(o.card.adres)}` : "") + "\n\n📌 Всё по заказу — в закрепе темы.");
     await saveOrder(o.num, { trip: { ...o.trip, reminded: t1 } }); n++;
   }
+  // ⏰ напоминания по проблемам — менеджерам в личку
+  const { data: PR } = await db.from("mb_problems").select("*").lte("remind_at", new Date().toISOString()).in("status", ["open", "postponed"]);
+  for (const p of PR ?? []) { const po = await getOrder(p.num); await db.from("mb_problems").update({ remind_at: null }).eq("id", p.id);
+    for (const mg of po ? await managersOf(po) : []) await dm(mg.tg_id, "⏰ <b>Напоминание</b>\n" + probCard({ ...p, remind_at: null }), probKb(p)); n++; }
+  // ☀️ утренний бриф в тему заказа (раз в день, 07:30–09:00)
+  if (hm >= "07:30" && hm < "09:00") { const t0 = today();
+    const { data: B } = await db.from("mb_orders").select("*").in("state", ["trip", "done"]);
+    for (const o of (B ?? []) as V[]) { const t = o.trip ?? {}; const ds: string[] = (t.dates?.length ? t.dates : [t.date]).filter(Boolean);
+      if (!ds.length || ds[0] > t0 || t.brief === t0) continue;
+      const { count: fx } = await db.from("mb_fixes").select("id", { count: "exact", head: true }).eq("num", o.num).eq("done", false);
+      const { count: pc } = await db.from("mb_problems").select("id", { count: "exact", head: true }).eq("num", o.num).in("status", ["open", "postponed"]);
+      if (o.state === "done" && !fx && !pc) continue;
+      const lg = t.log ?? {}; const names = await staffNames(); const day = ds.filter((d) => d <= t0).length;
+      await send(o.chat_id, o.topic_id, `☀️ <b>Бриф · №${esc(o.num)}</b>${ds.includes(t0) ? ` · день ${day} из ${ds.length}` : ""}\n${LINE}\n` +
+        `📅 ${ds.map(dLabel).join(", ")}${t.time ? " · " + esc(t.time) : ""}\n${workLine(o)}\n👷 ${(t.crew ?? []).map((e: string) => esc(names[e] ?? e)).join(", ") || "—"}\n\n` +
+        `${lg.go ? "✅" : "⬜"} Выехали · ${lg.at ? "✅" : "⬜"} На месте · ${o.money_got != null ? "✅" : "⬜"} Деньги · ${lg.done ? "✅" : "⬜"} Готово\n` +
+        `🔧 Доделок открыто: ${fx ?? 0} · ⚠️ Проблем: ${pc ?? 0}`, undefined, { disable_notification: true });
+      await saveOrder(o.num, { trip: { ...t, brief: t0 } }); n++; } }
   // «❌ нет» висит 3 часа без «✅» — один повтор владельцу
   const { data: al } = await db.from("mb_events").select("*").eq("kind", "alert_no").lt("at", new Date(Date.now() - 3 * 3600000).toISOString()).gt("at", new Date(Date.now() - 24 * 3600000).toISOString());
   for (const e of al ?? []) {
