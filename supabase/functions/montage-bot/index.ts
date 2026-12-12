@@ -148,6 +148,32 @@ async function maybeClose(o: V) {
   await tg("closeForumTopic", { chat_id: o.chat_id, message_thread_id: o.topic_id });
 }
 
+// ── обучалка: /help в личке, листается кнопками ──
+const GUIDE: Record<string, string[]> = {
+  crew: [
+    "👷 <b>Сборщик · 1/4 · Где всё лежит</b>\nВсе монтажи — в группе «GARNO · Монтажи». Один заказ = одна тема.\n\nКогда тебя назначают на выезд, бот <b>упоминает тебя</b> — придёт уведомление, даже если группа на беззвучном.\n\nВсё про выезд — в <b>закрепе темы</b>: адрес с картой, этаж, во сколько ждёт клиент, сколько забрать, что взять.",
+    "👷 <b>Сборщик · 2/4 · Цех</b>\nВ теме есть чек-лист «🛠 Сборка в цеху»: Корпуса, Фасады, Фурнитура, Ручки, Карго, Столешница.\n\nНажимай по готовности: ⬜ → ✅ → ❌ нет → ⬜\n• ❌ нет — бот сразу зовёт менеджера\n• чего нет в заказе (например карго) — тоже ставь ✅\n• «📷 Фото упаковки» — нажми и пришли фото в эту тему",
+    "👷 <b>Сборщик · 3/4 · На выезде</b>\nКнопки под карточкой выезда:\n🚗 <b>Выехали</b> — выехали из цеха\n📍 <b>На месте</b> — приехали к клиенту\n⚠️ <b>Не хватает…</b> — напиши что или пришли фото, менеджер получит упоминание\n💶 <b>Деньги получил</b> — сумма из карточки или «Другая сумма»\n✅ <b>Монтаж готов</b> — всё собрано",
+    "👷 <b>Сборщик · 4/4 · Важно</b>\n• Накануне выезда вечером бот напомнит, куда и во сколько.\n• Нажимай кнопки сразу — так менеджер видит, где бригада, и не звонит.\n• Нет уведомлений? Проверь, что ты нажал своё имя в /start.\n\nГотово 👍 Вопросы — менеджеру в тему заказа.",
+  ],
+  mgr: [
+    "👤 <b>Менеджер · 1/5 · Новый заказ</b>\nВ группе: <code>/zakaz 291</code> или <code>/zakaz 291 Варшава</code>\n\nБот создаст тему «№291 Клиент», закрепит карточку (клиент, телефон, менеджер, срок — из CRM) и пришлёт чек-лист цеха. Если тема уже есть — даст ссылку.",
+    "👤 <b>Менеджер · 2/5 · Карточка</b>\nВ теме напиши /karta и ответь (Reply) на сообщение бота строками:\n<code>адрес: Tytoniowa 20/16, Warszawa\nэтаж: 4, лифт есть\nвремя: с 9:00\nзабрать: 1420 zł\nгде лежит: ручки — салон\nвзять: силикон\nсдать до: 17.12</code>\nПиши только то, что меняешь. Карточка в закрепе обновится сама.",
+    "👤 <b>Менеджер · 3/5 · PDF</b>\nПросто кинь PDF в тему. Бот подпишет «ФИНАЛ v1» и закрепит. Следующий PDF станет v2, а старый будет помечен «Устарел» — бригада не перепутает версии.",
+    "👤 <b>Менеджер · 4/5 · Выезд</b>\nКогда в чек-листе всё ✅ и есть фото упаковки — жми «🚚 Готов к выезду» (только менеджер).\n\nДальше выбери дату, время и сборщиков и нажми «📣 Назначить выезд». Бот закрепит выезд и упомянет каждого сборщика.",
+    "👤 <b>Менеджер · 5/5 · Доделки и закрытие</b>\nЕсли бригада нажала «Не хватает…», тебе придёт упоминание, а доделка попадёт в закреп «🔧 Доделки». Сделали — жми её кнопку ✅.\n\nКогда монтаж готов и доделок нет, бот сам закроет тему и поставит ✅ в названии.\n\n❌ в чек-листе, который висит 3+ часа, бот повторно отправит Олегу.",
+  ],
+};
+function guideMsg(role: string, i: number): [string, V[][]] {
+  const L = GUIDE[role] ?? GUIDE.crew; const n = Math.max(0, Math.min(i, L.length - 1));
+  const nav: V[] = [];
+  if (n > 0) nav.push(btn("◀ Назад", `gd:${role}:${n - 1}`));
+  if (n < L.length - 1) nav.push(btn("Дальше ▶", `gd:${role}:${n + 1}`));
+  const other = role === "mgr" ? btn("👷 Для сборщика", "gd:crew:0") : btn("👤 Для менеджера", "gd:mgr:0");
+  return [L[n], [nav, [other]].filter((r) => r.length)];
+}
+const roleKey = (p: V | null) => (isMgr(p) ? "mgr" : "crew");
+
 // ── обработка ──
 async function onMessage(m: V) {
   const chat = m.chat, from = m.from; if (!from || from.is_bot) return;
@@ -167,7 +193,8 @@ async function onMessage(m: V) {
     if (c === "zakaz") return onZakaz(m, me, arg.trim());
     if (c === "karta") { const o = topic ? await orderByTopic(chat.id, topic) : null; if (!o) return send(chat.id, topic, "Команда работает внутри темы заказа.");
       return send(chat.id, topic, "✏️ Ответь на это сообщение строками, что нужно поменять:\n<code>состав: кухня + шкаф\nадрес: Tytoniowa 20/16, Warszawa\nэтаж: 4, лифт есть\nвремя: с 9:00\nзабрать: 1420 zł (доставка 700 + техника 720)\nгде лежит: ручки — салон, карго — склад\nвзять: силикон, заглушки\nсдать до: 17.12</code>"); }
-    if (c === "help" || c === "start") return send(chat.id, topic, "<b>Бот монтажей</b>\n/zakaz 291 — тема заказа\n/karta — изменить карточку (в теме)\nPDF в теме — новая версия «ФИНАЛ»");
+    if (c === "help" || c === "start" || c === "obuchenie") { const bu = await tg("getMe", {});
+      return send(chat.id, topic, "<b>Бот монтажей</b>\n/zakaz 291 — тема заказа\n/karta — изменить карточку (в теме)\nPDF в теме — новая версия «ФИНАЛ»\n\n📖 Обучение — в личке бота:", [[{ text: "Открыть обучение", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=help` }]]); }
   }
   if (!topic) return;
   const o = await orderByTopic(chat.id, topic); if (!o) return;
@@ -233,6 +260,7 @@ async function onZakaz(m: V, me: V | null, arg: string) {
 }
 async function onPrivate(m: V, me: V | null, text: string) {
   const chat = m.chat.id;
+  if (me && (/^\/(help|obuchenie)/.test(text) || /^\/start\s+help/.test(text))) { const [t, kb] = guideMsg(roleKey(me), 0); return send(chat, null, t, kb); }
   if (/^\/start/.test(text) || !me) {
     const names = await staffNames(); const { data: staff } = await db.rpc("mb_staff");
     const crew: V[] = (staff ?? []).filter((e: V) => e.role === "assembler");
@@ -240,19 +268,21 @@ async function onPrivate(m: V, me: V | null, text: string) {
     for (let i = 0; i < all.length; i += 2) rows.push(all.slice(i, i + 2).map(([id, n]) => btn(n, `me:${id}`)));
     return send(chat, null, `${me ? `Сейчас ты: <b>${esc(names[me.emp_id] ?? me.name)}</b>. Можно сменить.\n\n` : ""}👋 Это бот монтажей GARNO. Кто ты? Нажми своё имя — так бот сможет упоминать тебя в темах заказов.`, rows);
   }
-  return send(chat, null, `Ты: <b>${esc(me.name)}</b>. Твои задачи приходят упоминаниями в группе «GARNO · Монтажи».`);
+  return send(chat, null, `Ты: <b>${esc(me.name)}</b>. Твои задачи приходят упоминаниями в группе «GARNO · Монтажи».\n\n📖 Как пользоваться ботом — /help`, [[btn("📖 Обучение", `gd:${roleKey(me)}:0`)]]);
 }
 
 async function onCallback(q: V) {
   const from = q.from, data: string = q.data ?? "", msg = q.message; const me = await person(from.id);
   const ans = (text = "", alert = false) => tg("answerCallbackQuery", { callback_query_id: q.id, text, show_alert: alert });
   const [k, a, b] = data.split(":");
+  if (k === "gd") { const [t, kb] = guideMsg(a, +b || 0); await edit(msg.chat.id, msg.message_id, t, kb); return ans(); }
   if (k === "me") {
     const names = await staffNames(); if (!names[a]) return ans("Нет такого сотрудника");
     const role = MANAGERS.find(([id]) => id === a)?.[2] ?? "crew";
     await db.from("mb_people").upsert({ tg_id: from.id, emp_id: a, name: names[a], role, username: from.username ?? null, linked_at: new Date().toISOString() });
     await log(null, from.id, "link", { emp: a }); await ans("Готово");
-    return edit(msg.chat.id, msg.message_id, `✅ Ты — <b>${esc(names[a])}</b>${role !== "crew" ? " (менеджер)" : ""}. Теперь бот сможет упоминать тебя в темах заказов.`);
+    await edit(msg.chat.id, msg.message_id, `✅ Ты — <b>${esc(names[a])}</b>${role !== "crew" ? " (менеджер)" : ""}. Теперь бот сможет упоминать тебя в темах заказов.`);
+    const [t, kb] = guideMsg(role === "crew" ? "crew" : "mgr", 0); return send(msg.chat.id, null, "📖 Короткое обучение — 1 минута, листай кнопками.\n\n" + t, kb);
   }
   if (!me) return ans("Сначала напиши боту в личку /start и выбери себя", true);
   if (k === "fx") {
@@ -361,7 +391,7 @@ Deno.serve(async (req) => {
     const hook = `${Deno.env.get("SUPABASE_URL")}/functions/v1/montage-bot`;
     const me = await tg("getMe", {});
     const r = await tg("setWebhook", { url: hook, secret_token: secret, allowed_updates: ["message", "callback_query"], drop_pending_updates: true });
-    await tg("setMyCommands", { commands: [{ command: "zakaz", description: "Тема заказа: /zakaz 291" }, { command: "karta", description: "Изменить карточку заказа" }, { command: "start", description: "Кто я (в личке)" }] });
+    await tg("setMyCommands", { commands: [{ command: "zakaz", description: "Тема заказа: /zakaz 291" }, { command: "karta", description: "Изменить карточку заказа" }, { command: "help", description: "Обучение: как пользоваться ботом" }, { command: "start", description: "Кто я (в личке)" }] });
     return Response.json({ ok: r.ok, bot: me.result?.username, webhook: r.description });
   }
   if (req.headers.get("x-telegram-bot-api-secret-token") !== secret) return new Response("forbidden", { status: 403 });
