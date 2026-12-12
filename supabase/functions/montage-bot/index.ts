@@ -570,6 +570,10 @@ async function syncCrm() {
 // ── расписание: напоминание накануне 18:00, повтор упоминаний по «❌ нет» ──
 async function cron() {
   const hm = nowHM(), t1 = addD(today(), 1); let n = await syncCrm();
+  // один раз прислать нижнюю клавиатуру в уже подключённую группу
+  const g = await getGroup();
+  if (g) { const { data: kf } = await db.from("mb_settings").select("value").eq("key", "group_kb").maybeSingle();
+    if (kf?.value !== g.chat_id) { const r = await sendGM(g.chat_id, null); if (r.ok) await db.from("mb_settings").upsert({ key: "group_kb", value: g.chat_id }); } }
   const { data: L } = await db.from("mb_orders").select("*").eq("state", "trip");
   if (hm >= "18:00" && hm < "21:00") for (const o of L ?? []) {
     const ds: string[] = o.trip?.dates?.length ? o.trip.dates : [o.trip?.date];
