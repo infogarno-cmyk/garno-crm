@@ -127,6 +127,9 @@ async function ordersList(me: V, mine: boolean): Promise<string> {
 }
 const PM = { keyboard: [[{ text: "📋 Мои выезды" }, { text: "🗂 Активные заказы" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true };
 const MENU_TEXT = "🎛 <b>Меню монтажей</b>\n\n🤖 Темы заказов создаются сами, когда в CRM зафиксирована доплата.\n\n✍️ <b>Просто впиши номер заказа</b> (например <code>291</code>) — бот создаст тему\n📥 <b>Заказы из CRM</b> — выбрать из списка заказов без темы\n🗂 <b>Активные заказы</b> — что сейчас в работе\n📖 <b>Обучение</b> — как пользоваться ботом";
+// Нижняя клавиатура в группе (как в личке): те же четыре действия, что и в закреплённом меню
+const GM = { keyboard: [[{ text: "📥 Заказы из CRM" }, { text: "➕ Новый заказ" }], [{ text: "🗂 Активные заказы" }, { text: "📖 Обучение" }]], resize_keyboard: true, is_persistent: true };
+const sendGM = (chat: number, topic: number | null) => send(chat, topic, "⌨️ Кнопки меню — внизу, у поля ввода.", undefined, { reply_markup: GM });
 const groupMenu = (): V[][] => [[btn("📥 Заказы из CRM", "cl:0"), btn("➕ Новый заказ", "nz")], [btn("🗂 Активные заказы", "lo"), btn("📖 Обучение", "gh")]];
 // Заказы CRM без темы: бот предлагает создать тему по кнопке
 const PAGE = 8;
@@ -280,6 +283,13 @@ async function onMessage(m: V) {
   const me = await person(from.id);
   if (chat.type === "private") return onPrivate(m, me, text);
   const topic = m.message_thread_id ?? null;
+  // кнопки нижней клавиатуры группы
+  if (text === "📥 Заказы из CRM") { if (!isMgr(me)) return send(chat.id, topic, "🔐 Только для менеджеров. Привяжись в личке бота: /start"); const [t, kb] = await crmListMsg(0); return send(chat.id, topic, t, kb); }
+  if (text === "➕ Новый заказ") { if (!isMgr(me)) return send(chat.id, topic, "🔐 Заказы создают менеджеры. Привяжись в личке бота: /start");
+    return send(chat.id, topic, NEWZ, undefined, { reply_markup: { force_reply: true, input_field_placeholder: "291 Варшава" } }); }
+  if (text === "🗂 Активные заказы") { if (!me) return send(chat.id, topic, "Сначала напиши боту в личку /start и выбери своё имя"); return send(chat.id, topic, await ordersList(me, false)); }
+  if (text === "📖 Обучение") { const bu = await tg("getMe", {});
+    return send(chat.id, topic, "📖 Видео и полное обучение — в личке бота 👇", [[{ text: "📖 Открыть обучение", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=help` }]]); }
   const cmd = text.match(/^\/(\w+)(?:@\w+)?\s*(.*)$/s);
   if (cmd) {
     const [, c, arg] = cmd;
@@ -290,6 +300,7 @@ async function onMessage(m: V) {
       await send(chat.id, topic, `✅ <b>Группа подключена!</b>\n«${esc(chat.title)}» — теперь здесь живут все монтажи.`);
       const mm = await send(chat.id, topic, MENU_TEXT, groupMenu());
       if (mm.ok) await tg("pinChatMessage", { chat_id: chat.id, message_id: mm.result.message_id, disable_notification: true });
+      await sendGM(chat.id, topic);
       await fixHub();
       const { data: open } = await db.rpc("mb_crm_open");
       if ((open ?? []).length) await send(chat.id, topic, `📥 В CRM <b>${(open ?? []).length}</b> активных заказов без темы.\nСоздать темы для нужных?\n\n✍️ Проще всего — впиши номер заказа сюда, например <code>291</code>. Или выбери из списка 👇`, [[btn("📥 Выбрать заказы из CRM", "cl:0")]]);
@@ -298,7 +309,7 @@ async function onMessage(m: V) {
     if (c === "zakaz") return onZakaz(m, me, arg.trim());
     if (c === "karta") { const o = topic ? await orderByTopic(chat.id, topic) : null; if (!o) return send(chat.id, topic, "📁 Эта команда работает внутри темы заказа.");
       return send(chat.id, topic, KARTA, undefined, { reply_markup: { force_reply: true } }); }
-    if (c === "menu") return send(chat.id, topic, MENU_TEXT, groupMenu());
+    if (c === "menu") { await send(chat.id, topic, MENU_TEXT, groupMenu()); return sendGM(chat.id, topic); }
     if (c === "help" || c === "start" || c === "obuchenie") { const bu = await tg("getMe", {});
       return send(chat.id, topic, "🤖 <b>Бот монтажей</b>\n\n✍️ Тема заказа — просто впиши номер в чат, например <code>291</code>\n✏️ Карточка — кнопкой под карточкой заказа\n📄 PDF — просто кинь файл в тему\n\n📖 Видео и полное обучение — в личке бота 👇",
         [[{ text: "📖 Открыть обучение", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=help` }]]); }
