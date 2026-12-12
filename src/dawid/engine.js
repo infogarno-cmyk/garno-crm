@@ -6,8 +6,8 @@
 // Владелец 11.12: под мойкой и под духовкой выдвижной ящик не считаем (мойка — шкаф с дверкой С-60, духовка под плитой — С-60Df),
 // шкаф с 3 ящиками — один на кухню и не больше, LED не считаем.
 
-export const DAWID_VERSION = 5;   // v5 (13.12): верх на всю длину стен (без лимита 6), высота потолка из чтения, проверка цены по длине кухни
-export const DAWID_VERSION_PREV = 4;   // v4: перебор расстановок → самая дешёвая из допустимых, заполнение без дыр
+export const DAWID_VERSION = 6;   // v6 (13.12): стена колонн / полуостров / сторона угла, состав «слева направо» из чтения, сверка с клиентом, кухня без плиты не выходит
+export const DAWID_VERSION_PREV = 5;   // v5: верх на всю длину стен, высота потолка из чтения, проверка цены по длине кухни
 
 export const RULES = {
   cat: 0,                                   // ламинат — самый дешёвый материал
@@ -60,15 +60,25 @@ function freeIntervals(occ, s, e) {
 // То, что известно из данных клиента (координата мойки/плиты, стена колонн с плана), не перебирается.
 export function buildDawidCalc(params, ctx, meta = {}) {
   const P0 = normalizeParams(params);
-  const vars = variantsOf(P0, ctx);
   const tried = [];
-  for (const v of vars) {
-    let c = null;
-    try { c = buildOne(v.P, ctx, meta, params); } catch (e) { tried.push({ label: v.label, err: String(e && e.message || e) }); continue; }
-    tried.push({ label: v.label, c, total: Number(c.total) || 0, bad: validate(c, v.P, ctx) });
+  const run = (P, tag) => {
+    for (const v of variantsOf(P, ctx)) {
+      const label = [tag, v.label].filter(Boolean).join(", ");
+      let c = null;
+      try { c = buildOne(v.P, ctx, meta, params); } catch (e) { tried.push({ label, err: String(e && e.message || e) }); continue; }
+      tried.push({ label, c, total: Number(c.total) || 0, bad: validate(c, v.P, ctx) });
+    }
+    return tried.some(t => t.c && !t.bad.length);
+  };
+  // не влезло → сначала духовка под плиту, потом холодильник без пенала (кухня без мойки/плиты не выходит никогда)
+  if (!run(P0, "") && (P0.oven !== "under_hob" || P0.fridge === "built_in")) {
+    const P1 = P0.oven !== "under_hob" ? { ...P0, oven: "under_hob" } : P0;
+    if (!(P1 !== P0 && run(P1, "духовка под плитой — колонна не влезла")) && P0.fridge === "built_in")
+      run({ ...P1, fridge: "none" }, P1 !== P0 ? "духовка под плитой и без пенала холодильника — не влезли" : "без пенала холодильника — не влез");
   }
   const ok = tried.filter(t => t.c && !t.bad.length).sort((a, b) => a.total - b.total || fillOf(a.c) - fillOf(b.c));
-  const any = tried.filter(t => t.c).sort((a, b) => a.bad.length - b.bad.length || a.total - b.total);
+  // запасной путь не помог → остаёмся с составом клиента (колонны не выкидываем), просчёт на «проверить»
+  const any = tried.filter(t => t.c && !/не влез/.test(t.label)).sort((a, b) => a.bad.length - b.bad.length || a.total - b.total);
   const best = ok[0] || any[0];
   if (!best) throw new Error("Dawid не смог расставить кухню ни в одном варианте");
   const c = best.c, d = c.dawid, rub = n => Math.round(n).toLocaleString("ru-RU");
@@ -79,7 +89,8 @@ export function buildDawidCalc(params, ctx, meta = {}) {
       (tried.length > ok.length ? ` Отброшено ${tried.length - ok.length}: ${[...new Set(tried.filter(t => !t.c || t.bad.length).flatMap(t => t.err ? [t.err] : t.bad))].slice(0, 4).join("; ")}.` : "")
     : `Допустимой расстановки нет — взял вариант с наименьшим числом проблем: ${best.label} (${best.bad.join("; ")}). Проверьте план.`;
   d.log.unshift(d.choice);
-  if (!ok.length) d.flags.unshift("Ни одна расстановка не прошла проверку — " + best.bad.join("; "));
+  if (!ok.length) { d.flags.unshift("Ни одна расстановка не прошла проверку — " + best.bad.join("; ")); d.hold = true; }
+  if (ok.length && /не влез/.test(best.label)) d.flags.unshift(`Клиентский состав не поместился: ${best.label.split(",")[0]} — проверить с клиентом`);
   return c;
 }
 
@@ -93,18 +104,20 @@ function variantsOf(P, ctx) {
   let sinks;
   if (P.sink && (P.sink.wall === "island" || P.sink.center != null)) sinks = [{ s: P.sink, l: P.sink.wall === "island" ? "мойка в острове" : `мойка на стене ${P.sink.wall + 1} (по данным)` }];
   else {
-    const ws = win.length ? win : [...Array(n).keys()];
+    const ws = (win.length ? win : [...Array(n).keys()]).filter(i => P.walls[i].kind !== "tall");
     sinks = ws.map(i => ({ s: { wall: i, center: null }, l: `мойка на стене ${i + 1}${win.length ? " под окном" : ""}` }));
     if (!win.length) cornersOf(W).forEach(k => sinks.push({ s: { wall: k, center: W[k].len - 50 }, l: `мойка в углу ${k + 1} (угловая)` }));
   }
   const hobs = P.hob && (P.hob.wall === "island" || P.hob.center != null)
     ? [{ h: P.hob, l: P.hob.wall === "island" ? "плита в острове" : `плита на стене ${P.hob.wall + 1} (по данным)` }]
-    : [...Array(n).keys()].map(i => ({ h: { wall: i, center: null }, l: `плита на стене ${i + 1}` }));
+    : [...Array(n).keys()].filter(i => P.walls[i].kind !== "tall").map(i => ({ h: { wall: i, center: null }, l: `плита на стене ${i + 1}` }));
   const hasTall = P.fridge !== "none" || P.oven === "column" || P.oven === "column_microwave" || P.pantry === true;
   let talls = [{ t: [P.tallWall, P.tallEnd], l: "" }];
-  if (hasTall && P.tallWall == null) {
+  const tw = P.walls.findIndex(w => w.kind === "tall");
+  if (tw >= 0) talls = [{ t: [tw, P.tallEnd || "start"], l: `колонны на стене ${tw + 1} (вся стена — колонны)` }];
+  else if (hasTall && P.tallWall == null) {
     talls = [];
-    W.forEach((w, i) => { if (!w.c0) talls.push({ t: [i, "start"], l: `колонны в начале стены ${i + 1}` }); if (!w.c1) talls.push({ t: [i, "end"], l: `колонны в конце стены ${i + 1}` }); });
+    W.forEach((w, i) => { if (P.walls[i].kind === "peninsula") return; if (!w.c0) talls.push({ t: [i, "start"], l: `колонны в начале стены ${i + 1}` }); if (!w.c1) talls.push({ t: [i, "end"], l: `колонны в конце стены ${i + 1}` }); });
     if (!talls.length) talls = [{ t: [null, null], l: "" }];
   } else if (hasTall) talls = [{ t: [P.tallWall, P.tallEnd], l: `колонны на стене ${P.tallWall + 1} (по данным)` }];
   const out = [];
@@ -168,6 +181,8 @@ function buildOne(P, ctx, meta, params) {
   const corners = [];
   for (let k = 0; k < n - 1; k++) {
     if (!(W[k].c1 && W[k + 1].c0)) { corners.push(null); continue; }
+    const odd = [k, k + 1].some(i => P.walls[i].kind === "tall" || P.walls[i].kind === "peninsula");
+    if (odd) { corners.push("dead"); continue; }
     const big = Math.min(W[k].len, W[k + 1].len) >= RULES.cornerMinWall || P.shape === "U";
     const sinkHere = P.sink && P.sink.wall !== "island" && P.sink.center != null && (
       (P.sink.wall === k && W[k].len - P.sink.center <= RULES.sinkCornerCm) ||
@@ -193,6 +208,13 @@ function buildOne(P, ctx, meta, params) {
   if (P.oven === "column_microwave") tall.push(["Pk-60ADiS", "духовка + СВЧ"]);
   if (P.pantry === true) tall.push(["Pk2-60/1", "продукты"]);   // владелец: кладовой пенал только если видно на плане / клиент говорит
   const fsW = P.fridge === "freestanding" ? (P.fridgeWidth || 60) : 0;
+  const tWall = P.walls.findIndex(w => w.kind === "tall");
+  if (tWall >= 0 && W[tWall]) {   // клиент: «эта часть — колонны до потолка» → вся стена колонны, остаток — кладовые
+    const room = fe[tWall] - fs[tWall] - fsW;
+    let k = Math.floor(room / 60) - tall.length;
+    while (k-- > 0) tall.push(["Pk2-60/1", "кладовая"]);
+    log.push(`Стена ${tWall + 1} — колонны до потолка на всю длину (${Math.round(W[tWall].len)} см)`);
+  }
   const tallW = tall.length * 60 + fsW;
   let tallWall = null, tallX = 0;
   if (tallW) {
@@ -201,6 +223,7 @@ function buildOne(P, ctx, meta, params) {
     let pick = null;
     if (P.tallWall != null && W[P.tallWall]) pick = open.find(([i]) => i === P.tallWall) || [P.tallWall, W[P.tallWall].c0 ? "end" : "start"];
     if (P.tallWall != null && P.tallEnd && W[P.tallWall]) pick = [P.tallWall, P.tallEnd];
+    if (tWall >= 0) pick = [tWall, "start"];
     if (!pick) pick = open.sort((a, b) => W[b[0]].len - W[a[0]].len)[0] || [0, "start"];
     [tallWall] = pick;
     tallX = pick[1] === "start" ? fs[tallWall] : fe[tallWall] - tallW;
@@ -209,6 +232,10 @@ function buildOne(P, ctx, meta, params) {
     for (const [code, what] of tall) { add(code, tallWall, x, null); add(RULES.antresola, tallWall, x, null); x += 60; }
     if (tall.length) log.push(`Пеналы: ${tall.map(t => t[1]).join(", ")} + антресоли ${RULES.antresola.replace("Antresola ", "")}`);
     addCustom("Bok słupka", RULES.bokTall);
+    if (tWall >= 0) {   // остаток стены колонн низом не заполняем: до 15 см бленда, больше — нестандартная колонна менеджером
+      const rest = fe[tWall] - x;
+      if (rest > 0.5) { reserve(tWall, x, fe[tWall], "rest"); if (rest > 15) flags.push(`Стена колонн: остаток ${Math.round(rest)} см — колонна нестандартной ширины (уточнить)`); }
+    }
   }
 
   // ── 3. Мойка + посудомойка ─────────────────────────────────────────────────
@@ -306,6 +333,8 @@ function buildOne(P, ctx, meta, params) {
     addCustom(P.island.bar ? "Barek: boki, plecy" : "Wyspa: boki, plecy", RULES.islandPanels);
     log.push(`Остров ${P.island.len} см: ${isl.join(", ")} + боковины и задняя стенка ${RULES.islandPanels} zł (на плане CRM острова нет — секции в спецификации)`);
   }
+
+  P.walls.forEach((w, i) => { if (w.kind === "peninsula") { addCustom("Półwysep (barek): boki, plecy", RULES.islandPanels); log.push(`Стена ${i + 1} — полуостров/барная стойка ${Math.round(w.len)} см: шкафы + боковины и задняя стенка ${RULES.islandPanels} zł, без верха`); } });
 
   // ── 6. Заполнение низа ─────────────────────────────────────────────────────
   let fillers = 0;
@@ -453,8 +482,40 @@ export function checkDims(P) {
 }
 
 // ── нормализация параметров от модели ────────────────────────────────────────
+// L с углом слева от стены 0 → меняем стены местами (в CRM угол L всегда в конце стены 0); координаты «от левого края» не меняются
+function orientL(p) {
+  if (!p || p.shape !== "L" || p.corner_side !== "left" || !Array.isArray(p.walls) || p.walls.length < 2) return p;
+  const sw = i => (i === 0 ? 1 : i === 1 ? 0 : i);
+  const mv = o => (o && typeof o.wall === "number" ? { ...o, wall: sw(o.wall) } : o);
+  return { ...p, corner_side: "right", walls: [p.walls[1], p.walls[0], ...p.walls.slice(2)], sink: mv(p.sink), hob: mv(p.hob),
+    tall_wall: typeof p.tall_wall === "number" ? sw(p.tall_wall) : p.tall_wall };
+}
+const IT = ["sink", "dishwasher", "hob", "hob_oven", "oven_column", "oven_micro_column", "fridge_column", "fridge_freestanding", "pantry_column", "drawers", "cabinet", "corner", "gap"];
+const ITW = { sink: 60, dishwasher: 60, hob: 60, hob_oven: 60, oven_column: 60, oven_micro_column: 60, fridge_column: 60, fridge_freestanding: 60, pantry_column: 60, drawers: 60, cabinet: 60, corner: 60, gap: 60 };
+// состав стены «слева направо» → где мойка/плита (центр), что с духовкой/холодильником, где колонны
+function fromItems(p, walls) {
+  const out = {};
+  walls.forEach((w, i) => {
+    const its = w.items; if (!its.length) return;
+    const sum = its.reduce((a, t) => a + (t.w || ITW[t.type]), 0), k = sum > 0 ? w.len / sum : 1;
+    let x = 0; const at = [];
+    its.forEach(t => { const ww = (t.w || ITW[t.type]) * k; at.push({ ...t, x, c: x + ww / 2 }); x += ww; });
+    const f = ty => at.find(t => ty.includes(t.type));
+    const sk = f(["sink"]); if (sk && !out.sink) out.sink = { wall: i, center_cm: Math.round(sk.c) };
+    const hb = f(["hob", "hob_oven"]); if (hb && !out.hob) out.hob = { wall: i, center_cm: Math.round(hb.c) };
+    if (f(["hob_oven"])) out.oven = out.oven || "under_hob";
+    if (f(["oven_micro_column"])) out.oven = "column_microwave"; else if (f(["oven_column"])) out.oven = out.oven === "column_microwave" ? out.oven : "column";
+    if (f(["fridge_column"])) out.fridge = "built_in"; else if (f(["fridge_freestanding"]) && out.fridge !== "built_in") out.fridge = "freestanding";
+    if (f(["pantry_column"])) out.pantry = true;
+    if (f(["dishwasher"])) out.dw = true;
+    const tl = at.filter(t => /column|fridge_freestanding/.test(t.type));
+    if (tl.length && out.tallWall == null && w.kind !== "tall") { out.tallWall = i; out.tallEnd = tl[0].c < w.len / 2 ? "start" : "end"; }
+  });
+  return out;
+}
+
 export function normalizeParams(p) {
-  p = p || {};
+  p = orientL(p || {});
   const shape = ["I", "L", "U", "II"].includes(p.shape) ? p.shape : "I";
   const need = { I: 1, L: 2, U: 3, II: 2 }[shape];
   let walls = (Array.isArray(p.walls) ? p.walls : []).map(w => ({
@@ -463,7 +524,11 @@ export function normalizeParams(p) {
     uppers: w && w.uppers === false ? false : true,
     source: w && w.source ? String(w.source) : null,
     segments: w && Array.isArray(w.segments_cm) ? w.segments_cm.map(num).filter(v => v > 0) : [],
+    kind: w && ["tall", "peninsula"].includes(w.kind) ? w.kind : "wall",
+    items: (w && Array.isArray(w.items) ? w.items : []).filter(t => t && IT.includes(t.type)).map(t => ({ type: t.type, w: num(t.width_cm) > 0 ? num(t.width_cm) : null })),
   })).filter(w => w.len >= 60);
+  walls.forEach(w => { if (w.kind !== "wall") w.uppers = false; });
+  if (walls.filter(w => w.kind === "tall").length > 1) walls.forEach((w, i) => { if (w.kind === "tall" && i !== walls.findIndex(v => v.kind === "tall")) w.kind = "wall"; });
   while (walls.length < need) walls.push({ len: 240, windows: [], uppers: true });
   walls = walls.slice(0, need);
   const pos = o => {
@@ -475,7 +540,9 @@ export function normalizeParams(p) {
   let isl = island;
   if (!isl && ((p.sink && p.sink.on_island) || (p.hob && p.hob.on_island))) isl = { len: 180, hob: !!(p.hob && p.hob.on_island), sink: !!(p.sink && p.sink.on_island), bar: false };
   const dwRaw = num(p.dishwasher_cm ?? p.dishwasher);
-  return {
+  const I = fromItems(p, walls);   // состав со слов/фото клиента важнее общих полей
+  const tallSide = walls.findIndex(w => w.kind === "tall");
+  const res = {
     shape, walls, island: isl,
     sink: pos(p.sink) || { wall: walls.length > 1 ? 1 : 0, center: null },
     hob: pos(p.hob) || { wall: 0, center: null },
@@ -494,6 +561,17 @@ export function normalizeParams(p) {
     filesRead: Array.isArray(p.files_read) ? p.files_read.map(f => ({ file: num(f.file), kind: String(f.kind || "unclear"), used: !!f.used_for_dims, note: String(f.note || "") })) : [],
     conflicts: Array.isArray(p.conflicts) ? p.conflicts.map(String) : [],
   };
+  if (I.sink && !(p.sink && p.sink.center_cm != null)) res.sink = pos(I.sink);
+  if (I.hob && !(p.hob && p.hob.center_cm != null)) res.hob = pos(I.hob);
+  if (I.oven) res.oven = I.oven;
+  if (I.fridge) res.fridge = I.fridge;
+  if (I.pantry && tallSide < 0) res.pantry = true;
+  if (I.dw && !res.dishwasher) res.dishwasher = 60;
+  if (I.tallWall != null && res.tallWall == null) { res.tallWall = I.tallWall; res.tallEnd = I.tallEnd; }
+  if (tallSide >= 0) { res.tallWall = tallSide; res.tallEnd = "start"; }
+  // вопросы клиенту — только когда размеры не подтверждены (владелец: клиента не засыпаем вопросами)
+  if (res.dimsStatus === "ok") res.questions = [];
+  return res;
 }
 
 // ── запасной вариант без ИИ: разбор строки заявки с калькулятора ─────────────
@@ -529,4 +607,27 @@ export function paramsFromNotes(notes) {
     questions: ["Подтвердите длины стен и где вывод воды"], confidence: "low",
     dims_status: walls.some(w => w.source === "guess") ? "need_client" : "ok",
   };
+}
+
+// ── v6: готовая расстановка словами — для сверки с тем, что хотел клиент (api/dawid.js, check) ──
+export function describeCalc(c, ctx) {
+  const P = (c && c.dawid && c.dawid.params) || {}, its = (c && c.items) || [], slots = (c && c.dawid && c.dawid.slots) || [];
+  const name = code => { const b = ctx && ctx.CALC_BY_CODE && ctx.CALC_BY_CODE[code]; return b && b.g && b.g.ru ? b.g.ru : code; };
+  const SL = { dw: "место под посудомойку", fridge: "ниша под отдельностоящий холодильник", rest: "остаток (бленда)" };
+  const kindRu = { wall: "обычная стена", tall: "стена колонн до потолка", peninsula: "полуостров / барная стойка" };
+  const L = [`Форма: ${P.shape || "?"}${P.shape === "L" ? " (угол в конце стены 1 — справа, если стоять к ней лицом; стена 2 идёт от угла)" : ""}`];
+  (P.walls || []).forEach((w, i) => {
+    const row = zone => [...its.filter(x => x.wall === i && zone(x)).map(x => ({ x: x.x, t: `${x.code} — ${name(x.code)}${x.sink ? " (мойка)" : ""}${x.hob ? " (плита)" : ""}, ${x.w} см` })),
+      ...(zone({ zone: "low" }) ? slots.filter(s => s.wall === i).map(s => ({ x: s.x, t: `${SL[s.k] || s.k}, ${Math.round(s.w)} см` })) : [])]
+      .sort((a, b) => a.x - b.x).map(o => o.t);
+    L.push(`Стена ${i + 1}: ${Math.round(w.len)} см, ${kindRu[w.kind || "wall"]}${(w.windows || []).length ? `, окно ${w.windows.map(o => `${o.from}–${o.to}`).join(", ")} см` : ""}`);
+    L.push(`  пол и колонны слева направо: ${row(x => x.zone !== "top" && x.g !== "ant").join(" | ") || "—"}`);
+    const up = row(x => x.zone === "top"); L.push(`  верх: ${up.length ? up.join(" | ") : "нет"}`);
+  });
+  const isl = its.filter(x => x.isl);
+  if (isl.length) L.push(`Остров: ${isl.map(x => `${x.code} — ${name(x.code)}`).join(" | ")}`);
+  L.push(`Духовка: ${P.oven === "under_hob" ? "под плитой" : P.oven === "column_microwave" ? "в колонне с СВЧ" : "в колонне"} · холодильник: ${P.fridge === "built_in" ? "встроенный (пенал)" : P.fridge === "freestanding" ? "отдельностоящий (ниша)" : "нет / клиент ставит сам"} · посудомойка: ${P.dishwasher ? P.dishwasher + " см" : "нет"}`);
+  (c.custom || []).forEach(x => L.push(`Доп.: ${x.name} — ${x.sum} zł`));
+  L.push(`Итог: ${c.total} zł`);
+  return L.join("\n");
 }

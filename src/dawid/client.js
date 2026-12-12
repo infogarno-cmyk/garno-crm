@@ -1,4 +1,4 @@
-import { useRules } from "./engine.js";
+import { useRules, describeCalc } from "./engine.js";
 // ─── DAWID · браузерная часть: собрать файлы лида и спросить /api/dawid ───────
 // Файлы лида лежат в закрытом хранилище Supabase; CRM уже умеет их скачивать (leadFileUrl).
 // Фото уменьшаем до 1568 px (так их видит Claude), PDF — до 2,5 МБ. Весь запрос — не больше ~3,8 МБ
@@ -11,10 +11,23 @@ const isPdf = f => /pdf/i.test(f.type || "") || /\.pdf$/i.test(f.name || "");
 
 // какие файлы отдаём: фото и PDF клиента. Не отдаём наброски просчёта и то, что загрузили уже в момент «Просчёт готов»
 // (обычно это бланк менеджера с ценами — Dawid должен считать сам, а не списывать).
+// фото из других полей карточки (photos, zdjecia, images… — ссылками): 81 из 580 лидов имели план только там
+const PHOTO_FIELDS = ["photos", "photo", "images", "image", "zdjecia", "zdjęcia", "foto", "fotos", "attachments", "pictures", "photoUrls", "imageUrls"];
+function linkFiles(lead) {
+  const out = [], seen = new Set();
+  const add = (u, name, at) => { u = String(u || "").trim(); if (!/^(https?:\/\/|data:image\/)/i.test(u) || seen.has(u)) return; seen.add(u);
+    const nm = name || decodeURIComponent((u.split("?")[0].split("/").pop() || "foto").slice(0, 60));
+    if (/^data:image\//i.test(u) || /\.(jpe?g|png|webp|gif|pdf)(\?|#|$)/i.test(u) || /\/storage\/v1\/object\//.test(u)) out.push({ url: u, name: nm, at: at || 0, type: /\.pdf(\?|#|$)/i.test(u) ? "application/pdf" : "image/jpeg" }); };
+  const walk = v => { if (!v) return; if (typeof v === "string") return v.split(/[\s,;]+/).forEach(x => add(x));
+    if (Array.isArray(v)) return v.forEach(walk);
+    if (typeof v === "object") { const u = v.url || v.href || v.src || v.link || v.publicUrl; if (u) add(u, v.name || v.filename, v.at); } };
+  PHOTO_FIELDS.forEach(f => walk(lead && lead[f]));
+  return out;
+}
 export function pickLeadFiles(lead) {
   const ready = lead && lead.quoteReadyAt ? +lead.quoteReadyAt - 10 * 60000 : Infinity;
-  return (lead.files || [])
-    .filter(f => f && f.path && (isImg(f) || isPdf(f)))
+  return [...(lead.files || []), ...linkFiles(lead)]
+    .filter(f => f && (f.path || f.url) && (isImg(f) || isPdf(f) || f.url))
     .filter(f => !/^szkic_/i.test(f.name || ""))
     .filter(f => !(f.at && +f.at >= ready))
     .sort((a, b) => (+a.at || 0) - (+b.at || 0))
@@ -39,7 +52,7 @@ export async function collectFiles(lead, leadFileUrl, onStep) {
   for (const f of picked) {
     try {
       onStep && onStep(`файл ${out.length + 1}/${picked.length}`);
-      const url = await leadFileUrl(f.path); const blob = await (await fetch(url)).blob();
+      const url = f.path ? await leadFileUrl(f.path) : f.url; const blob = await (await fetch(url)).blob();
       let type, data;
       if (isPdf(f)) { if (blob.size > MAX_PDF) { skipped.push(f.name); continue; } type = "application/pdf"; data = await toB64(blob); }
       else { const small = await shrinkImage(blob); if (!small) { skipped.push(f.name); continue; } type = "image/jpeg"; data = await toB64(small); }
@@ -53,9 +66,11 @@ export async function collectFiles(lead, leadFileUrl, onStep) {
 // auth — строка «Bearer <token>» из CRM (SB_HDR.Authorization)
 // Один лид — один просчёт: пока заявка, заметки и файлы те же, Dawid не перечитывает карточку заново
 // (модель каждый раз читает чуть по-разному, и цена прыгала). Берёт прошлое чтение и пересчитывает по свежим правилам.
+const READ_V = 6;   // v6: в чтении есть тип стороны, состав слева направо, сторона угла — старые чтения не переиспользуем
 const READS = new Map();
+const FILES = new Map();   // собранные файлы карточки — для сверки, чтобы не качать второй раз
 export function readKey(lead) {
-  const files = pickLeadFiles(lead).map(f => `${f.path}|${f.at || ""}`).join(",");
+  const files = pickLeadFiles(lead).map(f => `${f.path || String(f.url).slice(0, 200)}|${f.at || ""}`).join(",");
   const str = `${lead.notes || ""}#${lead.source || ""}#${files}`;
   let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
   return "r" + (h >>> 0).toString(36) + "." + str.length;
@@ -64,7 +79,7 @@ export function readKey(lead) {
 export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = false, fix = null }) {
   const key = readKey(lead);
   if (fix) fresh = true;
-  const prev = !fresh && (READS.get(key) || ((lead.calcs || []).map(c => c && c.dawid && c.dawid.raw).find(r => r && r._key === key)));
+  const prev = !fresh && (READS.get(key) || ((lead.calcs || []).map(c => c && c.dawid && c.dawid.raw).find(r => r && r._key === key && r._rv === READ_V)));
   if (prev) {
     onStep && onStep("Dawid уже читал эту карточку — пересчитываю по свежим правилам");
     const br = await fetch("/api/dawid", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" }, body: JSON.stringify({ brainOnly: true }) }).then(r => r.json()).catch(() => null);
@@ -73,6 +88,7 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = 
   }
   onStep && onStep("собираю фото и планы");
   const { files, skipped } = await collectFiles(lead, leadFileUrl, onStep);
+  FILES.set(key, files);
   onStep && onStep(fix ? "Dawid переделывает просчёт с вашей правкой" : files.length ? `Dawid смотрит ${files.length} файл(ов) и заявку` : "Dawid читает заявку");
   let r;
   try {
@@ -84,7 +100,7 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = 
   } catch (e) { const er = new Error("Нет связи с сервером Dawid"); er.code = "NET"; throw er; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const er = new Error(j.message || `Сервер Dawid: HTTP ${r.status}`); er.code = j.error || (r.status === 404 ? "NO_API" : "HTTP"); throw er; }
-  if (j.params) { j.params._key = key; READS.set(key, j.params); }
+  if (j.params) { j.params._key = key; j.params._rv = READ_V; READS.set(key, j.params); }
   useRules(j.brain && j.brain.rules);   // один Dawid: числа правил из офиса (нет ответа — значения по умолчанию)
   return { params: j.params, model: j.model, files: j.files || files.map(f => f.name), skipped, rulesV: j.brain ? j.brain.v : null };
 }
@@ -96,4 +112,49 @@ export async function askClientTg({ leadId, questions, auth }) {
     const r = await fetch("/api/tg-ask", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" }, body: JSON.stringify({ leadId, questions }) });
     return await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
   } catch (e) { return { ok: false, error: "NET" }; }
+}
+
+
+// ✔ v6: сверка расстановки с клиентом. build(params) → calc (buildDawidCalc с ctx CRM), ctx нужен для описания словами.
+// Сходится → как есть. Не сходится → Dawid даёт исправленное чтение, кухня собирается заново и сверяется ещё раз.
+// Не сошлось и после этого (или исправить нечем) — флаг «сверка» и hold: сам такой просчёт никуда не уходит.
+async function checkOnce({ lead, auth, params, calc, ctx, files }) {
+  const r = await fetch("/api/dawid", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" },
+    body: JSON.stringify({ lead: { notes: lead.notes || "", source: lead.source || "", clientLang: lead.clientLang || "" }, files,
+      check: { prev: Object.fromEntries(Object.entries(params || {}).filter(([k]) => !k.startsWith("_"))), layout: describeCalc(calc, ctx) } }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.check) throw new Error(j.message || `сверка: HTTP ${r.status}`);
+  return j.check;
+}
+export async function dawidBuild({ lead, leadFileUrl, auth, params, build, ctx, onStep }) {
+  let c = build(params);
+  if (!params || params._check) {   // уже сверяли это чтение — повторяем пометки
+    const ck = params && params._check;
+    if (ck && !ck.ok && ck.problems && ck.problems.length) { c.dawid.flags.unshift("Сверка с клиентом: " + ck.problems.join("; ")); c.dawid.hold = true; }
+    return c;
+  }
+  const key = params._key || readKey(lead);
+  try {
+    let files = FILES.get(key);
+    if (!files) { onStep && onStep("Dawid сверяет кухню с клиентом — собираю файлы"); files = (await collectFiles(lead, leadFileUrl)).files; FILES.set(key, files); }
+    onStep && onStep("Dawid сверяет расстановку с тем, что хотел клиент");
+    const r1 = await checkOnce({ lead, auth, params, calc: c, ctx, files });
+    if (r1.ok) { params._check = { ok: true }; c.dawid.log.unshift("Сверка с клиентом: расстановка совпадает с тем, что клиент сказал и показал"); return c; }
+    if (!r1.fix) {
+      params._check = { ok: false, problems: r1.problems };
+      c.dawid.flags.unshift("Сверка с клиентом: " + r1.problems.join("; ")); c.dawid.hold = true; return c;
+    }
+    onStep && onStep("Dawid переставляет кухню по сверке");
+    const fixed = { ...r1.fix, _key: key, _rv: READ_V };
+    const c2 = build(fixed);
+    const r2 = await checkOnce({ lead, auth, params: fixed, calc: c2, ctx, files });
+    c2.dawid.log.unshift(`Сверка с клиентом: первая расстановка не совпала (${r1.problems.join("; ")}) — переставлено`);
+    if (r2.ok) fixed._check = { ok: true, fixed: r1.problems };
+    else { fixed._check = { ok: false, problems: r2.problems, fixed: r1.problems }; c2.dawid.flags.unshift("Сверка с клиентом (после исправления): " + r2.problems.join("; ")); c2.dawid.hold = true; }
+    READS.set(key, fixed);
+    return c2;
+  } catch (e) {
+    c.dawid.flags.push("Сверка с клиентом не выполнена (" + String(e.message || e).slice(0, 80) + ") — проверить вручную");
+    return c;
+  }
 }

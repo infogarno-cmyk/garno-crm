@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 // 🤖 Dawid — автопросчёт кухни (src/dawid)
 import { buildDawidCalc, paramsFromNotes } from "./dawid/engine.js";
-import { askDawid, askClientTg } from "./dawid/client.js";
+import { askDawid, askClientTg, dawidBuild } from "./dawid/client.js";
 import DawidTab from "./dawid/DawidTab.jsx";
 import DawidChatTest from "./dawid/ChatTest.jsx";
 import { renderKitchen3D } from "./dawid/kitchen3d.js";
@@ -6034,13 +6034,14 @@ async function dawidAutoCalc(l,updateDb){
   try{const r=await askDawid({lead:l,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(l)||"")});params=r.params;meta={model:r.model,files:r.files,source:"api"};}
   catch(e){if(["AUTH","AUTH_NET"].includes(e.code)){updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,dawidCalcLock:null}:x)}),true);return;}
     params=paramsFromNotes(l.notes);meta={source:"notes"};}
-  const c0=buildDawidCalc(params,{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},meta);
-  const ok=!(c0.dawid&&c0.dawid.dimsOk===false);const now=Date.now();
+  const ctx0={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};
+  const c0=meta.source==="api"?await dawidBuild({lead:l,leadFileUrl,auth:SB_HDR.Authorization,params,ctx:ctx0,build:p=>buildDawidCalc(p,ctx0,meta)}):buildDawidCalc(params,ctx0,meta);
+  const hold=!!(c0.dawid&&c0.dawid.hold);const ok=!(c0.dawid&&c0.dawid.dimsOk===false)&&!hold;const now=Date.now();
   const c={...c0,name:`🤖 ${c0.name}`,by:"Dawid",at:now,auto:true};c.autoSig=dawidSig(c);
   updateDb(p=>({...p,leads:(p.leads||[]).map(x=>{if(x.id!==l.id)return x;
     const old=(x.calcs||[]).filter(k=>k&&k.auto&&k.by==="Dawid"&&k.autoSig&&k.autoSig===dawidSig(k)); // нетронутые менеджером автопросчёты
     const keep=(x.calcs||[]).filter(k=>!old.includes(k));
-    const hist=[{date:nowStr(),action:`🤖 «Dawid · просчёт» ${old.length?"обновлён":"готов"}: ${fmtM(c.disc?c.totalDisc:c.total)} · КП — кнопка «📄 КП» у просчёта${ok?"":" · ⚠ размеры не подтверждены, цену клиенту пока не называть"}`,by:"Dawid"}];
+    const hist=[{date:nowStr(),action:`🤖 «Dawid · просчёт» ${old.length?"обновлён":"готов"}: ${fmtM(c.disc?c.totalDisc:c.total)} · КП — кнопка «📄 КП» у просчёта${ok?"":hold?` · ⚠ не прошёл сверку с клиентом (${String((c0.dawid.flags||[])[0]||"").slice(0,160)}) — проверить, цену клиенту пока не называть`:" · ⚠ размеры не подтверждены, цену клиенту пока не называть"}`,by:"Dawid"}];
     const u={...x,calcs:[...keep,c],dawidNeedCalc:false,dawidCalcLock:null,dawidCalcTries:0,dawidCalcAt:now,updatedAt:now};
     if(ok&&(!x.action||["undefined","inWork","quote"].includes(x.action))){u.action="waitPrice";u.quoteSince=x.quoteSince||now;u.quoteReadyAt=now;u.quoteReadyBy="Dawid";hist.push({date:nowStr(),action:"🤖 Dawid: просчёт готов → Ждёт цену",by:"Dawid"});}
     u.history=[...(x.history||[]),...hist];return u;})}),true);
@@ -7514,7 +7515,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
       params=r.params;meta={model:r.model,files:r.files,source:"api"};if(r.skipped&&r.skipped.length)note=(pl?"Pominięte pliki: ":"Не смог прочитать файлы: ")+r.skipped.join(", ");}
     catch(e){if(!["AUTH","AUTH_NET"].includes(e.code)){params=paramsFromNotes(form.notes);if(e.message&&Array.isArray(params.assumptions)&&params.assumptions.length)params.assumptions=[params.assumptions[0]+" · причина: "+e.message,...params.assumptions.slice(1)];meta={source:"notes"};note=(pl?"AI niedostępne — wycena tylko ze zgłoszenia, bez zdjęć. ":"ИИ недоступен — просчёт только по строке заявки, без фото. ")+(e.message||"");}
       else{setDw({busy:false,step:"",err:"Dawid: "+(e.message||String(e)),note:""});return;}}
-    try{const c=buildDawidCalc(params,ctx,meta);setDw({busy:false,step:"",err:"",note});setCalcOpen({calc:c,fresh:true});}
+    try{const c=meta.source==="api"?await dawidBuild({lead:form,leadFileUrl,auth:SB_HDR.Authorization,params,ctx,build:p=>buildDawidCalc(p,ctx,meta),onStep:st=>setDw(d=>({...d,step:st}))}):buildDawidCalc(params,ctx,meta);setDw({busy:false,step:"",err:"",note});setCalcOpen({calc:c,fresh:true});}
     catch(e){console.error(e);setDw({busy:false,step:"",err:(pl?"Błąd wyceny Dawida: ":"Ошибка расчёта Dawid: ")+(e.message||e),note:""});}};
   const addStickerLD=(text)=>{
     const st={id:Date.now()+Math.floor(Math.random()*1000),text,by:currentUser||"—",at:Date.now()};
@@ -11817,7 +11818,8 @@ function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone}){
   const go=async()=>{const text=t.trim();if(!text||st.busy)return;setSt({busy:true,step:"",err:""});
     const all=[...fixes,{text,by:me||"—",at:Date.now()}];const before=tot?(tot.disc?tot.totalDisc:tot.total):null;
     try{const r=await askDawid({lead,leadFileUrl,auth:SB_HDR.Authorization,term:String(formTerm(lead)||""),fix:{prev:c.dawid&&c.dawid.raw,texts:all.map(f=>f.text)},onStep:x=>setSt(s=>({...s,step:x}))});
-      const nc=buildDawidCalc(r.params,{CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},{model:r.model,files:r.files,source:"api"});
+      const fctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},fmeta={model:r.model,files:r.files,source:"api"};
+      const nc=await dawidBuild({lead,leadFileUrl,auth:SB_HDR.Authorization,params:r.params,ctx:fctx,build:p=>buildDawidCalc(p,fctx,fmeta),onStep:x=>setSt(s=>({...s,step:x}))});
       nc.dawid.fixes=all.map((f,i)=>i===all.length-1?{...f,before}:f);
       if(rem){try{for(let i=0;i<4;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];if(cur.some(x=>x.text===text))break;
           if(await rowWriteCAS(6,{...(rr.data||{}),rules:[{id:fid(),text,scope:"calc",on:true,by:me||"—",at:Date.now(),from:"просчёт"},...cur]},rr.ver))break;}}catch{}}

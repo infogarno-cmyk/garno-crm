@@ -13,7 +13,16 @@ const SYSTEM = `Ты — Dawid, помощник проектанта кухон
 Тебе дают карточку лида из CRM: строку заявки с сайта-калькулятора, переписку клиента с ботом Erika, заметки менеджера и фото/планы, которые прислал клиент.
 Твоя задача — НЕ считать цену, а точно описать кухню для расстановки шкафов. Ответь ОДНИМ вызовом инструмента kitchen_params (обязательно, ровно один раз). Текстом не отвечай.
 
-Главное правило: считаем по РАЗМЕРАМ клиента. Проекты, планы и фото — для понимания кухни (где окно, вода, техника, колонны), а не повод гадать.
+Главное правило: размеры — из слов клиента и чертежей; СОСТАВ кухни (что где стоит) — из того, что клиент сказал и показал.
+Слова клиента и его фото/план всегда важнее правил «по умолчанию». Правило по умолчанию ставь ТОЛЬКО там, где клиент ничего не сказал и на файлах этого не видно.
+Ты описываешь кухню так, чтобы по описанию её поставил человек, который клиента не видел: каждую сторону — что на ней стоит слева направо (walls[].items).
+
+КАК ПОНИМАТЬ КЛИЕНТА (частые ошибки — не повторяй):
+- «Одна часть 150 × 245», «150 на 245 до потолка», «стена колонн» — второе число 200–300 это ВЫСОТА: вся эта часть — колонны до потолка (kind "tall"), а не низ. ceiling_cm = это число.
+- «Барная стойка», «полуостров», стойка, примыкающая к ряду одним концом, — kind "peninsula" (шкафы + боковины и задняя стенка, верха нет). Отдельно стоящая — island.
+- Фото готовой кухни «хочу так» (inspiration) и фото старой кухни, которую меняют «так же», — СОСТАВ берёшь с фото: где колонны, духовка под плитой или в колонне, верх в один/два ряда, подсветка, с какой стороны стойка. Размеры — из переписки.
+- Духовка: на фото/плане под плитой → oven "under_hob". В колонне — только если клиент так сказал или колонна видна на фото/плане. «По умолчанию колонна» не бывает.
+- Сторона угла: встань лицом к стене 0. Вторая сторона (стена или стойка) примыкает к её ЛЕВОМУ концу → corner_side "left", к правому → "right". На фото «слева/справа» — как видит смотрящий на фото.
 
 Порядок работы (делай по шагам, коротко про себя):
 1. Разбери каждый файл и запиши в files_read его тип:
@@ -42,7 +51,8 @@ const SYSTEM = `Ты — Dawid, помощник проектанта кухон
 
 Стены и координаты (важно, по ним код ставит шкафы):
 - shape "I": одна стена, center_cm — от левого края, если стоять лицом к стене.
-- shape "L": стена 0 — от её свободного конца (x=0) к углу (x=len); стена 1 — от угла (x=0) к её свободному концу.
+- center_cm на любой стене — от ЛЕВОГО края этой стены, если стоять к ней лицом.
+- shape "L": стена 0 — главная (обычно с мойкой), стена 1 — вторая сторона угла (стена или полуостров). corner_side — с какого конца стены 0 угол.
 - shape "U": стена 0 — от свободного конца к углу со стеной 1; стена 1 (основание) — от угла со стеной 0 к углу со стеной 2; стена 2 — от угла со стеной 1 к свободному концу.
 - shape "II": две параллельные стены, у каждой x от левого края.
 - Барная стойка/полуостров, примыкающая к ряду, — это стена (например, третья сторона U). Отдельно стоящий остров — island.
@@ -77,6 +87,14 @@ const TOOL = {
             uppers: { type: "boolean", description: "нужны ли верхние шкафы на этой стене" },
             source: { type: "string", enum: ["client_text", "manager_notes", "designer_project", "client_sketch", "developer_plan", "application", "guess"], description: "откуда взята длина" },
             segments_cm: { type: "array", items: { type: "number" }, description: "если длина с чертежа: все размеры вдоль стены по порядку (шкафы, техника, проёмы)" },
+            kind: { type: "string", enum: ["wall", "tall", "peninsula"], description: "wall — обычный ряд (низ + верх); tall — вся сторона колонны до потолка; peninsula — барная стойка/полуостров, примыкающий к ряду" },
+            items: {
+              type: "array", description: "что стоит на этой стороне СЛЕВА НАПРАВО (лицом к стене), как сказал/показал клиент; модули с плана — как есть. Не знаешь — не заполняй",
+              items: { type: "object", properties: {
+                type: { type: "string", enum: ["sink", "dishwasher", "hob", "hob_oven", "oven_column", "oven_micro_column", "fridge_column", "fridge_freestanding", "pantry_column", "drawers", "cabinet", "corner", "gap"] },
+                width_cm: { type: "number" },
+              }, required: ["type"] },
+            },
           },
           required: ["len_cm", "uppers"],
         },
@@ -88,6 +106,7 @@ const TOOL = {
       },
       sink: { type: "object", properties: { wall: { type: "integer" }, center_cm: { type: "number" }, on_island: { type: "boolean" } }, required: ["wall"] },
       hob: { type: "object", properties: { wall: { type: "integer" }, center_cm: { type: "number" }, on_island: { type: "boolean" } }, required: ["wall"] },
+      corner_side: { type: "string", enum: ["left", "right"], description: "для L: к какому концу стены 0 (лицом к ней) примыкает стена 1" },
       fridge: { type: "string", enum: ["built_in", "freestanding", "none"] },
       fridge_width_cm: { type: "number" },
       oven: { type: "string", enum: ["under_hob", "column", "column_microwave"] },
@@ -113,6 +132,37 @@ const TOOL = {
       confidence: { type: "string", enum: ["high", "medium", "low"] },
     },
     required: ["summary", "shape", "walls", "sink", "hob", "fridge", "oven", "dishwasher_cm", "countertop", "dims_status", "assumptions", "questions", "confidence"],
+  },
+};
+
+// ── Сверка (v6, 13.12): готовую расстановку сравниваем с тем, что хотел клиент ──
+const CHECK_SYSTEM = `Ты — Dawid, проверяешь свою же расстановку кухни перед тем, как её увидит менеджер или клиент.
+Тебе дают: заявку и переписку клиента, его файлы, твоё прошлое чтение (kitchen_params) и ГОТОВУЮ расстановку словами (что стоит на каждой стене слева направо).
+Ответь ОДНИМ вызовом layout_check.
+
+Сравни расстановку с тем, что клиент СКАЗАЛ и ПОКАЗАЛ (переписка, фото, план). Ошибка — это когда кухня не та, что хотел клиент:
+- нет мойки или плиты, нет посудомойки при обычной кухне;
+- не та форма или сторона: стойка/полуостров не с той стороны, нет полуострова, стена не та;
+- вместо колонн до потолка поставлен низ, или наоборот — лишние колонны, которых клиент не просил и нет на фото;
+- духовка в колонне, хотя на фото/в словах она под плитой (или наоборот);
+- холодильник встроенный, хотя клиент ставит свой, или наоборот;
+- верх там, где его быть не должно (окно, полуостров), или нет верха, где клиент хочет;
+- длины стен не совпадают со словами клиента.
+НЕ ошибка: конкретные ширины шкафов, ящики или дверки, бленды, цена, верх до потолка одним шкафом, мелкие отличия от фото по стилю.
+
+ok = true, если кухня в целом та, что хотел клиент. Если нет — problems (коротко, по-русски, что не так) и fix: ПОЛНЫЙ исправленный kitchen_params
+(все поля, как в прошлом чтении, с исправлениями) — по нему кухню расставят заново. Если исправить нечем (не хватает данных) — fix не давай.`;
+const CHECK_TOOL = {
+  name: "layout_check",
+  description: "Сверка расстановки кухни с тем, что хотел клиент",
+  input_schema: {
+    type: "object",
+    properties: {
+      ok: { type: "boolean" },
+      problems: { type: "array", items: { type: "string" } },
+      fix: { type: "object", description: "полный исправленный kitchen_params (та же схема, что в прошлом чтении); только если ok=false и есть чем исправить" },
+    },
+    required: ["ok", "problems"],
   },
 };
 
@@ -166,6 +216,7 @@ module.exports = async function handler(req, res) {
   if (body && body.brainOnly) { const br = await brain(); return res.status(200).json({ brain: br ? { v: br.v, rules: br.rules } : null }); }
   const lead = (body && body.lead) || {};
   const files = ((body && body.files) || []).filter(f => f && OK_TYPES.test(f.type || "") && typeof f.data === "string").slice(0, 8);
+  const check = body && body.check && body.check.layout ? body.check : null;
 
   const content = [];
   files.forEach((f, i) => {
@@ -185,8 +236,17 @@ module.exports = async function handler(req, res) {
     fix.prev ? `ТВОЁ ПРОШЛОЕ ЧТЕНИЕ ЭТОЙ КАРТОЧКИ (kitchen_params, JSON):\n${JSON.stringify(fix.prev).slice(0, 9000)}` : "",
     `ПРАВКИ МЕНЕДЖЕРА К ЭТОМУ ПРОСЧЁТУ (по порядку, последняя — самая свежая). Это проверенная информация от человека, который видел клиента или проект: она важнее твоего прошлого чтения, файлов и общих правил. Переделай kitchen_params с учётом ВСЕХ правок; то, чего правки не касаются, оставь как в прошлом чтении. В assumptions коротко напиши, что изменил по правке.\n${fix.texts.map((t, i) => `${i + 1}. ${String(t).slice(0, 1500)}`).join("\n")}`,
   ].filter(Boolean).join("\n\n") : "";
-  content.push({ type: "text", text: txt });
-  if (fixTxt) content.push({ type: "text", text: fixTxt });
+  if (check) {
+    content.push({ type: "text", text: [
+      `Заметки лида (заявка с сайта, переписка, заметки менеджера):\n${String(lead.notes || "—").slice(0, 8000)}`,
+      `ТВОЁ ЧТЕНИЕ (kitchen_params, JSON):\n${JSON.stringify(check.prev || {}).slice(0, 9000)}`,
+      `ГОТОВАЯ РАССТАНОВКА:\n${String(check.layout).slice(0, 5000)}`,
+      "Сверь и вызови layout_check.",
+    ].join("\n\n") });
+  } else {
+    content.push({ type: "text", text: txt });
+    if (fixTxt) content.push({ type: "text", text: fixTxt });
+  }
 
   const br = await brain();
   const system = SYSTEM + (br && br.hints.trim() ? `\n\nПОДСКАЗКИ ПО ЧТЕНИЮ (из опыта сверки с менеджерами и от владельца):\n${br.hints.trim()}` : "")
@@ -200,15 +260,21 @@ module.exports = async function handler(req, res) {
       body: JSON.stringify({
         // Claude Sonnet 5.5: принудительный tool_choice ("tool"/"any") и temperature запрещены,
         // мышление включено по умолчанию и входит в max_tokens → auto + явная просьба вызвать инструмент.
-        model: MODEL, max_tokens: 16000, system,
+        model: MODEL, max_tokens: 16000, system: check ? CHECK_SYSTEM + "\n\nКак вообще читать клиента (те же правила, что при чтении):\n" + system : system,
         output_config: { effort: process.env.DAWID_EFFORT || "medium" },
-        tools: [TOOL], tool_choice: { type: "auto" },
+        tools: [check ? CHECK_TOOL : TOOL], tool_choice: { type: "auto" },
         messages: [{ role: "user", content }],
       }),
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) return res.status(502).json({ error: "CLAUDE", message: (j.error && j.error.message) || `Claude HTTP ${r.status}` });
     const blocks = j.content || [];
+    if (check) {
+      const ci = (blocks.find(c => c.type === "tool_use" && c.name === "layout_check") || {}).input;
+      if (!ci) return res.status(502).json({ error: "CLAUDE_EMPTY", message: "Сверка не вернула ответ" });
+      const fx = ci.fix && Array.isArray(ci.fix.walls) && ci.fix.walls.length ? fixUnits(ci.fix) : null;
+      return res.status(200).json({ check: { ok: !!ci.ok, problems: Array.isArray(ci.problems) ? ci.problems.map(String) : [], fix: ci.ok ? null : fx }, usage: j.usage || null });
+    }
     let input = (blocks.find(c => c.type === "tool_use" && c.name === "kitchen_params") || {}).input;
     if (!input) { // запасной путь: модель ответила текстом — ищем JSON в тексте
       const txt = blocks.filter(c => c.type === "text").map(c => c.text).join("\n");
