@@ -126,8 +126,23 @@ async function ordersList(me: V, mine: boolean): Promise<string> {
     (o.trip?.date ? ` · ${dLabel(o.trip.date)}, ${esc(o.trip.time ?? "")}` : "") + (o.card?.adres ? `\n      📍 ${esc(o.card.adres)}` : "")).join("\n");
 }
 const PM = { keyboard: [[{ text: "📋 Мои выезды" }, { text: "🗂 Активные заказы" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true };
-const MENU_TEXT = "🎛 <b>Меню монтажей</b>\n\n🤖 Темы заказов создаются сами, когда в CRM зафиксирована доплата.\n\n➕ <b>Новый заказ</b> — создать тему вручную\n🗂 <b>Активные заказы</b> — что сейчас в работе\n📖 <b>Обучение</b> — как пользоваться ботом";
-const groupMenu = (): V[][] => [[btn("➕ Новый заказ", "nz"), btn("🗂 Активные заказы", "lo")], [btn("📖 Обучение", "gh")]];
+const MENU_TEXT = "🎛 <b>Меню монтажей</b>\n\n🤖 Темы заказов создаются сами, когда в CRM зафиксирована доплата.\n\n📥 <b>Заказы из CRM</b> — создать тему для уже существующего заказа\n➕ <b>Новый заказ</b> — создать тему по номеру\n🗂 <b>Активные заказы</b> — что сейчас в работе\n📖 <b>Обучение</b> — как пользоваться ботом";
+const groupMenu = (): V[][] => [[btn("📥 Заказы из CRM", "cl:0"), btn("➕ Новый заказ", "nz")], [btn("🗂 Активные заказы", "lo"), btn("📖 Обучение", "gh")]];
+// Заказы CRM без темы: бот предлагает создать тему по кнопке
+const PAGE = 8;
+async function crmListMsg(page: number): Promise<[string, V[][]]> {
+  const { data } = await db.rpc("mb_crm_open"); const L = (data ?? []) as V[];
+  if (!L.length) return ["📥 <b>Заказы из CRM</b>\n\n🎉 У всех активных заказов уже есть темы.", []];
+  const pages = Math.ceil(L.length / PAGE); const p = Math.max(0, Math.min(page, pages - 1));
+  const rows: V[][] = L.slice(p * PAGE, p * PAGE + PAGE).map((o) =>
+    [btn(`${o.paid ? "💳" : o.montage ? "🗓" : "📄"} №${o.num} ${String(o.client ?? "").trim().slice(0, 22)}${o.montage ? " · " + dot(o.montage)!.slice(0, 5) : ""}`, `mk:${o.num}:${p}`)]);
+  const nav: V[] = [];
+  if (p > 0) nav.push(btn("◀️", `cl:${p - 1}:e`));
+  nav.push(btn(`${p + 1} / ${pages}`, `cl:${p}:e`));
+  if (p < pages - 1) nav.push(btn("▶️", `cl:${p + 1}:e`));
+  rows.push(nav);
+  return [`📥 <b>Заказы из CRM без темы</b> · ${L.length}\n\nНажми на заказ — бот создаст тему с карточкой из CRM 👇\n\n💳 доплата получена · 🗓 есть дата монтажа · 📄 без даты\n<i>Сверху — ближайшие монтажи</i>`, rows];
+}
 async function refreshCheck(o: V) { if (!o.msgs?.check) return; const [t, kb] = checkMsg(o); await edit(o.chat_id, o.msgs.check, t, kb); }
 async function refreshCard(o: V) { if (!o.msgs?.card) return; await edit(o.chat_id, o.msgs.card, cardText(o), cardKb(o)); }
 
@@ -228,7 +243,7 @@ const GUIDE: Record<string, string[]> = {
   ],
   mgr: [
     "🆕 <b>Что нового</b>\n\n🤖 Тема заказа создаётся сама после доплаты в CRM.\n📋 Карточка для сборщиков — из раздела «Монтаж» заказа в CRM.\n🔴 Не заполнил — в CRM горит красное окно и падает задача на сегодня.\n👷 Бригада — из календаря монтажа, бот сам зовёт сборщиков.\n🔧 Все доделки — в отдельной теме «🔧 Доделки».",
-    "🤖 <b>Тема создаётся сама</b>\n\nКак только в CRM зафиксирована доплата (дата доплаты или галочка «Доплата получена»), бот сам:\n📁 создаёт тему «№291 Клиент»\n📌 закрепляет карточку из CRM\n🛠 присылает чек-лист цеха\n\n➕ Если нужно раньше — кнопка «Новый заказ» в меню группы.",
+    "🤖 <b>Тема создаётся сама</b>\n\nКак только в CRM зафиксирована доплата (дата доплаты или галочка «Доплата получена»), бот сам:\n📁 создаёт тему «№291 Клиент»\n📌 закрепляет карточку из CRM\n🛠 присылает чек-лист цеха\n\n📥 Для уже существующих заказов — кнопка «Заказы из CRM» в меню группы: выбираешь заказ, тема создаётся.",
     "📋 <b>Данные — из CRM</b>\n\nВ заказе CRM заполни раздел «Монтаж»:\n📍 адрес · 🏢 этаж / лифт\n🕘 когда ждёт клиент · 📞 телефон\n💶 сколько забрать\n🧩 состав · 📦 где лежит · 🧰 что взять\n\n🔴 Если чего-то нет — в CRM горит красное окно и падает задача на сегодня.\n📌 Карточка в теме обновляется сама в течение 5 минут.",
     "📄 <b>PDF проекта</b>\n\nПросто кинь PDF в тему 📎\n\n✅ Бот подпишет его «ФИНАЛ v1» и закрепит.\n🔁 Новый PDF станет v2, а старый — «⛔ Устарел».\n\nБригада не перепутает версии 👍",
     "👷 <b>Бригада</b>\n\nОлег ставит сборщиков на заказ в календаре монтажа CRM → бот сам:\n📣 зовёт их в тему заказа\n📌 закрепляет монтаж: даты, адрес, сумма\n🔄 сообщает об изменениях\n⏰ напоминает накануне вечером\n\nЗапасной вариант — «🚚 Готов к выезду» в чек-листе и выбор кнопками.",
@@ -275,7 +290,10 @@ async function onMessage(m: V) {
       await send(chat.id, topic, `✅ <b>Группа подключена!</b>\n«${esc(chat.title)}» — теперь здесь живут все монтажи.`);
       const mm = await send(chat.id, topic, MENU_TEXT, groupMenu());
       if (mm.ok) await tg("pinChatMessage", { chat_id: chat.id, message_id: mm.result.message_id, disable_notification: true });
-      await fixHub(); return;
+      await fixHub();
+      const { data: open } = await db.rpc("mb_crm_open");
+      if ((open ?? []).length) await send(chat.id, topic, `📥 В CRM <b>${(open ?? []).length}</b> активных заказов без темы.\nСоздать темы для нужных?`, [[btn("📥 Выбрать заказы из CRM", "cl:0")]]);
+      return;
     }
     if (c === "zakaz") return onZakaz(m, me, arg.trim());
     if (c === "karta") { const o = topic ? await orderByTopic(chat.id, topic) : null; if (!o) return send(chat.id, topic, "📁 Эта команда работает внутри темы заказа.");
@@ -392,6 +410,20 @@ async function onCallback(q: V) {
   if (k === "nz") { if (!isMgr(me)) return ans("🔐 Заказы создают менеджеры", true); await ans();
     return send(msg.chat.id, msg.message_thread_id ?? null, NEWZ, undefined, { reply_markup: { force_reply: true, input_field_placeholder: "291 Варшава" } }); }
   if (k === "lo") { await ans(); return send(msg.chat.id, msg.message_thread_id ?? null, await ordersList(me, false)); }
+  if (k === "cl") { if (!isMgr(me)) return ans("🔐 Только для менеджеров", true); await ans();
+    const [t, kb] = await crmListMsg(+a || 0);
+    if (b === "e") return edit(msg.chat.id, msg.message_id, t, kb);
+    return send(msg.chat.id, msg.message_thread_id ?? null, t, kb); }
+  if (k === "mk") { if (!isMgr(me)) return ans("🔐 Темы создают менеджеры", true);
+    const ex = await getOrder(a); if (ex) return ans(`Тема №${a} уже есть`, true);
+    const { data: claimed } = await db.rpc("mb_claim", { p_num: a }); if (!claimed) return ans("⏳ Уже создаётся…", true);
+    await ans(`⏳ Создаю тему №${a}…`);
+    const g = msg.chat.is_forum ? { chat_id: msg.chat.id } : await getGroup(); if (!g) { await db.from("mb_claims").delete().eq("num", a); return; }
+    const { data: crm } = await db.rpc("mb_order", { p_num: a });
+    const o = await createTopic(g.chat_id, a, "", from.id, me.emp_id ?? null, crm, false);
+    if (!o) { await db.from("mb_claims").delete().eq("num", a); return send(msg.chat.id, msg.message_thread_id ?? null, "⚠️ Не смог создать тему. Дай боту права администратора с «Управлением темами»."); }
+    const [t, kb] = await crmListMsg(+b || 0); await edit(msg.chat.id, msg.message_id, t, kb);
+    return send(msg.chat.id, msg.message_thread_id ?? null, `✅ Тема создана: <a href="${topicLink(o)}">${esc(o.title)}</a>`); }
   if (k === "gh") { const bu = await tg("getMe", {}); return tg("answerCallbackQuery", { callback_query_id: q.id, url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=help` }); }
   if (k === "fx") {
     const { data: f } = await db.from("mb_fixes").select("*").eq("id", +a).maybeSingle(); if (!f) return ans();
