@@ -6,7 +6,8 @@
 // Владелец 11.12: под мойкой и под духовкой выдвижной ящик не считаем (мойка — шкаф с дверкой С-60, духовка под плитой — С-60Df),
 // шкаф с 3 ящиками — один на кухню и не больше, LED не считаем.
 
-export const DAWID_VERSION = 4;   // v4: перебор расстановок → самая дешёвая из допустимых, заполнение без дыр
+export const DAWID_VERSION = 5;   // v5 (13.12): верх до потолка (HN + антресоль), потолок 270 по умолчанию, проверка цены за метр
+export const DAWID_VERSION_PREV = 4;   // v4: перебор расстановок → самая дешёвая из допустимых, заполнение без дыр
 
 export const RULES = {
   cat: 0,                                   // ламинат — самый дешёвый материал
@@ -23,6 +24,11 @@ export const RULES = {
   led: 0,                                   // владелец 11.12: LED не считаем (было 700 всегда)
   kisMax: 1,                                // владелец 11.12: шкаф с 3 ящиками — 1 секция на кухню, не больше
   amortPct: 10,                             // владелец 01.12: «Amortyzacja» +10% к цене — пока Dawid учится считать как менеджеры
+  ceilingCm: 270,                           // владелец 13.12: высота потолка, если неизвестна — средняя 2,7 м
+  upperFromCm: 145,                         // низ верхних шкафов от пола (низ 85 + фартук 60)
+  upperToCeiling: true,                     // владелец 13.12: верх всегда до потолка — HN (72) + антресоль над каждым
+  pricePerM: 4300,                          // владелец 13.12: средняя цена за метр погонный (со стандартной столешницей и монтажем)
+  priceFixed: 13600, pricePerMRun: 2100,    // проверка: ожидаемый итог = 13 600 + 2 100 × метры (по просчётам менеджеров)
 };
 
 // Один Dawid: числа правил живут в офисе (ag_settings.dawid_rules) — их правит владелец в студии «Просчётная» и сам Dawid
@@ -329,15 +335,20 @@ function buildOne(P, ctx, meta, params) {
 
   // ── 7. Верх ────────────────────────────────────────────────────────────────
   const upWalls = W.map((w, i) => P.walls[i].uppers !== false);
+  const gapC = (P.ceiling || RULES.ceilingCm) - RULES.upperFromCm - 72;
+  const upAntC = !RULES.upperToCeiling || gapC < 20 ? null : gapC <= 36 ? "Antresola 245/358" : gapC <= 54 ? "Antresola 359/537" : "Antresola 538/716";
   const ts = W.map((w, i) => (w.c0 && i > 0 && upWalls[i - 1] ? CORNER_SQ.top : 0));
   const te = W.map(w => w.len);
   for (let k = 0; k < n - 1; k++) {
     if (W[k].c1 && W[k + 1].c0 && upWalls[k] && upWalls[k + 1]) {
       const win = (P.walls[k].windows || []).some(o => o.to > W[k].len - 94);
       const tallHere = tallWall === k && tallX + tallW > W[k].len - 94;
-      if (!win && !tallHere) { add("НNу-94/60", k, W[k].len - 94, "Верх доходит до угла → угловой верхний HNу-94/60"); }
+      if (!win && !tallHere) { add("НNу-94/60", k, W[k].len - 94, "Верх доходит до угла → угловой верхний HNу-94/60"); if (upAntC) add(upAntC, k, W[k].len - 94, null); }
     }
   }
+  // владелец 13.12: верх всегда до потолка (потолок неизвестен — 270): над каждым HN антресоль по высоте зазора
+  const ceil = P.ceiling || RULES.ceilingCm, gapTop = ceil - RULES.upperFromCm - 72;
+  const upAnt = !RULES.upperToCeiling || gapTop < 20 ? null : gapTop <= 36 ? "Antresola 245/358" : gapTop <= 54 ? "Antresola 359/537" : "Antresola 538/716";
   let ups = 0;
   W.forEach((w, i) => {
     if (!upWalls[i]) return;
@@ -346,11 +357,11 @@ function buildOne(P, ctx, meta, params) {
     if (tallWall === i && tallW) blocked.push({ a: tallX, b: tallX + tallW });
     for (const [a, b] of freeIntervals(blocked, ts[i], te[i])) {
       let x = a, g = b - a;
-      while (g >= 60 && ups < 6) { add("HN-60", i, x, null); x += 60; g -= 60; ups++; }
-      const hw = ups < 6 ? [45, 40, 30].find(v => v <= g) : null; if (hw) { add(`HN-${hw}`, i, x, null); x += hw; g -= hw; ups++; }
+      while (g >= 60) { add("HN-60", i, x, null); if (upAnt) add(upAnt, i, x, null); x += 60; g -= 60; ups++; }
+      const hw = [45, 40, 30].find(v => v <= g); if (hw) { add(`HN-${hw}`, i, x, null); if (upAnt) add(upAnt, i, x, null); x += hw; g -= hw; ups++; }
     }
   });
-  if (ups) log.push(`Верх: ${ups} шкафов HN (60, остаток 45/40/30) на стенах без окон${P.walls.some(w => w.uppers === false) ? " (где клиент не хочет верх — без верха)" : ""}`);
+  if (ups) log.push(`Верх до потолка ${ceil} см${P.ceiling ? "" : " (потолок неизвестен — берём средние 270)"}: ${ups} шкафов HN${upAnt ? ` + антресоль ${upAnt.replace("Antresola ", "")} над каждым` : ""}`);
 
   // ── 8. Доп. позиции ────────────────────────────────────────────────────────
   const N = items.length;                                     // шкафы (посудомойка и боковины не считаются)
@@ -387,6 +398,13 @@ function buildOne(P, ctx, meta, params) {
   addCustom(`Amortyzacja ${RULES.amortPct}%`, amort);
   log.push(`Amortyzacja ${RULES.amortPct}% = ${amort} zł (временная поправка до единой системы просчёта)`);
 
+  // владелец 13.12: средняя цена ≈ 4300 zł за метр погонный (со стандартной столешницей и монтажем) — сильное отклонение = проверить
+  const runM = W.reduce((a, w) => a + w.len, 0) / 100 + (P.island ? P.island.len / 100 : 0);
+  // у менеджеров (66 просчётов CRM, K0–K1) итог ≈ 13 600 + 2 100 × метры: на ~6,5 м это и есть 4 300 за метр,
+  // маленькая прямая кухня дороже за метр (пенал, монтаж, производство — фикс), большая П — дешевле
+  const perM = Math.round((kitchen + montaz + amort) / runM), expect = Math.round(RULES.priceFixed + RULES.pricePerMRun * runM);
+  log.push(`Цена за метр погонный: ${perM} zł (${runM.toFixed(2)} м; средняя ${RULES.pricePerM}); ожидаемо для такой длины ≈ ${expect} zł`);
+  if (Math.abs((kitchen + montaz + amort) / expect - 1) > 0.2) flags.push(`Итог ${Math.round(kitchen + montaz + amort)} zł ${kitchen + montaz + amort > expect ? "выше" : "ниже"} ожидаемого для ${runM.toFixed(1)} м (≈ ${expect}) больше чем на 20% — проверить размеры и состав`);
   const bad = ctx.planBad ? [...ctx.planBad(items, W)] : [];
   if (bad.length) flags.push(`Наложение секций на плане: ${bad.length} — поправьте вручную`);
   if (fillers) log.push(`Бленды закрывают ${fillers} узких промежутк${fillers === 1 ? "ок" : "а"}`);
@@ -468,6 +486,7 @@ export function normalizeParams(p) {
     dishwasher: dwRaw >= 55 ? 60 : dwRaw >= 40 ? 45 : (p.dishwasher_cm === 0 || p.dishwasher === false ? 0 : 60),
     tallWall: p.tall_wall == null || p.tall_wall === "" ? null : Math.max(0, Math.min(need - 1, Math.round(num(p.tall_wall)))),
     tallEnd: p.tall_end === "start" || p.tall_end === "end" ? p.tall_end : null,
+    ceiling: num(p.ceiling_cm) >= 220 && num(p.ceiling_cm) <= 400 ? num(p.ceiling_cm) : null,
     led: !!p.led, countertop: ["standard", "stone", "wood", "unknown"].includes(p.countertop) ? p.countertop : "unknown",
     summary: String(p.summary || ""), assumptions: Array.isArray(p.assumptions) ? p.assumptions.map(String) : [],
     questions: Array.isArray(p.questions) ? p.questions.map(String) : [], confidence: p.confidence || null,

@@ -96,6 +96,7 @@ const TOOL = {
       tall_wall: { type: "integer", description: "на какой стене колонны (холодильник/духовка), если понятно" },
       tall_end: { type: "string", enum: ["start", "end"] },
       led: { type: "boolean", description: "клиент сам просит подсветку" },
+      ceiling_cm: { type: "number", description: "высота потолка в см, если есть на плане, в переписке или в заметках (на чертежах часто «Высота 3000 мм» → 300); нет — не заполняй" },
       countertop: { type: "string", enum: ["standard", "stone", "wood", "unknown"] },
       files_read: {
         type: "array", description: "каждый файл: номер, тип, использован ли для размеров, что на нём",
