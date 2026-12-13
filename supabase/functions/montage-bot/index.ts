@@ -143,9 +143,9 @@ async function ordersList(me: V, mine: boolean): Promise<string> {
     `\n🔹 <a href="${topicLink(o)}">№${esc(o.num)} ${esc(o.card?.client ?? "")}</a>\n      ${STATE[o.state] ?? o.state}` +
     (o.trip?.date ? ` · ${dLabel(o.trip.date)}, ${esc(o.trip.time ?? "")}` : "") + (o.card?.adres ? `\n      📍 ${esc(o.card.adres)}` : "")).join("\n");
 }
-const PM = { keyboard: [[{ text: "📋 Мои выезды" }, { text: "🗂 Активные заказы" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true };
+const PM = { keyboard: [[{ text: "📋 Мои выезды" }, { text: "📝 Мои задания" }], [{ text: "🗂 Активные заказы" }, { text: "🛠 Правки" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true };
 // Менеджеру в личке — ещё работа с заказами: всё приватно, в общем чате никто не видит
-const PMM = { keyboard: [[{ text: "📥 Заказы из CRM" }, { text: "⚠️ Проблемы" }], [{ text: "🗂 Активные заказы" }, { text: "📋 Мои выезды" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Номер заказа → тема, например 291" };
+const PMM = { keyboard: [[{ text: "📥 Заказы из CRM" }, { text: "⚠️ Проблемы" }], [{ text: "📝 Задание сборщику" }, { text: "🗂 Активные заказы" }], [{ text: "🛠 Правки" }, { text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Номер заказа → тема, например 291" };
 // Постоянные кнопки внизу в каждой теме заказа (у Telegram клавиатура — своя для каждой темы). Нажатие удаляется, бот делает действие.
 const TK_PROB = "🆘 Поделиться проблемой", TK_FIX = "🔧 Доделка";
 const TK = { keyboard: [[{ text: TK_PROB }, { text: TK_FIX }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Сообщение по заказу" };
@@ -332,7 +332,8 @@ const GUIDE: Record<string, string[]> = {
     "🛠 <b>Сборка в цеху</b>\n\nВ теме заказа есть чек-лист. Нажимай по готовности:\n⬜ → ✅ готово → ❌ нет\n\n❌ — бот сразу зовёт менеджера\n✅ — ставь и для того, чего нет в заказе (например, карго)\n📷 — нажми «Фото упаковки» и пришли фото в тему",
     "🚚 <b>На монтаже</b>\n\nКнопки под карточкой монтажа:\n\n🚗 <b>Выехали</b> — выезжаете из цеха\n📍 <b>На месте</b> — приехали к клиенту\n🔧 <b>Доделка</b> — чего-то нет или надо доделать\n💶 <b>Деньги получил</b> — клиент заплатил\n🏁 <b>Монтаж готов</b> — всё собрано",
     "🔧 <b>Доделка</b>\n\n1️⃣ Нажми «🔧 Доделка» под карточкой монтажа\n2️⃣ Напиши, что нужно, или пришли фото 📷\n\n📨 Бот передаст доделку менеджерам в тему «🔧 Доделки» — с номером заказа и датой монтажа.\n✅ Когда её закроют — в теме заказа появится отметка.\n\n💡 Кнопка «Доделка» остаётся и после «Монтаж готов».",
-    "💡 <b>Важно</b>\n\n⏰ Вечером накануне бот напомнит, куда и во сколько ехать.\n👆 Жми кнопки сразу — менеджер видит, где бригада, и не звонит лишний раз.\n🔕 Нет уведомлений? Проверь, что выбрал своё имя в /start.\n\n🎉 Готово! Вопросы — менеджеру в теме заказа.",
+    "🆘 <b>Проблема · 📝 Задания</b>\n\n🆘 Что-то случилось на заказе — кнопка «Поделиться проблемой» внизу темы: опиши, скинь фото/видео/кружки, нажми «Закончить» — уйдёт менеджеру.\n📝 Задания от менеджера приходят в личку бота — отметь ✅ выполнил или ❌ нет. Все невыполненные — кнопка «📝 Мои задания».",
+    "💡 <b>Важно</b>\n\n⏰ Вечером накануне бот напомнит, куда и во сколько ехать.\n👆 Жми кнопки сразу — менеджер видит, где бригада, и не звонит лишний раз.\n🔕 Нет уведомлений? Проверь, что выбрал своё имя в /start.\n🛠 Что-то не работает или нужна правка — кнопка «Правки» в личке бота.\n\n🎉 Готово! Вопросы — менеджеру в теме заказа.",
   ],
   mgr: [
     "🆕 <b>Что нового</b>\n\n🤖 Тема заказа создаётся сама после доплаты в CRM.\n📋 Карточка для сборщиков — из раздела «Монтаж» заказа в CRM.\n🔴 Не заполнил — в CRM горит красное окно и падает задача на сегодня.\n👷 Бригада — из календаря монтажа, бот сам зовёт сборщиков.\n🔧 Все доделки — в отдельной теме «🔧 Доделки».",
@@ -340,6 +341,7 @@ const GUIDE: Record<string, string[]> = {
     "📋 <b>Данные — из CRM</b>\n\nВ заказе CRM заполни раздел «Монтаж»:\n📍 адрес · 🏢 этаж / лифт\n🕘 когда ждёт клиент · 📞 телефон\n💶 сколько забрать\n🧩 состав · 📦 где лежит · 🧰 что взять\n\n🔴 Если чего-то нет — в CRM горит красное окно и падает задача на сегодня.\n📌 Карточка в теме обновляется сама в течение 5 минут.",
     "📄 <b>PDF проекта</b>\n\nПросто кинь PDF в тему 📎\n\n✅ Бот подпишет его «ФИНАЛ v1» и закрепит.\n🔁 Новый PDF станет v2, а старый — «⛔ Устарел».\n\nБригада не перепутает версии 👍",
     "👷 <b>Бригада</b>\n\nОлег ставит сборщиков на заказ в календаре монтажа CRM → бот сам:\n📣 зовёт их в тему заказа\n📌 закрепляет монтаж: даты, адрес, сумма\n🔄 сообщает об изменениях\n⏰ напоминает накануне вечером\n\nЗапасной вариант — «🚚 Готов к выезду» в чек-листе и выбор кнопками.",
+    "📝 <b>Задания сборщикам · ⚠️ Проблемы</b>\n\n📝 «Задание сборщику» в личке: отметь сборщиков, напиши суть, приложи фото → каждому в личку. Они жмут ✅/❌ — ответ придёт тебе; при ❌ — с причиной.\n⚠️ «Проблемы» — всё, что бригада прислала с заказов: ✅ решено, ❌, ⏸ отложить, ⏰ напомнить.",
     "🔧 <b>Доделки и закрытие</b>\n\n🔧 Бригада нажала «Доделка» → она падает в тему «🔧 Доделки» с номером заказа и датой монтажа, тебя отмечают.\n✅ Сделали — «Сделано», и доделка исчезает.\n\n🏁 Монтаж готов и доделок нет → бот сам закроет тему.\n⏳ ❌ в чек-листе дольше 3 часов → бот напомнит Олегу.",
   ],
 };
@@ -375,7 +377,7 @@ async function onMessage(m: V) {
   const topic = m.message_thread_id ?? null;
   // нажатия старой нижней клавиатуры: убираем из общего чата, отвечаем в личку
   if (GM_TEXTS.includes(text)) { await tg("deleteMessage", { chat_id: chat.id, message_id: m.message_id });
-    const r: V = !me ? { ok: false } : text === "📖 Обучение" ? await startGuide(from.id, roleKey(me)) : await onPrivate({ ...m, chat: { id: from.id, type: "private" } }, me, text);
+    const r: V = !me ? { ok: false } : text === "📖 Обучение" ? await startGuide(from.id, roleKey(me)) : (await onPrivate({ ...m, chat: { id: from.id, type: "private" } }, me, text)) ?? { ok: true };
     if (!r?.ok) { const bu = await tg("getMe", {}); await send(chat.id, topic, `🔒 ${esc(from.first_name ?? "")}, ответы бота приходят тебе в личку — сначала открой бота и нажми «Старт» 👇`, [[{ text: "🤖 Открыть бота", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=menu` }]]); }
     return; }
   const cmd = text.match(/^\/(\w+)(?:@\w+)?\s*(.*)$/s);
@@ -492,8 +494,147 @@ async function zakazFor(uid: number, me: V | null, arg: string) {
   if (!o) { await db.from("mb_claims").delete().eq("num", num); return dm(uid, "⚠️ Не смог создать тему. Дай боту права администратора с «Управлением темами»."); }
   return dm(uid, `✅ Тема создана: <a href="${topicLink(o)}">${esc(o.title)}</a>` + (crm ? "" : `\n⚠️ Заказа №${num} нет в CRM — карточку дополни вручную.`));
 }
+// ── 🛠 Правки бота: человек описывает, что сломалось или что поменять; бот расспрашивает и кладёт в mb_feedback.
+// Разбирает отдельная плановая задача Claude: исправляет, деплоит, ставит status/answer, notified=false — cron отвечает человеку.
+const MENU_BTNS = ["📋 Мои выезды", "📝 Мои задания", "📝 Задание сборщику", "🗂 Активные заказы", "📖 Обучение", "👤 Кто я", "📥 Заказы из CRM", "⚠️ Проблемы", "🛠 Правки", "➕ Новый заказ"];
+// ИИ-уточнение (ключ ANTHROPIC_API_KEY в секретах; без ключа — шаблонные вопросы ниже)
+const FB_SYS = () => `Ты — поддержка Telegram-бота монтажей мебельной компании GARNO («Bot Remont»). Пишут сборщики и менеджеры.
+Отвечай на языке собеседника (русский, украинский или польский), коротко и по-человечески.
+Как устроен бот (для ответов на вопросы):
+${[...GUIDE.crew, ...GUIDE.mgr].join("\n\n").replace(/<[^>]+>/g, "")}
+Ещё: в темах заказа нижние кнопки «🆘 Поделиться проблемой» и «🔧 Доделка»; у менеджеров в личке «⚠️ Проблемы»; каждое утро бриф в теме; в карточке монтажа время в работе.
+Задача — понять заявку так, чтобы разработчик сделал её без переспрашивания:
+- поломка: что делал, где (номер заказа / кнопка / личка или группа, телефон или компьютер), что ожидал, что получилось;
+- правка: что именно поменять, кому нужно, как должно выглядеть.
+Один короткий вопрос за раз, всего не больше 3. Не обещай сроков и не говори, что уже исправлено.
+Ответ строго начинается с одного из:
+ASK: <один уточняющий вопрос>
+ANSWER: <ответ, если это вопрос «как пользоваться» и правка не нужна>
+DONE: <итог для разработчика на русском, 2–6 строк: тип (поломка/правка), суть, где, как должно быть>`;
+async function ai(system: string, messages: V[]): Promise<string | null> {
+  const key = Deno.env.get("ANTHROPIC_API_KEY"); if (!key) return null;
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: { "x-api-key": key, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+      body: JSON.stringify({ model: "claude-haiku-5-5", max_tokens: 700, system, messages }) });
+    const j = await r.json(); if (!r.ok) { console.error("ai", j?.error?.message ?? r.status); return null; }
+    return String(j.content?.[0]?.text ?? "").trim() || null;
+  } catch (e) { console.error("ai", e); return null; }
+}
+// Ход диалога с ИИ. false — ИИ недоступен (тогда шаблонный путь).
+async function fbAi(chat: number, fid: number, text: string): Promise<boolean> {
+  if (!Deno.env.get("ANTHROPIC_API_KEY")) return false;
+  const { data: f } = await db.from("mb_feedback").select("msgs").eq("id", fid).maybeSingle();
+  const msgs: V[] = [...(f?.msgs ?? []), { role: "user", content: text }];
+  const asked = msgs.filter((x) => x.role === "assistant").length;
+  await tg("sendChatAction", { chat_id: chat, action: "typing" });
+  const out = await ai(FB_SYS() + (asked >= 3 ? "\nВопросов достаточно — отвечай только DONE или ANSWER." : ""), msgs); if (!out) return false;
+  const mm = out.match(/^(ASK|ANSWER|DONE):\s*([\s\S]*)$/); const kind = mm?.[1] ?? "ASK"; const body = (mm?.[2] ?? out).trim();
+  msgs.push({ role: "assistant", content: out });
+  const send2 = (t: string, kb?: V[][]) => send(chat, null, t, kb);
+  if (kind === "DONE") {
+    await db.from("mb_feedback").update({ msgs, summary: body, updated_at: new Date().toISOString() }).eq("id", fid);
+    await db.from("mb_pending").upsert({ tg_id: chat, num: "fb", kind: "fb3", data: { fid }, at: new Date().toISOString() });
+    await send2(`📝 <b>Понял так:</b>\n${esc(body)}\n\nЕсть скрин или видео — пришли сюда. Хочешь дополнить — напиши.\nЕсли всё верно — жми 👇`, [[btn("✅ Отправить правку", `fbd:${fid}`)]]);
+    return true; }
+  await db.from("mb_feedback").update({ msgs, updated_at: new Date().toISOString() }).eq("id", fid);
+  await db.from("mb_pending").upsert({ tg_id: chat, num: "fb", kind: "fbai", data: { fid }, at: new Date().toISOString() });
+  if (kind === "ANSWER") await send2(`💡 ${esc(body)}`, [[btn("👍 Помогло", `fba:${fid}`), btn("🛠 Всё равно нужна правка", `fbm:${fid}`)]]);
+  else await send2(`❓ ${esc(body)}`, asked >= 1 ? [[btn("✅ Отправить как есть", `fbd:${fid}`)]] : undefined);
+  return true;
+}
+async function feedbackStep(m: V, me: V, text: string): Promise<boolean> {
+  const chat = m.chat.id;
+  if (text === "🛠 Правки") {
+    await db.from("mb_feedback").delete().eq("tg_id", chat).eq("status", "draft");
+    const { data: f } = await db.from("mb_feedback").insert({ tg_id: chat, name: me.name, role: me.role }).select().single();
+    await db.from("mb_pending").upsert({ tg_id: chat, num: "fb", kind: "fb1", data: { fid: f?.id }, at: new Date().toISOString() });
+    await send(chat, null, "🛠 <b>Правки бота</b>\n\n1️⃣ Что сломалось или что хочешь поменять?\nОпиши своими словами — как будто объясняешь человеку.", undefined, { reply_markup: pmOf(me) });
+    return true;
+  }
+  const { data: pend } = await db.from("mb_pending").select("*").eq("tg_id", chat).eq("num", "fb").maybeSingle();
+  if (!pend) return false;
+  if (MENU_BTNS.includes(text) || text.startsWith("/")) { await db.from("mb_pending").delete().eq("tg_id", chat); return false; }
+  const fid = pend.data?.fid; if (!fid) return false;
+  if (pend.kind === "fb1") { if (!text) { await send(chat, null, "✍️ Напиши словами, что не так 🙏"); return true; }
+    await db.from("mb_feedback").update({ what: text.slice(0, 2000), updated_at: new Date().toISOString() }).eq("id", fid);
+    if (await fbAi(chat, fid, text)) return true;
+    await db.from("mb_pending").upsert({ tg_id: chat, num: "fb", kind: "fb2", data: { fid }, at: new Date().toISOString() });
+    await send(chat, null, "2️⃣ Где это происходит?\nКакая кнопка, какое сообщение, номер заказа, телефон или компьютер.\nНе знаешь — напиши «-».");
+    return true; }
+  if (pend.kind === "fb2") { if (!text) { await send(chat, null, "✍️ Напиши словами, где это — или «-»"); return true; }
+    await db.from("mb_feedback").update({ place: text.slice(0, 1000), updated_at: new Date().toISOString() }).eq("id", fid);
+    await db.from("mb_pending").upsert({ tg_id: chat, num: "fb", kind: "fb3", data: { fid }, at: new Date().toISOString() });
+    await send(chat, null, "3️⃣ Пришли скрин, видео или голосовое, если есть — можно несколько.\nКогда всё — жми кнопку 👇", [[btn("✅ Готово — отправить правку", `fbd:${fid}`)]]);
+    return true; }
+  if (pend.kind === "fbai") { const it = itemOf(m);
+    if (it && it.t !== "text") { const { data: f } = await db.from("mb_feedback").select("items").eq("id", fid).maybeSingle();
+      await db.from("mb_feedback").update({ items: [...(f?.items ?? []), it], updated_at: new Date().toISOString() }).eq("id", fid);
+      if (!text) { await tg("setMessageReaction", { chat_id: chat, message_id: m.message_id, reaction: [{ type: "emoji", emoji: "👌" }] }); return true; } }
+    if (!text) return true;
+    if (await fbAi(chat, fid, text)) return true;
+    await db.from("mb_feedback").update({ place: text.slice(0, 1000) }).eq("id", fid);
+    await db.from("mb_pending").upsert({ tg_id: chat, num: "fb", kind: "fb3", data: { fid }, at: new Date().toISOString() });
+    await send(chat, null, "Пришли скрин или видео, если есть. Когда всё — жми 👇", [[btn("✅ Готово — отправить правку", `fbd:${fid}`)]]); return true; }
+  if (pend.kind === "fb3" && text && !m.photo && !m.video && !m.document && Deno.env.get("ANTHROPIC_API_KEY")) { if (await fbAi(chat, fid, text)) return true; }
+  if (pend.kind === "fb3") { const it = itemOf(m); if (!it) return true;
+    const { data: f } = await db.from("mb_feedback").select("items").eq("id", fid).maybeSingle();
+    await db.from("mb_feedback").update({ items: [...(f?.items ?? []), it], updated_at: new Date().toISOString() }).eq("id", fid);
+    await tg("setMessageReaction", { chat_id: chat, message_id: m.message_id, reaction: [{ type: "emoji", emoji: "👌" }] });
+    return true; }
+  return false;
+}
+// ── 📝 Задания сборщикам: менеджер в личке выбирает сборщиков, пишет суть, прикладывает материалы → каждому в личку с ✅/❌
+async function taskPickMsg(t: V): Promise<[string, V[][]]> {
+  const { data } = await db.rpc("mb_staff"); const crew = ((data ?? []) as V[]).filter((e) => e.role === "assembler");
+  const sel: string[] = t.to_emp ?? []; const rows: V[][] = [];
+  for (let i = 0; i < crew.length; i += 2) rows.push(crew.slice(i, i + 2).map((e) => btn(`${sel.includes(e.id) ? "✅" : "👷"} ${e.name}`, `tw:${t.id}:${e.id}`)));
+  rows.push([btn(sel.length ? `Далее ▶️ (${sel.length})` : "⏳ Отметь сборщиков", `tn:${t.id}`)]);
+  rows.push([btn("📋 Отправленные задания", "tl")]);
+  return ["📝 <b>Задание сборщику</b>\n\n1️⃣ Отметь, кому отправить (можно нескольких)\n2️⃣ Напиши суть\n3️⃣ Приложи фото/видео, если нужно\n\nКаждый получит задание в личку и отметит ✅ выполнил или ❌ нет.", rows];
+}
+const TST: Record<string, string> = { ok: "✅", no: "❌" };
+async function taskCard(t: V, names: Record<string, string>): Promise<string> {
+  const by = t.by_tg ? await person(t.by_tg) : null;
+  return `📝 <b>Задание №${t.id}</b>${by ? " · от " + esc(by.name) : ""}\n${LINE}\n${esc(t.title)}` + ((t.items ?? []).length ? `\n\n📎 Материалы: ${(t.items ?? []).length}` : "") +
+    `\n\n👷 ${(t.to_emp ?? []).map((e: string) => `${TST[t.done?.[e]?.st] ?? "⏳"} ${esc(names[e] ?? e)}${t.done?.[e]?.why ? " — " + esc(t.done[e].why) : ""}`).join("\n👷 ")}`;
+}
+const taskKb = (t: V): V[][] => [[btn("✅ Выполнил", `tk:${t.id}:ok`), btn("❌ Не выполнил", `tk:${t.id}:no`)]];
+async function taskStep(m: V, me: V | null, text: string): Promise<boolean> {
+  const uid = m.chat.id;
+  if (me && text === "📝 Мои задания") { await db.from("mb_pending").delete().eq("tg_id", uid).eq("num", "task");
+    const { data: T } = await db.from("mb_tasks").select("*").eq("status", "open").contains("to_emp", [me.emp_id]).order("id", { ascending: false }).limit(20);
+    const L = ((T ?? []) as V[]).filter((t) => !t.done?.[me.emp_id]);
+    if (!L.length) { await send(uid, null, "📝 <b>Мои задания</b>\n\n🎉 Невыполненных заданий нет.", undefined, { reply_markup: pmOf(me) }); return true; }
+    const names = await staffNames(); for (const t of L) { await send(uid, null, await taskCard(t, names), taskKb(t)); for (const it of t.items ?? []) await sendItem(uid, it); } return true; }
+  if (isMgr(me) && text === "📝 Задание сборщику") { await db.from("mb_pending").delete().eq("tg_id", uid);
+    await db.from("mb_tasks").delete().eq("by_tg", uid).eq("status", "draft");
+    const { data: t } = await db.from("mb_tasks").insert({ by_tg: uid }).select().single(); if (!t) return true;
+    const [tx, kb] = await taskPickMsg(t); await send(uid, null, tx, kb); return true; }
+  const { data: pend } = await db.from("mb_pending").select("*").eq("tg_id", uid).eq("num", "task").maybeSingle();
+  if (!pend || Date.now() - Date.parse(pend.at) > 6 * 3600000) return false;
+  if (MENU_BTNS.includes(text) || text.startsWith("/")) { await db.from("mb_pending").delete().eq("tg_id", uid); return false; }
+  const tid = pend.data?.tid;
+  if (pend.kind === "task_t") { if (!text) { await dm(uid, "✍️ Напиши суть задания текстом."); return true; }
+    await db.from("mb_tasks").update({ title: text.slice(0, 1500) }).eq("id", tid);
+    await db.from("mb_pending").upsert({ tg_id: uid, num: "task", kind: "task_c", data: { tid }, at: new Date().toISOString() });
+    await dm(uid, "📎 Если нужно — пришли фото, видео, кружки или голосовые к заданию.\nКогда всё готово — жми 👇", [[btn("📨 Отправить сборщикам", `tf:${tid}`)]]); return true; }
+  if (pend.kind === "task_c") { const it = itemOf(m); if (!it) return true;
+    const { data: t } = await db.from("mb_tasks").select("items").eq("id", tid).maybeSingle(); if (!t) return true;
+    await db.from("mb_tasks").update({ items: [...(t.items ?? []), it] }).eq("id", tid);
+    await db.from("mb_pending").update({ at: new Date().toISOString() }).eq("tg_id", uid);
+    await tg("setMessageReaction", { chat_id: uid, message_id: m.message_id, reaction: [{ type: "emoji", emoji: "👌" }] }); return true; }
+  if (pend.kind === "task_no") { await db.from("mb_pending").delete().eq("tg_id", uid);
+    const { data: t } = await db.from("mb_tasks").select("*").eq("id", tid).maybeSingle(); if (!t) return true;
+    const done = { ...(t.done ?? {}) }; if (me?.emp_id && done[me.emp_id]) done[me.emp_id] = { ...done[me.emp_id], why: (text || "см. вложение").slice(0, 300) };
+    await db.from("mb_tasks").update({ done }).eq("id", t.id);
+    if (t.by_tg) { await dm(t.by_tg, `💬 <b>${esc(me?.name ?? "")}</b> — почему не выполнено задание №${t.id}:\n${esc(text || "см. вложение")}`); const it = itemOf(m); if (it && it.t !== "text") await sendItem(t.by_tg, it); }
+    await dm(uid, "📨 Передал менеджеру."); return true; }
+  return false;
+}
 async function onPrivate(m: V, me: V | null, text: string) {
   const chat = m.chat.id;
+  if (me && await feedbackStep(m, me, text)) return;
+  if (await taskStep(m, me, text)) return;
   if (me && (/^\/(help|obuchenie)/.test(text) || /^\/start\s+help/.test(text) || text === "📖 Обучение")) return startGuide(chat, roleKey(me));
   if (isMgr(me) && text === "📥 Заказы из CRM") { const [t, kb] = await crmListMsg(0); return send(chat, null, t, kb); }
   if (isMgr(me) && text === "⚠️ Проблемы") { const [t, kb] = await probOrdersMsg(); return send(chat, null, t, kb); }
@@ -533,6 +674,55 @@ async function onCallback(q: V) {
   if (!me) return ans("Сначала напиши боту в личку /start и выбери своё имя", true);
   const inGroup = msg.chat.type !== "private";
   const toDm = async (r: V) => ans(r.ok ? (inGroup ? "📩 Ответ — в личке бота" : "") : "Сначала напиши боту в личку /start", !r.ok);
+  if (k === "fba" || k === "fbm" || k === "fbr") { const { data: f } = await db.from("mb_feedback").select("*").eq("id", +a).maybeSingle(); if (!f) return ans();
+    if (k === "fbr") { if (me.role !== "owner") return ans("🔐 Только для владельца", true);
+      await db.from("mb_feedback").update({ rollback: "requested", updated_at: new Date().toISOString() }).eq("id", f.id); await ans("↩️ Откат запрошен");
+      return send(msg.chat.id, null, `↩️ <b>Откат правки #${f.id} запрошен</b> — сделаю при утреннем разборе.`); }
+    if (f.tg_id !== from.id) return ans();
+    if (k === "fba") { await db.from("mb_feedback").update({ status: "answered", updated_at: new Date().toISOString() }).eq("id", f.id); await db.from("mb_pending").delete().eq("tg_id", from.id);
+      await ans("👍"); return edit(msg.chat.id, msg.message_id, (msg.text ? esc(msg.text) : "") + "\n\n✅ Рад помочь!"); }
+    await ans(); await db.from("mb_pending").upsert({ tg_id: from.id, num: "fb", kind: "fbai", data: { fid: f.id }, at: new Date().toISOString() });
+    return send(msg.chat.id, null, "✍️ Опиши, что именно нужно поменять — уточню детали."); }
+  if (k === "fbd") { const { data: f } = await db.from("mb_feedback").select("*").eq("id", +a).maybeSingle();
+    if (!f || f.tg_id !== from.id) return ans();
+    if (f.status !== "draft") return ans("Уже отправлено ✅");
+    if (!f.what) return ans("Сначала опиши, что не так", true);
+    await db.from("mb_feedback").update({ status: "new", updated_at: new Date().toISOString() }).eq("id", f.id);
+    await db.from("mb_pending").delete().eq("tg_id", from.id); await log(null, from.id, "feedback", { id: f.id }); await ans("Отправлено ✅");
+    const { data: own } = await db.from("mb_people").select("*").eq("role", "owner");
+    for (const p of own ?? []) if (p.tg_id !== from.id) await dm(p.tg_id, `🛠 <b>Новая правка #${f.id}</b> · ${esc(f.name ?? "")}\n${esc(f.summary || f.what)}\n\n<i>Разберу утром автоматически.</i>`, undefined, { disable_notification: true });
+    return edit(msg.chat.id, msg.message_id, `✅ <b>Правка #${f.id} принята</b>\n«${esc(f.summary || f.what)}»\n\nРазбираю каждое утро — напишу сюда, когда будет готово 🛠`); }
+  if (k === "tw" || k === "tn") { if (!isMgr(me)) return ans("🔐 Только для менеджеров", true);
+    const { data: t } = await db.from("mb_tasks").select("*").eq("id", +a).maybeSingle(); if (!t || t.status !== "draft") return ans("Задание уже отправлено");
+    if (k === "tw") { const sel: string[] = t.to_emp ?? []; t.to_emp = sel.includes(b) ? sel.filter((x) => x !== b) : [...sel, b];
+      await db.from("mb_tasks").update({ to_emp: t.to_emp }).eq("id", t.id); const [tx, kb] = await taskPickMsg(t); await ans(); return edit(msg.chat.id, msg.message_id, tx, kb); }
+    if (!(t.to_emp ?? []).length) return ans("Отметь хотя бы одного сборщика", true);
+    const names = await staffNames(); await ans();
+    await edit(msg.chat.id, msg.message_id, `📝 <b>Задание</b> → ${(t.to_emp ?? []).map((e: string) => esc(names[e] ?? e)).join(", ")}`);
+    await db.from("mb_pending").upsert({ tg_id: from.id, num: "task", kind: "task_t", data: { tid: t.id }, at: new Date().toISOString() });
+    return dm(from.id, "✍️ Напиши суть задания одним сообщением.\nНапример: <i>заберите столешницу со склада до 12:00</i>"); }
+  if (k === "tf") { const { data: t } = await db.from("mb_tasks").select("*").eq("id", +a).maybeSingle(); if (!t || t.status !== "draft") return ans("Уже отправлено ✅");
+    if (!t.title) return ans("Сначала напиши суть задания", true);
+    await db.from("mb_tasks").update({ status: "open" }).eq("id", t.id); await db.from("mb_pending").delete().eq("tg_id", from.id); await ans("Отправляю…");
+    const names = await staffNames(); const ppl = await peopleByEmp(t.to_emp ?? []); const card = await taskCard(t, names); const sent: string[] = [], lost: string[] = [];
+    for (const e of t.to_emp ?? []) { const p = ppl.find((x) => x.emp_id === e); const r: V = p ? await dm(p.tg_id, "🔔 <b>Новое задание!</b>\n\n" + card, taskKb(t)) : { ok: false };
+      if (r.ok && p) { sent.push(names[e] ?? e); for (const it of t.items ?? []) await sendItem(p.tg_id, it); } else lost.push(names[e] ?? e); }
+    await log(null, from.id, "task", { id: t.id });
+    await edit(msg.chat.id, msg.message_id, "📨 Отправлено");
+    return dm(from.id, `📨 <b>Задание №${t.id} отправлено</b>` + (sent.length ? `\n✅ ${sent.map(esc).join(", ")}` : "") + (lost.length ? `\n⚠️ Не дошло — не подключены к боту: ${lost.map(esc).join(", ")}\n(им нужно написать боту /start)` : "") + "\n\nКогда отметят — придёт сюда."); }
+  if (k === "tk") { const { data: t } = await db.from("mb_tasks").select("*").eq("id", +a).maybeSingle(); if (!t) return ans("Не найдено");
+    if (!(t.to_emp ?? []).includes(me.emp_id)) return ans("Это задание не для тебя", true);
+    const done = { ...(t.done ?? {}), [me.emp_id]: { st: b, at: new Date().toISOString() } }; await db.from("mb_tasks").update({ done }).eq("id", t.id);
+    const names = await staffNames(); await ans(b === "ok" ? "✅ Отмечено" : "❌ Отмечено");
+    await edit(msg.chat.id, msg.message_id, await taskCard({ ...t, done }, names) + `\n\n${b === "ok" ? "✅ Ты отметил: выполнено" : "❌ Ты отметил: не выполнено"} · ${nowHM()}`);
+    if (t.by_tg) await dm(t.by_tg, `${b === "ok" ? "✅" : "❌"} <b>${esc(me.name)}</b> ${b === "ok" ? "выполнил" : "не выполнил"} задание №${t.id}\n<i>${esc(String(t.title ?? "").slice(0, 200))}</i>`);
+    if (b === "no") { await db.from("mb_pending").upsert({ tg_id: from.id, num: "task", kind: "task_no", data: { tid: t.id }, at: new Date().toISOString() });
+      await dm(from.id, "💬 Напиши коротко, почему не получилось — передам менеджеру."); }
+    return; }
+  if (k === "tl") { if (!isMgr(me)) return ans(); await ans();
+    const { data: T } = await db.from("mb_tasks").select("*").eq("by_tg", from.id).neq("status", "draft").order("id", { ascending: false }).limit(10);
+    if (!(T ?? []).length) return dm(from.id, "📋 Отправленных заданий пока нет.");
+    const names = await staffNames(); return dm(from.id, "📋 <b>Отправленные задания</b>\n\n" + (await Promise.all((T ?? []).map((t: V) => taskCard(t, names)))).join("\n\n")); }
   if (k === "nz") { if (!isMgr(me)) return ans("🔐 Заказы создают менеджеры", true);
     return toDm(await dm(from.id, "✍️ Впиши номер заказа, например <code>291</code> — тема создастся в группе.", undefined, { reply_markup: pmOf(me) })); }
   if (k === "lo") return toDm(await dm(from.id, await ordersList(me, false), undefined, { reply_markup: pmOf(me) }));
@@ -746,6 +936,18 @@ async function cron() {
         `${lg.go ? "✅" : "⬜"} Выехали · ${lg.at ? "✅" : "⬜"} На месте · ${o.money_got != null ? "✅" : "⬜"} Деньги · ${lg.done ? "✅" : "⬜"} Готово\n` +
         `🔧 Доделок открыто: ${fx ?? 0} · ⚠️ Проблем: ${pc ?? 0}`, undefined, { disable_notification: true });
       await saveOrder(o.num, { trip: { ...t, brief: t0 } }); n++; } }
+  // 🛠 ответы по правкам бота (статус ставит плановая задача Claude)
+  const FBH: Record<string, string> = { in_work: "🔧 <b>Правка в работе</b>", done: "✅ <b>Правка готова</b>", rejected: "🙅 <b>Правку делать не будем</b>", need_owner: "⏳ <b>Правку передал руководителю на решение</b>" };
+  const { data: FB } = await db.from("mb_feedback").select("*").in("status", Object.keys(FBH)).eq("notified", false);
+  for (const f of FB ?? []) {
+    await dm(f.tg_id, `${FBH[f.status]} · #${f.id}\n«${esc(f.what)}»${f.answer ? "\n\n" + esc(f.answer) : ""}`);
+    if (f.status === "done" || f.status === "rejected") { const { data: own } = await db.from("mb_people").select("*").eq("role", "owner");
+      for (const p of own ?? []) if (p.tg_id !== f.tg_id || f.status === "done") await dm(p.tg_id, `🛠 <b>Правка #${f.id}</b> ${f.status === "done" ? "✅ сделана" : "🙅 отклонена"}${f.version ? " · " + esc(f.version) : ""}\nОт: ${esc(f.name ?? "")}\n📝 ${esc(f.summary || f.what)}${f.answer ? "\n\n🔧 " + esc(f.answer) : ""}`,
+        f.status === "done" ? [[btn("↩️ Откатить", `fbr:${f.id}`)]] : undefined, { disable_notification: true }); }
+    if (f.status === "need_owner") { const { data: own } = await db.from("mb_people").select("*").eq("role", "owner");
+      for (const p of own ?? []) if (p.tg_id !== f.tg_id) await dm(p.tg_id, `🛠 <b>Правка #${f.id} — нужно твоё решение</b>\nОт: ${esc(f.name ?? "")}\n«${esc(f.what)}»${f.answer ? "\n\n" + esc(f.answer) : ""}`); }
+    await db.from("mb_feedback").update({ notified: true }).eq("id", f.id); n++;
+  }
   // «❌ нет» висит 3 часа без «✅» — один повтор владельцу
   const { data: al } = await db.from("mb_events").select("*").eq("kind", "alert_no").lt("at", new Date(Date.now() - 3 * 3600000).toISOString()).gt("at", new Date(Date.now() - 24 * 3600000).toISOString());
   for (const e of al ?? []) {
