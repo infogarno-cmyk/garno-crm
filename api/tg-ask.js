@@ -33,7 +33,7 @@ async function chatOf(lead) {
 
 // что можно спрашивать и как — отдельной функцией, чтобы проверять без сети
 function plan(st, questions) {
-  const qs = [...new Set((Array.isArray(questions) ? questions : []).map(q => String(q || "").replace(/\s+/g, " ").trim().slice(0, 300)).filter(Boolean))].slice(0, MAX_Q);
+  const qs = [...new Set((Array.isArray(questions) ? questions : []).map(q => String(q || "").replace(/\s+/g, " ").trim().slice(0, 900)).filter(Boolean))].slice(0, MAX_Q);
   if (!qs.length) return { skip: "NO_QUESTIONS" };
   if (!st) return { skip: "NO_CHAT_STATE" };
   const b = st.brain || {};
@@ -47,6 +47,13 @@ function plan(st, questions) {
 }
 
 const note = qs => "(служебное сообщение от CRM, клиент этого не писал: просчёт сделан, но остались вопросы, без ответа на которые цена будет неточной. Задай их клиенту сейчас одним коротким сообщением.)\n" + qs.map((q, i) => `${i + 1}. ${q}`).join("\n");
+// v6.2: подтверждение — Dawid пересказывает, как понял кухню, и спрашивает «всё так?» (одно сообщение, вместо списка вопросов)
+const confirmQ = sum => `Подтвердить у клиента, правильно ли понята кухня: ${String(sum).slice(0, 700)}`;
+const extraConfirm = (st) => `КАНАЛ: Telegram.
+ПОДТВЕРЖДЕНИЕ ПОСЛЕ ПРОСЧЁТА: сейчас ты пишешь клиенту первым. Одно короткое сообщение на языке клиента: одна фраза, что готовишь прорахунок,
+затем как ты понял кухню — 2–5 коротких пунктов своими словами (что на какой стене, слева направо; колонны; стойка и с какой стороны),
+без кодов шкафов, без цен, без служебных слов. В конце один вопрос: всё так или что-то поправить? Опрос заново не начинай.
+Цену, суммы, скидки и сроки не называй. Инструменты finish и handoff не вызывай.${st && st.phone ? "" : ""}`;
 const extraFor = (st, qs) => `КАНАЛ: Telegram.
 УТОЧНЕНИЕ ПОСЛЕ ПРОСЧЁТА: сейчас ты пишешь клиенту первым. Одно сообщение: одна фраза, что готовишь прорахунок и хочешь уточнить пару деталей,
 затем вопросы списком — своими словами, на языке клиента, понятно без чертежа. Вопросов не больше ${qs.length}, от себя ничего не добавляй,
@@ -75,10 +82,11 @@ async function handler(req, res) {
     const chat = await chatOf(lead);
     if (!chat) return res.status(200).json({ ok: false, skipped: "NO_CHAT" });
     const path = `_dawid/tg/${chat}.json`; const st = await sb.loadJSON(path).catch(() => null);
-    const p = plan(st, body.questions);
+    const isConfirm = !!(body.confirm && String(body.confirm).trim());
+    const p = plan(st, isConfirm ? [confirmQ(body.confirm)] : body.questions);
     if (p.skip) return res.status(200).json({ ok: false, skipped: p.skip });
 
-    const r = await dawidTurn({ key, history: (st.history || []).slice(-40), message: { text: note(p.qs) }, state: st.brain, extra: extraFor(st, p.qs), followup: true, timeoutMs: 45000 });
+    const r = await dawidTurn({ key, history: (st.history || []).slice(-40), message: { text: note(p.qs) }, state: st.brain, extra: isConfirm ? extraConfirm(st) : extraFor(st, p.qs), followup: true, timeoutMs: 45000 });
     const text = String(r.reply || "").replace(/\*(.+?)\*/g, "$1").trim();
     if (!text) return res.status(502).json({ error: "EMPTY", message: "Dawid не составил сообщение" });
     if (PRICE.test(text)) return res.status(502).json({ error: "PRICE", message: "В сообщении клиенту оказалась сумма — не отправлено" });
@@ -102,4 +110,4 @@ async function handler(req, res) {
 }
 
 module.exports = handler;
-module.exports._test = { plan, note, extraFor, PRICE, LEAK };
+module.exports._test = { plan, note, extraFor, extraConfirm, confirmQ, PRICE, LEAK };

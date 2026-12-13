@@ -49,6 +49,26 @@ export async function shrinkImage(blob) {
   } catch { return null; } // HEIC и прочее, что браузер не открывает, — пропускаем
 }
 
+// v6.2: чертёж → целиком + 4 увеличенных куска (2×2, с нахлёстом 12%), каждый до 1568 px — мелкие цифры становятся крупными
+const TILE_NAMES = ["верх-лево", "верх-право", "низ-лево", "низ-право"];
+export async function tileImage(blob) {
+  try {
+    const bmp = await createImageBitmap(blob);
+    const W = bmp.width, H = bmp.height; if (Math.max(W, H) < 700) return [];
+    const ov = 0.12, cw = Math.round(W * (0.5 + ov / 2)), ch = Math.round(H * (0.5 + ov / 2));
+    const out = [];
+    for (const [i, [x, y]] of [[0, 0], [W - cw, 0], [0, H - ch], [W - cw, H - ch]].entries()) {
+      const k = Math.min(2.5, MAX_IMG / Math.max(cw, ch));
+      const c = document.createElement("canvas"); c.width = Math.round(cw * k); c.height = Math.round(ch * k);
+      const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.imageSmoothingQuality = "high";
+      g.drawImage(bmp, x, y, cw, ch, 0, 0, c.width, c.height);
+      const b = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+      if (b) out.push({ part: TILE_NAMES[i], blob: b });
+    }
+    return out;
+  } catch { return []; }
+}
+
 export async function collectFiles(lead, leadFileUrl, onStep) {
   const picked = pickLeadFiles(lead); const out = []; let total = 0; const skipped = [];
   for (const f of picked) {
@@ -59,7 +79,7 @@ export async function collectFiles(lead, leadFileUrl, onStep) {
       if (isPdf(f)) { if (blob.size > MAX_PDF) { skipped.push(f.name); continue; } type = "application/pdf"; data = await toB64(blob); }
       else { const small = await shrinkImage(blob); if (!small) { skipped.push(f.name); continue; } type = "image/jpeg"; data = await toB64(small); }
       if (total + data.length > MAX_TOTAL) { skipped.push(f.name); continue; }
-      total += data.length; out.push({ name: f.name || "plik", type, data });
+      total += data.length; out.push({ name: f.name || "plik", type, data, _blob: type === "image/jpeg" ? blob : null });
     } catch { skipped.push(f.name); }
   }
   return { files: out, skipped };
@@ -68,7 +88,7 @@ export async function collectFiles(lead, leadFileUrl, onStep) {
 // auth — строка «Bearer <token>» из CRM (SB_HDR.Authorization)
 // Один лид — один просчёт: пока заявка, заметки и файлы те же, Dawid не перечитывает карточку заново
 // (модель каждый раз читает чуть по-разному, и цена прыгала). Берёт прошлое чтение и пересчитывает по свежим правилам.
-const READ_V = 6;   // v6: в чтении есть тип стороны, состав слева направо, сторона угла — старые чтения не переиспользуем
+const READ_V = 7;   // v7 (6.2): + features, второе чтение чертежа   // v6: в чтении есть тип стороны, состав слева направо, сторона угла — старые чтения не переиспользуем
 const READS = new Map();
 const FILES = new Map();   // собранные файлы карточки — для сверки, чтобы не качать второй раз
 export function readKey(lead) {
@@ -90,18 +110,22 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = 
   }
   onStep && onStep("собираю фото и планы");
   const { files, skipped } = await collectFiles(lead, leadFileUrl, onStep);
-  FILES.set(key, files);
+  FILES.set(key, files.map(({ _blob, ...f }) => f));
   onStep && onStep(fix ? "Dawid переделывает просчёт с вашей правкой" : files.length ? `Dawid смотрит ${files.length} файл(ов) и заявку` : "Dawid читает заявку");
   let r;
   try {
     r = await fetch("/api/dawid", {
       method: "POST",
       headers: { "Content-Type": "application/json", Authorization: auth || "" },
-      body: JSON.stringify({ lead: { notes: lead.notes || "", source: lead.source || "", clientLang: lead.clientLang || "", term: term || "" }, files, ...(fix ? { fix: { prev: fix.prev || null, texts: (fix.texts || []).map(t => String(t).slice(0, 1500)).slice(-10) } } : {}) }),
+      body: JSON.stringify({ lead: { notes: lead.notes || "", source: lead.source || "", clientLang: lead.clientLang || "", term: term || "" }, files: files.map(({ _blob, ...f }) => f), ...(fix ? { fix: { prev: fix.prev || null, texts: (fix.texts || []).map(t => String(t).slice(0, 1500)).slice(-10) } } : {}) }),
     });
   } catch (e) { const er = new Error("Нет связи с сервером Dawid"); er.code = "NET"; throw er; }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { const er = new Error(j.message || `Сервер Dawid: HTTP ${r.status}`); er.code = j.error || (r.status === 404 ? "NO_API" : "HTTP"); throw er; }
+  if (j.params && !fix) {
+    try { const p2 = await planReread({ lead, auth, term, files, first: j.params, onStep }); if (p2) j.params = p2; }
+    catch (e) { j.params._reads = { second: false, why: String(e.message || e).slice(0, 120) }; }
+  }
   if (j.params) { j.params._key = key; j.params._rv = READ_V; READS.set(key, j.params); }
   useRules(j.brain && j.brain.rules);   // один Dawid: числа правил из офиса (нет ответа — значения по умолчанию)
   return { params: j.params, model: j.model, files: j.files || files.map(f => f.name), skipped, rulesV: j.brain ? j.brain.v : null };
@@ -109,9 +133,10 @@ export async function askDawid({ lead, leadFileUrl, auth, onStep, term, fresh = 
 
 // ❓ Уточнения клиенту в Telegram после просчёта: остались вопросы → Dawid сам спрашивает в том же чате (api/tg-ask.js).
 // Можно ли писать, решает сервер (есть чат, не больше 2 заходов, клиент не просил менеджера, прошлые вопросы не висят без ответа).
-export async function askClientTg({ leadId, questions, auth }) {
+// confirm — как Dawid понял кухню (clientSummary): вместо вопросов одно сообщение «правильно понял: …? всё так?»
+export async function askClientTg({ leadId, questions, confirm, auth }) {
   try {
-    const r = await fetch("/api/tg-ask", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" }, body: JSON.stringify({ leadId, questions }) });
+    const r = await fetch("/api/tg-ask", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" }, body: JSON.stringify({ leadId, questions, confirm }) });
     return await r.json().catch(() => ({ ok: false, error: "HTTP " + r.status }));
   } catch (e) { return { ok: false, error: "NET" }; }
 }
@@ -136,6 +161,10 @@ export async function dawidBuild({ lead, leadFileUrl, auth, params, build, ctx, 
     return c;
   }
   const key = params._key || readKey(lead);
+  const rd = params._reads;
+  if (rd && rd.second && !rd.agree) { c.dawid.flags.unshift("Два чтения чертежа разошлись: " + rd.diff.join("; ") + " — взято второе (крупное); подтвердить у клиента"); c.dawid.unsure = true; }
+  else if (rd && rd.second) c.dawid.log.unshift("Чертёж прочитан дважды (второй раз — крупно, на максимуме): чтения совпали");
+  else if (rd && rd.why) c.dawid.log.unshift("Второе чтение чертежа не получилось: " + rd.why);
   try {
     let files = FILES.get(key);
     if (!files) { onStep && onStep("Dawid сверяет кухню с клиентом — собираю файлы"); files = (await collectFiles(lead, leadFileUrl)).files; FILES.set(key, files); }
@@ -149,6 +178,7 @@ export async function dawidBuild({ lead, leadFileUrl, auth, params, build, ctx, 
     onStep && onStep("Dawid переставляет кухню по сверке");
     const fixed = { ...r1.fix, _key: key, _rv: READ_V };
     const c2 = build(fixed);
+    if (rd && rd.second && !rd.agree) { c2.dawid.flags.unshift("Два чтения чертежа разошлись: " + rd.diff.join("; ")); c2.dawid.unsure = true; }
     const r2 = await checkOnce({ lead, auth, params: fixed, calc: c2, ctx, files });
     c2.dawid.log.unshift(`Сверка с клиентом: первая расстановка не совпала (${r1.problems.join("; ")}) — переставлено`);
     if (r2.ok) fixed._check = { ok: true, fixed: r1.problems };
@@ -159,4 +189,55 @@ export async function dawidBuild({ lead, leadFileUrl, auth, params, build, ctx, 
     c.dawid.flags.push("Сверка с клиентом не выполнена (" + String(e.message || e).slice(0, 80) + ") — проверить вручную");
     return c;
   }
+}
+
+
+// ── v6.2: второе, независимое чтение чертежа ─────────────────────────────────
+// Первое чтение нашло проект/набросок/план с размерами → читаем их ещё раз: целиком + увеличенные куски, на максимальном усилии.
+// Сравниваем с первым: форма, сторона угла, тип сторон, длины (±10 см). Берём второе (оно внимательнее);
+// разошлись — помечаем _reads.agree=false: Dawid отметит «проверить» и попросит клиента подтвердить кухню одним сообщением.
+const PLAN_KINDS = ["designer_project", "client_sketch", "developer_plan"];
+function readsDiff(a, b) {
+  const d = [];
+  if (a.shape !== b.shape) d.push(`форма ${a.shape} / ${b.shape}`);
+  if (a.shape === "L" && b.shape === "L" && (a.corner_side || "right") !== (b.corner_side || "right")) d.push(`угол ${a.corner_side || "right"} / ${b.corner_side || "right"}`);
+  const wa = a.walls || [], wb = b.walls || [];
+  if (wa.length !== wb.length) d.push(`стен ${wa.length} / ${wb.length}`);
+  else wa.forEach((w, i) => {
+    const x = Number(w.len_cm) || 0, y = Number(wb[i].len_cm) || 0;
+    if (Math.abs(x - y) > 10) d.push(`стена ${i + 1}: ${Math.round(x)} / ${Math.round(y)} см`);
+    if ((w.kind || "wall") !== (wb[i].kind || "wall")) d.push(`стена ${i + 1}: ${w.kind || "wall"} / ${wb[i].kind || "wall"}`);
+  });
+  if (a.oven !== b.oven) d.push(`духовка ${a.oven} / ${b.oven}`);
+  if (a.fridge !== b.fridge) d.push(`холодильник ${a.fridge} / ${b.fridge}`);
+  return d;
+}
+async function planReread({ lead, auth, term, files, first, onStep }) {
+  const idx = (first.files_read || []).filter(f => f && PLAN_KINDS.includes(f.kind) && f.used_for_dims !== false).map(f => Number(f.file) - 1);
+  const plans = [...new Set(idx)].map(i => files[i]).filter(Boolean).slice(0, 2);
+  if (!plans.length) return null;
+  onStep && onStep("Dawid перечитывает чертёж крупно");
+  const send = []; let total = 0;
+  for (const f of plans) {
+    if (f.type === "application/pdf") { if (total + f.data.length <= MAX_TOTAL) { send.push({ name: f.name, type: f.type, data: f.data }); total += f.data.length; } continue; }
+    send.push({ name: `${f.name} — целиком`, type: f.type, data: f.data }); total += f.data.length;
+    for (const t of (f._blob ? await tileImage(f._blob) : [])) {
+      const data = await toB64(t.blob); if (total + data.length > MAX_TOTAL) break;
+      send.push({ name: `${f.name} — увеличенный кусок: ${t.part}`, type: "image/jpeg", data }); total += data.length;
+    }
+  }
+  // остальные файлы (фото комнаты, «хочу так») — тоже, пока влезают: состав кухни берётся и с них
+  for (const f of files) {
+    if (plans.includes(f) || total + f.data.length > MAX_TOTAL) continue;
+    send.push({ name: f.name, type: f.type, data: f.data }); total += f.data.length;
+  }
+  const r = await fetch("/api/dawid", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" },
+    body: JSON.stringify({ lead: { notes: lead.notes || "", source: lead.source || "", clientLang: lead.clientLang || "", term: term || "" }, files: send, pass: "plan" }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.params) throw new Error(j.message || `второе чтение: HTTP ${r.status}`);
+  const p2 = j.params, diff = readsDiff(first, p2);
+  // файлы второго чтения — куски; список файлов и их типы оставляем из первого чтения
+  p2.files_read = first.files_read;
+  p2._reads = { second: true, agree: !diff.length, diff, model: j.model || null };
+  return p2;
 }

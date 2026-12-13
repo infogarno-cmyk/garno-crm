@@ -22,6 +22,7 @@ const SYSTEM = `Ты — Dawid, помощник проектанта кухон
 - «Барная стойка», «полуостров», стойка, примыкающая к ряду одним концом, — kind "peninsula" (шкафы + боковины и задняя стенка, верха нет). Отдельно стоящая — island.
 - Фото готовой кухни «хочу так» (inspiration) и фото старой кухни, которую меняют «так же», — СОСТАВ берёшь с фото: где колонны, духовка под плитой или в колонне, верх в один/два ряда, подсветка, с какой стороны стойка. Размеры — из переписки.
 - Духовка: на фото/плане под плитой → oven "under_hob". В колонне — только если клиент так сказал или колонна видна на фото/плане. «По умолчанию колонна» не бывает.
+- Детали, которых нет в стенах (выдвижная столешница, барный вынос для стульев, столешница на подоконнике, открытые полки, второй ряд верха, ниша под кофемашину) — в features, с длиной, если известна. Не теряй их: клиент это просил.
 - Сторона угла: встань лицом к стене 0. Вторая сторона (стена или стойка) примыкает к её ЛЕВОМУ концу → corner_side "left", к правому → "right". На фото «слева/справа» — как видит смотрящий на фото.
   Пример: на фото ряд мойка–плита у дальней стены, барная стойка идёт к зрителю от ЛЕВОГО края ряда → corner_side "left" (то, что стойка ближе к зрителю, роли не играет).
   Сторону угла отметь ещё и в items стены 0: {type:"corner"} первым, если угол слева, последним — если справа. Написал в заметках «примыкает слева» — corner_side "left", без исключений.
@@ -108,6 +109,13 @@ const TOOL = {
       },
       sink: { type: "object", properties: { wall: { type: "integer" }, center_cm: { type: "number" }, on_island: { type: "boolean" } }, required: ["wall"] },
       hob: { type: "object", properties: { wall: { type: "integer" }, center_cm: { type: "number" }, on_island: { type: "boolean" } }, required: ["wall"] },
+      features: {
+        type: "array", description: "детали, которые клиент сказал или показал на фото/плане и которых нет в стенах: выдвижная столешница, барный вынос со стульями, столешница-подоконник, открытые полки, второй ряд верха, ниша под технику",
+        items: { type: "object", properties: {
+          type: { type: "string", enum: ["pullout_table", "bar_overhang", "sill_countertop", "open_shelf", "second_upper_row", "appliance_niche", "other"] },
+          len_cm: { type: "number" }, qty: { type: "integer" }, note: { type: "string", description: "коротко, что это и где" },
+        }, required: ["type"] },
+      },
       corner_side: { type: "string", enum: ["left", "right"], description: "для L: к какому концу стены 0 (лицом к ней) примыкает стена 1" },
       fridge: { type: "string", enum: ["built_in", "freestanding", "none"] },
       fridge_width_cm: { type: "number" },
@@ -248,6 +256,9 @@ module.exports = async function handler(req, res) {
   } else {
     content.push({ type: "text", text: txt });
     if (fixTxt) content.push({ type: "text", text: fixTxt });
+    if (body && body.pass === "plan") content.push({ type: "text", text: "ПОВТОРНОЕ ЧТЕНИЕ ЧЕРТЕЖА. Выше — только чертежи этой карточки: каждый целиком и его увеличенные куски (верх-лево, верх-право, низ-лево, низ-право, с нахлёстом). "
+      + "Прочитай заново и независимо, цифры бери с увеличенных кусков: каждая ширина модуля, длины стен, высота, где мойка, плита, колонны, окна, с какой стороны угол. "
+      + "Сложи модули вдоль каждой стены и сверь с подписанной длиной. files_read заполни по чертежам. Остальное (заявка, переписка) — как обычно." });
   }
 
   const br = await brain();
@@ -263,7 +274,7 @@ module.exports = async function handler(req, res) {
         // Claude Sonnet 5.5: принудительный tool_choice ("tool"/"any") и temperature запрещены,
         // мышление включено по умолчанию и входит в max_tokens → auto + явная просьба вызвать инструмент.
         model: MODEL, max_tokens: 16000, system: check ? CHECK_SYSTEM + "\n\nКак вообще читать клиента (те же правила, что при чтении):\n" + system : system,
-        output_config: { effort: process.env.DAWID_EFFORT || "medium" },
+        output_config: { effort: body && body.pass === "plan" ? (process.env.DAWID_PLAN_EFFORT || "high") : (process.env.DAWID_EFFORT || "medium") },
         tools: [check ? CHECK_TOOL : TOOL], tool_choice: { type: "auto" },
         messages: [{ role: "user", content }],
       }),

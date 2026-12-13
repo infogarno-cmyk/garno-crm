@@ -1,0 +1,269 @@
+[
+ {
+  "name": "Тоня 13.12: стена 248 + барная стойка 184 слева, духовка под плитой (было: две колонны, плиты нет)",
+  "params": {
+   "hob": {
+    "wall": 0,
+    "center_cm": 190
+   },
+   "oven": "under_hob",
+   "sink": {
+    "wall": 0,
+    "center_cm": 70
+   },
+   "shape": "L",
+   "walls": [
+    {
+     "kind": "wall",
+     "items": [
+      {
+       "type": "sink"
+      },
+      {
+       "type": "hob_oven"
+      }
+     ],
+     "len_cm": 248,
+     "source": "client_text",
+     "uppers": true
+    },
+    {
+     "kind": "peninsula",
+     "len_cm": 184,
+     "source": "client_text",
+     "uppers": false
+    }
+   ],
+   "fridge": "none",
+   "summary": "Г-образная кухня: ряд 248 (слева мойка, справа плита с духовкой) и барная стойка 184 от левого конца ряда.",
+   "conflicts": [],
+   "questions": [],
+   "confidence": "medium",
+   "countertop": "stone",
+   "assumptions": [],
+   "corner_side": "left",
+   "dims_status": "ok",
+   "dishwasher_cm": 60
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "слева от основной стены",
+    "мойка, посудомойка, плита с духовкой под ней"
+   ],
+   "layout_has": [
+    "полуостров / барная стойка"
+   ],
+   "layout_not": [
+    "Пенал под холодильник",
+    "Пенал под духовку"
+   ]
+  }
+ },
+ {
+  "name": "Роман 13.12: II, 300 обычная + 150 колонны до 245 (было: одна колонна и низ)",
+  "params": {
+   "hob": {
+    "wall": 1,
+    "center_cm": 220
+   },
+   "led": false,
+   "oven": "column_microwave",
+   "sink": {
+    "wall": 1,
+    "center_cm": 100
+   },
+   "shape": "II",
+   "walls": [
+    {
+     "kind": "tall",
+     "items": [
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "oven_micro_column"
+      },
+      {
+       "type": "cabinet"
+      }
+     ],
+     "len_cm": 150,
+     "source": "client_text",
+     "uppers": false
+    },
+    {
+     "kind": "wall",
+     "len_cm": 300,
+     "source": "client_text",
+     "uppers": true
+    }
+   ],
+   "fridge": "none",
+   "summary": "Параллельная кухня (II): правая сторона 300 см с нижними и верхними шкафами, левая сторона 150 см — колонны до потолка 245 см с духовкой и микроволновкой.",
+   "conflicts": [],
+   "questions": [],
+   "tall_wall": 0,
+   "ceiling_cm": 245,
+   "confidence": "medium",
+   "countertop": "stone",
+   "assumptions": [],
+   "dims_status": "ok",
+   "dishwasher_cm": 60
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "колонны до потолка",
+    "колонна: духовка и микроволновка",
+    "колонна-шкаф для продуктов"
+   ],
+   "layout_not": [
+    "С2-90"
+   ]
+  }
+ },
+ {
+  "name": "Валентина 13.12: L, угол у окна слева, холодильник справа, выдвижная столешница",
+  "params": {
+   "hob": {
+    "wall": 0,
+    "center_cm": 90
+   },
+   "led": true,
+   "oven": "under_hob",
+   "sink": {
+    "wall": 1,
+    "center_cm": 145
+   },
+   "shape": "L",
+   "walls": [
+    {
+     "items": [
+      {
+       "type": "cabinet",
+       "width_cm": 60
+      },
+      {
+       "type": "hob",
+       "width_cm": 60
+      },
+      {
+       "type": "cabinet",
+       "width_cm": 60
+      },
+      {
+       "type": "cabinet",
+       "width_cm": 60
+      },
+      {
+       "type": "drawers",
+       "width_cm": 87
+      }
+     ],
+     "len_cm": 327,
+     "source": "designer_project",
+     "uppers": true,
+     "segments_cm": [
+      60,
+      60,
+      60,
+      60,
+      87
+     ]
+    },
+    {
+     "items": [
+      {
+       "type": "cabinet"
+      }
+     ],
+     "len_cm": 290,
+     "source": "client_text",
+     "uppers": false,
+     "windows": [
+      {
+       "to_cm": 290,
+       "from_cm": 0
+      }
+     ]
+    }
+   ],
+   "fridge": "freestanding",
+   "summary": "Угловая кухня: длинная стена 327, сторона у окна 290 слева, холодильник справа.",
+   "conflicts": [],
+   "questions": [],
+   "tall_wall": 0,
+   "ceiling_cm": 300,
+   "confidence": "medium",
+   "countertop": "wood",
+   "assumptions": [],
+   "corner_side": "left",
+   "dims_status": "ok",
+   "dishwasher_cm": 60,
+   "features": [
+    {
+     "type": "pullout_table",
+     "note": "из-под столешницы у окна"
+    },
+    {
+     "type": "sill_countertop",
+     "len_cm": 180
+    },
+    {
+     "type": "open_shelf",
+     "len_cm": 90,
+     "qty": 2
+    }
+   ]
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "слева от основной стены",
+    "место под ваш холодильник",
+    "выдвижная столешница"
+   ]
+  }
+ },
+ {
+  "name": "Тоня, старое чтение v5 (2 колонны на 248): не должна выйти без плиты молча",
+  "params": {
+   "hob": {
+    "wall": 0,
+    "center_cm": 200
+   },
+   "oven": "column",
+   "sink": {
+    "wall": 0,
+    "center_cm": 100
+   },
+   "shape": "L",
+   "walls": [
+    {
+     "len_cm": 248,
+     "uppers": true
+    },
+    {
+     "len_cm": 184,
+     "uppers": false
+    }
+   ],
+   "fridge": "built_in",
+   "tall_wall": 0,
+   "tall_end": "start",
+   "dims_status": "ok",
+   "dishwasher_cm": 60,
+   "countertop": "stone",
+   "assumptions": [],
+   "questions": [],
+   "confidence": "medium",
+   "summary": ""
+  },
+  "expect": {
+   "layout_has": [
+    "(плита)"
+   ]
+  }
+ }
+]

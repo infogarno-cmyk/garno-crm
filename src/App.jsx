@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 // 🤖 Dawid — автопросчёт кухни (src/dawid)
-import { buildDawidCalc, paramsFromNotes } from "./dawid/engine.js";
+import { buildDawidCalc, paramsFromNotes, clientSummary } from "./dawid/engine.js";
 import { askDawid, askClientTg, dawidBuild } from "./dawid/client.js";
 import DawidTab from "./dawid/DawidTab.jsx";
 import DawidChatTest from "./dawid/ChatTest.jsx";
@@ -6065,7 +6065,11 @@ async function dawidAutoCalc(l,updateDb){
   }catch(e){console.warn("Dawid KP PDF",e);
     updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x.id===l.id?{...x,history:[...(x.history||[]),{date:nowStr(),action:"⚠ Dawid: КП-файл не создался — откройте «📄 КП» у просчёта и нажмите «📎 В карточку лида»",by:"Dawid"}]}:x)}),true);}
   // ❓ остались вопросы → Dawid спрашивает клиента в Telegram (в самом конце: запись сервера в лид не затирается правками выше)
-  try{const qs=dwAskList(c0,ok);if(qs.length&&dwCanAsk(l)){const j=await askClientTg({leadId:l.id,questions:qs,auth:SB_HDR.Authorization});if(j&&!j.ok)console.info("Dawid ask",j.skipped||j.error||j.message);}}
+  try{const qs=dwAskList(c0,ok);const d0=c0.dawid||{},raw=d0.raw||{};
+    // v6.2: вопросов нет, но Dawid не уверен (чтения разошлись, сверка правила, просчёт на проверке, низкая уверенность) → одно сообщение «правильно понял: …?»
+    const unsure=!!(d0.unsure||d0.hold||(raw._check&&raw._check.fixed)||d0.confidence==="low");
+    if(qs.length&&dwCanAsk(l)){const j=await askClientTg({leadId:l.id,questions:qs,auth:SB_HDR.Authorization});if(j&&!j.ok)console.info("Dawid ask",j.skipped||j.error||j.message);}
+    else if(!qs.length&&unsure&&dwCanAsk(l)){const sum=clientSummary(c0);if(sum){const j=await askClientTg({leadId:l.id,confirm:sum,auth:SB_HDR.Authorization});if(j&&!j.ok)console.info("Dawid confirm",j.skipped||j.error||j.message);}}}
   catch(e){console.warn("Dawid ask",e);}
 }
 // 3D-вид просчёта (вкладка «3D» в конструкторе): поворот кнопками, перерисовка при каждом изменении просчёта
@@ -7502,7 +7506,15 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     setForm(f=>apply(f));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...apply(l),updatedAt:now}:l)}),true);};
   const saveCalcs=(fn,histTxt)=>{const now=Date.now();const h={date:nowStr(),action:histTxt,by:currentUser||"—"};setForm(f=>({...f,calcs:fn(f.calcs||[]),history:[...(f.history||[]),h]}));
     updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,calcs:fn(l.calcs||[]),updatedAt:now,history:[...(l.history||[]),h]}:l)}),true);};
-  const onCalcSave=(c0)=>{const pl=lang==="pl";const {sketchNew,...c}=c0;
+  // v6.2 · урок для Dawid: менеджер сохранил свой просчёт (или поправил просчёт Dawid) в лиде, где Dawid уже считал →
+  // в карточку пишется пара «что прочитал и насчитал Dawid / как посчитал человек». Прогон scripts/dawid-regress.mjs гоняет по ним каждую правку Dawid.
+  const dawidLesson=(c)=>{try{const dw=[...(form.calcs||[])].reverse().find(k=>k&&k.dawid&&k.dawid.raw&&k.id!==c.id)||((c.dawid&&c.dawid.raw)?c:null);if(!dw)return;
+    const edited=c.dawid?(c.autoSig?dawidSig(c)!==c.autoSig:true):true;if(!edited)return;
+    const ls={at:Date.now(),by:currentUser||"—",total:c.disc?c.totalDisc:c.total,plan:c.plan||null,cat:c.cat,
+      items:(c.items||[]).map(i=>({code:i.code,wall:i.wall,x:i.x,w:i.w,qty:i.qty||1})),custom:(c.custom||[]).map(x=>({name:x.name,sum:x.sum})),
+      dawid:{calcId:dw.id,total:dw.total,v:dw.dawid.v,raw:dw.dawid.raw}};
+    updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,dawidLessons:[...(l.dawidLessons||[]).filter(x=>x&&!(x.dawid&&x.dawid.calcId===ls.dawid.calcId&&x.by===ls.by)),ls].slice(-5)}:l)}),true);}catch(e){console.info("dawidLesson",e);}};
+  const onCalcSave=(c0)=>{const pl=lang==="pl";const {sketchNew,...c}=c0;dawidLesson(c);
     if(sketchNew){const now=Date.now();setForm(fm=>({...fm,files:[...(fm.files||[]),sketchNew]}));updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,files:[...(l.files||[]),sketchNew],updatedAt:now}:l)}),true);}
     saveCalcs(list=>list.some(x=>x.id===c.id)?list.map(x=>x.id===c.id?c:x):[...list,c],`📐 ${pl?"Wycena":"Просчёт"} «${c.name}»: ${fmtM(c.disc?c.totalDisc:c.total)}${(c.sketchData||c.sketchFile)?(pl?" + szkic":" + набросок"):""}`);setCalcOpen(null);};
   const kpLangOf=()=>{const cl=form.clientLang||"pl";return cl==="ua"?"ua":cl==="en"?"en":"pl";};
@@ -11821,8 +11833,9 @@ function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone}){
       const fctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals},fmeta={model:r.model,files:r.files,source:"api"};
       const nc=await dawidBuild({lead,leadFileUrl,auth:SB_HDR.Authorization,params:r.params,ctx:fctx,build:p=>buildDawidCalc(p,fctx,fmeta),onStep:x=>setSt(s=>({...s,step:x}))});
       nc.dawid.fixes=all.map((f,i)=>i===all.length-1?{...f,before}:f);
-      if(rem){try{for(let i=0;i<4;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];if(cur.some(x=>x.text===text))break;
-          if(await rowWriteCAS(6,{...(rr.data||{}),rules:[{id:fid(),text,scope:"calc",on:true,by:me||"—",at:Date.now(),from:"просчёт"},...cur]},rr.ver))break;}}catch{}}
+      // «Запомнить» — сразу в правила; без галочки — кандидат (выключен): владелец включает в «✍️ Правки Dawid», если это общее правило
+      try{for(let i=0;i<4;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];if(cur.some(x=>x.text===text))break;
+          if(await rowWriteCAS(6,{...(rr.data||{}),rules:[{id:fid(),text,scope:"calc",on:!!rem,by:me||"—",at:Date.now(),from:rem?"просчёт":"просчёт · кандидат",leadId:lead&&lead.id},...cur]},rr.ver))break;}}catch{}
       onDone(nc);setT("");setRem(false);setSt({busy:false,step:"",err:""});}
     catch(e){setSt({busy:false,step:"",err:(pl?"Nie udało się: ":"Не получилось: ")+(e.message||e)});}};
   const when=ms=>ms?new Date(ms).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";

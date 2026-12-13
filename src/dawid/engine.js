@@ -17,7 +17,12 @@ export const RULES = {
   sinkCornerCm: 100,                        // мойка ближе 100 см к углу → угловой шкаф под мойку
   montazPerCabinet: 200, montazMin: 3000, montazMax: 4500,
   zmywarka: 200,
-  islandPanels: 900,                        // остров / барная стойка: боки + задняя стенка
+  islandPanels: 900,
+  // v6.2: детали, которые клиент показывает, а каталога для них нет. null — цена не задана владельцем: Dawid ставит деталь в флаг, не в сумму
+  pulloutTable: null,                       // выдвижная столешница/стол из-под столешницы, zł за штуку
+  secondRowPerM: null,                      // второй ряд верха (над верхними), zł за метр
+  shelfDepthM: 0.25,                        // открытая полка: глубина для м² (цена — «Полка, скрытый монтаж» из CRM, 1700 zł/м²)
+  shelfPerM2: 1700,                        // остров / барная стойка: боки + задняя стенка
   bokTall: 600, bokLow: 200,              // владелец 30.11: бок пенала 600, конец ряда 200
   fridgeSidePanels: 2000,                   // отдельностоящий холодильник в нише
   blatPerM: 450,                            // оценка, проверить
@@ -36,7 +41,8 @@ export const RULES = {
 const RULES_BASE = { ...RULES };
 export function useRules(o) {
   for (const k of Object.keys(RULES_BASE)) RULES[k] = RULES_BASE[k];
-  for (const [k, v] of Object.entries(o || {})) if (k in RULES_BASE && typeof RULES_BASE[k] === "number" && v !== "" && v != null && Number.isFinite(+v)) RULES[k] = +v;
+  // цены, которых пока нет (null в правилах), владелец задаёт в офисе — их тоже принимаем
+  for (const [k, v] of Object.entries(o || {})) if (k in RULES_BASE && (typeof RULES_BASE[k] === "number" || RULES_BASE[k] === null) && v !== "" && v != null && Number.isFinite(+v)) RULES[k] = +v;
 }
 
 const CORNER_SQ = { floor: 58, top: 33 };
@@ -416,6 +422,23 @@ function buildOne(P, ctx, meta, params) {
     if (!w.c0 && !(tallWall === i && tallX <= fs[i] + 1) && Math.min(...lows.map(x => x.x)) <= 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
     if (!w.c1 && !(tallWall === i && tallX + tallW >= fe[i] - 1) && Math.max(...lows.map(x => x.x + x.w)) >= w.len - 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
   });
+  // v6.2: детали, которые клиент сказал/показал (выдвижной стол, барный вынос, подоконник, полки, второй ряд верха, ниши)
+  const FT_RU = { pullout_table: "выдвижная столешница", bar_overhang: "барный вынос столешницы", sill_countertop: "столешница-подоконник", open_shelf: "открытая полка", second_upper_row: "второй ряд верха", appliance_niche: "ниша под технику", other: "другое" };
+  (P.features || []).forEach(f => {
+    const nm = FT_RU[f.type] + (f.note ? ` (${f.note})` : ""), L = f.len || 0;
+    if ((f.type === "bar_overhang" || f.type === "sill_countertop") && L) {
+      const sum = P.countertop === "stone" ? 0 : r100(L / 100 * RULES.blatPerM);
+      addCustom(f.type === "bar_overhang" ? `Blat: nadstawka barowa ${Math.round(L)} cm` : `Blat: parapet ${Math.round(L)} cm`, sum + (f.type === "bar_overhang" ? RULES.bokLow : 0));
+      log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}${P.countertop === "stone" ? " (камень — менеджер добавляет к камню)" : ""}`);
+    } else if (f.type === "open_shelf" && L) {
+      const m2 = Math.round(L / 100 * RULES.shelfDepthM * f.qty * 100) / 100;
+      addCustom(`Półka (ukryty montaż) ${f.qty}× ${Math.round(L)} cm`, r100(m2 * RULES.shelfPerM2));
+      log.push(`${nm}: ${f.qty} × ${Math.round(L)} см → ${m2} м² × ${RULES.shelfPerM2} zł`);
+    } else if (f.type === "pullout_table" && RULES.pulloutTable) { addCustom("Stół wysuwany", RULES.pulloutTable * f.qty); log.push(`${nm}: ${RULES.pulloutTable} zł × ${f.qty}`); }
+    else if (f.type === "second_upper_row" && RULES.secondRowPerM && L) { addCustom(`Drugi rząd górnych ${Math.round(L)} cm`, r100(L / 100 * RULES.secondRowPerM)); log.push(`${nm}: ${Math.round(L)} см × ${RULES.secondRowPerM} zł/м`); }
+    else flags.push(`Клиент хочет: ${nm}${L ? ` ${Math.round(L)} см` : ""} — цены в правилах нет, добавить в просчёт`);
+  });
+
   // производство до 25к 1000 / выше 1300; бленды 900 + цоколь 700 (как у менеджеров);
   // монтаж по дням: до 24к — 2 дня 3000, 24–30к — 2,5 дня 3750, от 30к — 3 дня 4500; LED не считаем
   const secSum = items.reduce((a, x) => a + (x.price || 0) * (x.qty || 1), 0) + custom.reduce((a, c) => a + (+c.sum || 0), 0);
@@ -555,6 +578,9 @@ export function normalizeParams(p) {
   if (!isl && ((p.sink && p.sink.on_island) || (p.hob && p.hob.on_island))) isl = { len: 180, hob: !!(p.hob && p.hob.on_island), sink: !!(p.sink && p.sink.on_island), bar: false };
   const dwRaw = num(p.dishwasher_cm ?? p.dishwasher);
   const I = fromItems(p, walls);   // состав со слов/фото клиента важнее общих полей
+  const FT = ["pullout_table", "bar_overhang", "sill_countertop", "open_shelf", "second_upper_row", "appliance_niche", "other"];
+  const features = (Array.isArray(p.features) ? p.features : []).filter(f => f && FT.includes(f.type))
+    .map(f => ({ type: f.type, len: num(f.len_cm) || null, qty: Math.max(1, Math.round(num(f.qty) || 1)), note: String(f.note || "").slice(0, 120) })).slice(0, 8);
   const tallSide = walls.findIndex(w => w.kind === "tall");
   const res = {
     shape, walls, island: isl,
@@ -574,6 +600,7 @@ export function normalizeParams(p) {
     dimsStatus: p.dims_status === "need_client" ? "need_client" : "ok",
     filesRead: Array.isArray(p.files_read) ? p.files_read.map(f => ({ file: num(f.file), kind: String(f.kind || "unclear"), used: !!f.used_for_dims, note: String(f.note || "") })) : [],
     conflicts: Array.isArray(p.conflicts) ? p.conflicts.map(String) : [],
+    features,
   };
   if (I.sink && !(p.sink && p.sink.center_cm != null)) res.sink = pos(I.sink);
   if (I.hob && !(p.hob && p.hob.center_cm != null)) res.hob = pos(I.hob);
@@ -641,7 +668,36 @@ export function describeCalc(c, ctx) {
   const isl = its.filter(x => x.isl);
   if (isl.length) L.push(`Остров: ${isl.map(x => `${x.code} — ${name(x.code)}`).join(" | ")}`);
   L.push(`Духовка: ${P.oven === "under_hob" ? "под плитой" : P.oven === "column_microwave" ? "в колонне с СВЧ" : "в колонне"} · холодильник: ${P.fridge === "built_in" ? "встроенный (пенал)" : P.fridge === "freestanding" ? "отдельностоящий (ниша)" : "нет / клиент ставит сам"} · посудомойка: ${P.dishwasher ? P.dishwasher + " см" : "нет"}`);
+  (P.features || []).forEach(f => L.push(`Деталь со слов/фото клиента: ${f.type}${f.len ? " " + Math.round(f.len) + " см" : ""}${f.note ? " (" + f.note + ")" : ""}`));
   (c.custom || []).forEach(x => L.push(`Доп.: ${x.name} — ${x.sum} zł`));
   L.push(`Итог: ${c.total} zł`);
   return L.join("\n");
+}
+
+// ── v6.2: как Dawid понял кухню — простыми словами, для подтверждения клиенту (без кодов шкафов и без цен) ──
+export function clientSummary(c) {
+  const P = (c && c.dawid && c.dawid.params) || {}, its = (c && c.items) || [], slots = (c && c.dawid && c.dawid.slots) || [];
+  const walls = P.walls || []; if (!walls.length) return "";
+  const what = x => x.sink ? "мойка" : x.hob ? (P.oven === "under_hob" ? "плита с духовкой под ней" : "плита") :
+    x.g === "pkx" ? "встроенный холодильник в колонне" : x.g === "pkad" ? "колонна: духовка и микроволновка" : x.g === "pkd" ? "колонна с духовкой" :
+    x.g === "pk2" ? "колонна-шкаф для продуктов" : null;
+  const row = i => [...its.filter(x => x.wall === i && x.zone !== "top" && x.g !== "ant").map(x => ({ x: x.x, t: what(x) })),
+    ...slots.filter(s => s.wall === i && s.k !== "rest").map(s => ({ x: s.x, t: s.k === "dw" ? "посудомойка" : s.k === "fridge" ? "место под ваш холодильник" : null }))]
+    .filter(o => o.t).sort((a, b) => a.x - b.x).map(o => o.t);
+  const up = i => its.some(x => x.wall === i && x.zone === "top");
+  const main = walls.reduce((m, w, i) => (up(i) && !up(m)) || (up(i) === up(m) && w.len > walls[m].len) ? i : m, 0);
+  const L = [];
+  const shapeRu = { I: "прямая", L: "угловая", U: "П-образная", II: "в две параллельные линии" }[P.shape] || "";
+  L.push(`Кухня ${shapeRu}.`);
+  walls.forEach((w, i) => {
+    const name = w.kind === "peninsula" ? `барная стойка (полуостров) ${Math.round(w.len)} см` : w.kind === "tall" ? `стена ${Math.round(w.len)} см — колонны до потолка` : `стена ${Math.round(w.len)} см`;
+    let side = "";
+    if (P.shape === "L" && i !== main) side = main === 1 ? " — слева от основной стены" : " — справа от основной стены";
+    const r = row(i);
+    L.push(`${i === main ? "Основная " : ""}${name}${side}${r.length ? `: слева направо — ${r.join(", ")}` : ""}${w.kind === "wall" ? (up(i) ? "; сверху шкафы" : "; без верхних шкафов") : ""}.`);
+  });
+  if (P.island) L.push(`Остров ${Math.round(P.island.len)} см.`);
+  if (P.fridge === "none") L.push("Холодильник ставите свой отдельно.");
+  (P.features || []).forEach(f => L.push(`Ещё: ${({ pullout_table: "выдвижная столешница", bar_overhang: "барный вынос", sill_countertop: "столешница на подоконнике", open_shelf: "открытые полки", second_upper_row: "второй ряд верхних шкафов", appliance_niche: "ниша под технику", other: "" })[f.type] || ""}${f.note ? ` (${f.note})` : ""}.`));
+  return L.join(" ").replace(/\s+/g, " ").trim().slice(0, 700);
 }
