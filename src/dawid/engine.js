@@ -426,7 +426,11 @@ function buildOne(P, ctx, meta, params) {
   const FT_RU = { pullout_table: "выдвижная столешница", bar_overhang: "барный вынос столешницы", sill_countertop: "столешница-подоконник", open_shelf: "открытая полка", second_upper_row: "второй ряд верха", appliance_niche: "ниша под технику", other: "другое" };
   (P.features || []).forEach(f => {
     const nm = FT_RU[f.type] + (f.note ? ` (${f.note})` : ""), L = f.len || 0;
-    if ((f.type === "bar_overhang" || f.type === "sill_countertop") && L) {
+    // столешница под окном над нижними шкафами уже в столешнице ряда — второй раз не считаем
+    const sillDup = f.type === "sill_countertop" && W.some((w, i) => items.some(x => x.wall === i && x.zone === "low") &&
+      ((P.walls[i].windows || []).length || (P.walls[i].uppers === false && P.walls[i].kind === "wall" && L && Math.abs(L - w.len) <= 30)));
+    if (sillDup) log.push(`${nm}: над нижними шкафами у окна — уже в столешнице ряда`);
+    else if ((f.type === "bar_overhang" || f.type === "sill_countertop") && L) {
       const sum = P.countertop === "stone" ? 0 : r100(L / 100 * RULES.blatPerM);
       addCustom(f.type === "bar_overhang" ? `Blat: nadstawka barowa ${Math.round(L)} cm` : `Blat: parapet ${Math.round(L)} cm`, sum + (f.type === "bar_overhang" ? RULES.bokLow : 0));
       log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}${P.countertop === "stone" ? " (камень — менеджер добавляет к камню)" : ""}`);
@@ -698,6 +702,7 @@ export function clientSummary(c) {
   });
   if (P.island) L.push(`Остров ${Math.round(P.island.len)} см.`);
   if (P.fridge === "none") L.push("Холодильник ставите свой отдельно.");
-  (P.features || []).forEach(f => L.push(`Ещё: ${({ pullout_table: "выдвижная столешница", bar_overhang: "барный вынос", sill_countertop: "столешница на подоконнике", open_shelf: "открытые полки", second_upper_row: "второй ряд верхних шкафов", appliance_niche: "ниша под технику", other: "" })[f.type] || ""}${f.note ? ` (${f.note})` : ""}.`));
+  (P.features || []).forEach(f => { const nm = ({ pullout_table: "выдвижная столешница", bar_overhang: "барный вынос", sill_countertop: "столешница на подоконнике", open_shelf: "открытые полки", second_upper_row: "второй ряд верхних шкафов", appliance_niche: "ниша под технику" })[f.type];
+    L.push(`Ещё: ${nm ? nm + (f.note ? ` (${f.note})` : "") : f.note || "другое"}.`); });
   return L.join(" ").replace(/\s+/g, " ").trim().slice(0, 700);
 }

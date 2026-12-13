@@ -265,5 +265,155 @@
     "(плита)"
    ]
   }
+ },
+ {
+  "name": "Тоня, живое чтение v6.2 (13.12): угол слева с первого раза, стойка со стульями",
+  "params": {
+   "shape": "L",
+   "corner_side": "left",
+   "oven": "under_hob",
+   "fridge": "none",
+   "dishwasher_cm": 60,
+   "countertop": "stone",
+   "dims_status": "ok",
+   "confidence": "medium",
+   "assumptions": [],
+   "questions": [],
+   "summary": "",
+   "walls": [
+    {
+     "len_cm": 248,
+     "uppers": true,
+     "items": [
+      {
+       "type": "corner"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher",
+       "width_cm": 60
+      },
+      {
+       "type": "hob_oven"
+      }
+     ]
+    },
+    {
+     "len_cm": 184,
+     "uppers": false,
+     "kind": "peninsula"
+    }
+   ],
+   "sink": {
+    "wall": 0
+   },
+   "hob": {
+    "wall": 0
+   },
+   "features": [
+    {
+     "type": "bar_overhang",
+     "len_cm": 184,
+     "note": "барная стойка со стульями вдоль полуострова"
+    }
+   ]
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "слева от основной стены",
+    "мойка, посудомойка, плита с духовкой под ней"
+   ]
+  }
+ },
+ {
+  "name": "Валентина, живое чтение v6.2: подоконник над шкафами не считается дважды",
+  "params": {
+   "shape": "L",
+   "corner_side": "left",
+   "oven": "under_hob",
+   "fridge": "freestanding",
+   "dishwasher_cm": 60,
+   "countertop": "wood",
+   "ceiling_cm": 300,
+   "dims_status": "ok",
+   "confidence": "medium",
+   "assumptions": [],
+   "questions": [],
+   "summary": "",
+   "walls": [
+    {
+     "len_cm": 327,
+     "uppers": true,
+     "segments_cm": [
+      60,
+      60,
+      60,
+      60,
+      87
+     ],
+     "items": [
+      {
+       "type": "corner"
+      },
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher"
+      },
+      {
+       "type": "hob"
+      },
+      {
+       "type": "drawers"
+      },
+      {
+       "type": "fridge_freestanding"
+      }
+     ]
+    },
+    {
+     "len_cm": 290,
+     "uppers": false
+    }
+   ],
+   "sink": {
+    "wall": 0
+   },
+   "hob": {
+    "wall": 0
+   },
+   "features": [
+    {
+     "type": "sill_countertop",
+     "len_cm": 290,
+     "note": "столешница под окном"
+    },
+    {
+     "type": "pullout_table",
+     "note": "выдвижная столешница из-под окна"
+    },
+    {
+     "type": "other",
+     "note": "розетки в столешнице"
+    }
+   ]
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "место под ваш холодильник",
+    "выдвижная столешница"
+   ],
+   "layout_not": [
+    "Blat: parapet"
+   ]
+  }
  }
 ]
