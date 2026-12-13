@@ -146,6 +146,23 @@ async function ordersList(me: V, mine: boolean): Promise<string> {
 const PM = { keyboard: [[{ text: "📋 Мои выезды" }, { text: "🗂 Активные заказы" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true };
 // Менеджеру в личке — ещё работа с заказами: всё приватно, в общем чате никто не видит
 const PMM = { keyboard: [[{ text: "📥 Заказы из CRM" }, { text: "⚠️ Проблемы" }], [{ text: "🗂 Активные заказы" }, { text: "📋 Мои выезды" }], [{ text: "📖 Обучение" }, { text: "👤 Кто я" }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Номер заказа → тема, например 291" };
+// Постоянные кнопки внизу в каждой теме заказа (у Telegram клавиатура — своя для каждой темы). Нажатие удаляется, бот делает действие.
+const TK_PROB = "🆘 Поделиться проблемой", TK_FIX = "🔧 Доделка";
+const TK = { keyboard: [[{ text: TK_PROB }, { text: TK_FIX }]], resize_keyboard: true, is_persistent: true, input_field_placeholder: "Сообщение по заказу" };
+async function sendTK(o: V) {
+  const r = await send(o.chat_id, o.topic_id, "⌨️ Кнопки заказа — внизу экрана: 🆘 проблема · 🔧 доделка", undefined, { reply_markup: TK, disable_notification: true });
+  if (r.ok) { o.msgs = { ...o.msgs, tk: r.result.message_id }; await saveOrder(o.num, { msgs: o.msgs }); }
+}
+async function startProblem(o: V, me: V, uid: number) {
+  const { data: pr } = await db.from("mb_problems").insert({ num: o.num, by_tg: uid, status: "draft" }).select().single(); if (!pr) return;
+  const r = await send(o.chat_id, o.topic_id, `🆘 ${mention(me)}, опиши коротко, что случилось.\nНапример: <i>отбит плинтус</i>`, undefined, { reply_markup: { force_reply: true, input_field_placeholder: "Что случилось?" } });
+  await db.from("mb_problems").update({ msg_ids: r.ok ? [r.result.message_id] : [] }).eq("id", pr.id);
+  await db.from("mb_pending").upsert({ tg_id: uid, num: o.num, kind: "prob_t", data: { pid: pr.id, mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() });
+}
+async function startMiss(o: V, me: V, uid: number) {
+  const r = await send(o.chat_id, o.topic_id, `🔧 ${mention(me)}, что нужно доделать или чего не хватает?\nНапиши текстом или пришли фото 📷`);
+  await db.from("mb_pending").upsert({ tg_id: uid, num: o.num, kind: "miss", data: { mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() });
+}
 const pmOf = (p: V | null) => (isMgr(p) ? PMM : PM);
 const dm = (uid: number, text: string, kb?: V[][], extra: V = {}) => send(uid, null, text, kb, extra);
 const MENU_TEXT = "🎛 <b>Меню монтажей</b>\n\n🤖 Темы заказов создаются сами, когда в CRM зафиксирована доплата.\n💬 Этот чат — для общения команды.\n\n🔒 Кнопки ниже отвечают <b>в личке бота</b> — в общем чате никто не видит:\n📥 <b>Заказы из CRM</b> — создать тему для заказа\n🗂 <b>Активные заказы</b> — что сейчас в работе\n📖 <b>Обучение</b> — как пользоваться ботом\n\n✍️ В личке бота можно просто вписать номер заказа — тема создастся здесь.";
@@ -379,13 +396,20 @@ async function onMessage(m: V) {
     if (c === "karta") { const o = topic ? await orderByTopic(chat.id, topic) : null; if (!o) return send(chat.id, topic, "📁 Эта команда работает внутри темы заказа.");
       return send(chat.id, topic, KARTA, undefined, { reply_markup: { force_reply: true } }); }
     if (c === "menu") { await tg("deleteMessage", { chat_id: chat.id, message_id: m.message_id }); return me ? dm(from.id, "🎛 <b>Меню монтажей</b> — кнопки внизу 👇\n\n✍️ Впиши номер заказа — тема создастся в группе.", undefined, { reply_markup: pmOf(me) }) : undefined; }
-    if (c === "help" || c === "start" || c === "obuchenie") { const bu = await tg("getMe", {});
-      return send(chat.id, topic, "🤖 <b>Бот монтажей</b>\n\n✍️ Тема заказа — впиши номер в личке бота, например <code>291</code>\n✏️ Карточка — кнопкой под карточкой заказа\n📄 PDF — просто кинь файл в тему\n\n📖 Видео и полное обучение — в личке бота 👇",
-        [[{ text: "📖 Открыть обучение", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=help` }]]); }
+    if (c === "help" || c === "start" || c === "obuchenie") { await tg("deleteMessage", { chat_id: chat.id, message_id: m.message_id });
+      const r: V = me ? await dm(from.id, "🤖 <b>Бот монтажей</b> — кнопки внизу 👇\n\n📖 Обучение — кнопка «Обучение».", undefined, { reply_markup: pmOf(me) }) : { ok: false };
+      if (!r.ok) { const bu = await tg("getMe", {}); return send(chat.id, topic, `🔒 ${esc(from.first_name ?? "")}, открой бота и нажми «Старт» 👇`, [[{ text: "🤖 Открыть бота", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=menu` }]]); }
+      return; }
   }
   // общий чат (General) — для людей: бот там не отвечает
   const o = topic ? await orderByTopic(chat.id, topic) : null;
   if (!o) return;
+  // постоянные кнопки темы
+  if (text === TK_PROB || text === TK_FIX) { await tg("deleteMessage", { chat_id: chat.id, message_id: m.message_id });
+    if (!me) { const bu = await tg("getMe", {}); return send(chat.id, topic, `🔒 ${esc(from.first_name ?? "")}, сначала открой бота и выбери своё имя 👇`, [[{ text: "🤖 Открыть бота", url: `https://t.me/${bu.result?.username ?? "montazgarno_bot"}?start=menu` }]]); }
+    if (o.state === "closed") return;
+    await db.from("mb_pending").delete().eq("tg_id", from.id);
+    return text === TK_PROB ? startProblem(o, me, from.id) : startMiss(o, me, from.id); }
   // ожидаемый ответ
   const { data: pend } = await db.from("mb_pending").select("*").eq("tg_id", from.id).eq("num", o.num).maybeSingle();
   if (pend && Date.now() - Date.parse(pend.at) < 3 * 3600000) {
@@ -451,6 +475,7 @@ async function createTopic(chatId: number, num: string, city: string, byTg: numb
     "📋 Данные для сборщиков бот берёт из CRM — раздел «Монтаж» заказа." +
     (miss.length ? `\n\n⚠️ <b>В CRM не заполнено:</b>\n${miss.map((x) => "• " + x).join("\n")}\n\n${mgTag(mg)} — заполни в CRM, карточка обновится сама 🙏` : "\n\n✅ Все данные на месте.") +
     "\n\n🛠 Цех отмечает чек-лист ниже.\n👷 Бригаду Олег ставит в календаре монтажа — бот сам позовёт сборщиков.");
+  await sendTK(o);
   return { ...o, title };
 }
 const NUM_RE = /^\s*(№|#|зак(аз)?\.?\s*)?\d{1,5}(\s+[^\d\s].{0,40})?\s*$/i;
@@ -580,11 +605,7 @@ async function onCallback(q: V) {
     return send(o.chat_id, o.topic_id, KARTA, undefined, { reply_markup: { force_reply: true } }); }
   if (k === "pk") { await ans(); const r = await send(o.chat_id, o.topic_id, `📷 ${mention(me)}, пришли сюда фото упакованного заказа.`);
     await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "pack", data: { mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() }); return; }
-  if (k === "pb") { await ans();
-    const { data: pr } = await db.from("mb_problems").insert({ num: a, by_tg: from.id, status: "draft" }).select().single(); if (!pr) return;
-    const r = await send(o.chat_id, o.topic_id, `🆘 ${mention(me)}, опиши коротко, что случилось.\nНапример: <i>отбит плинтус</i>`, undefined, { reply_markup: { force_reply: true, input_field_placeholder: "Что случилось?" } });
-    await db.from("mb_problems").update({ msg_ids: r.ok ? [r.result.message_id] : [] }).eq("id", pr.id);
-    await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "prob_t", data: { pid: pr.id, mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() }); return; }
+  if (k === "pb") { await ans(); return startProblem(o, me, from.id); }
   if (k === "rd") {
     if (!isMgr(me)) return ans("🔐 Отправку на выезд подтверждает менеджер", true);
     const ch = o.checks ?? {}; const left = CHECK.filter(([x]) => ch[x] !== "ok" && ch[x] !== "na").map(([, l]) => l);
@@ -621,8 +642,7 @@ async function onCallback(q: V) {
   if (["go", "at", "dn", "ms", "mn", "mf", "mo"].includes(k)) {
     const crewOk = isMgr(me) || (o.trip?.crew ?? []).includes(me.emp_id); if (!crewOk) return ans("🔐 Эти кнопки — для бригады этого выезда", true);
     if (k === "go" || k === "at") { const { data: tr } = await db.rpc("mb_trip_log", { p_num: a, p_key: k, p_val: nowHM() }); if (tr) o.trip = tr; await log(a, from.id, k); await refreshTrip(o); return ans(k === "go" ? "🚗 Отмечено: выехали" : "📍 Отмечено: на месте"); }
-    if (k === "ms") { await ans(); const r = await send(o.chat_id, o.topic_id, `🔧 ${mention(me)}, что нужно доделать или чего не хватает?\nНапиши текстом или пришли фото 📷`);
-      await db.from("mb_pending").upsert({ tg_id: from.id, num: a, kind: "miss", data: { mids: r.ok ? [r.result.message_id] : [] }, at: new Date().toISOString() }); return; }
+    if (k === "ms") { await ans(); return startMiss(o, me, from.id); }
     if (k === "mn") { const sum = (o.card?.zabrat ?? "").match(/[\d\s]+(?:[.,]\d+)?/); await ans();
       const kb = [[...(sum ? [btn(`✅ ${sum[0].trim()} zł`, `mf:${a}`)] : []), btn("✏️ Другая сумма", `mo:${a}`)]];
       return send(o.chat_id, o.topic_id, `💶 ${mention(me)}, сколько получил от клиента?`, kb); }
@@ -696,6 +716,9 @@ async function cron() {
   if (g) { const { data: kf } = await db.from("mb_settings").select("value").eq("key", "group_kb").maybeSingle();
     if (kf?.value !== `dm3:${g.chat_id}`) { const r = await sendGM(g.chat_id, null);
       if (r.ok) await db.from("mb_settings").upsert({ key: "group_kb", value: `dm3:${g.chat_id}` }); } }
+  // открытым темам: обновить карточки (новые кнопки) и дать постоянные кнопки внизу — один раз
+  const { data: U } = await db.from("mb_orders").select("*").neq("state", "closed");
+  for (const o of (U ?? []) as V[]) { if (o.msgs?.tk) continue; await refreshCheck(o); await refreshTrip(o); await sendTK(o); n++; }
   const { data: L } = await db.from("mb_orders").select("*").eq("state", "trip");
   if (hm >= "18:00" && hm < "21:00") for (const o of L ?? []) {
     const ds: string[] = o.trip?.dates?.length ? o.trip.dates : [o.trip?.date];
