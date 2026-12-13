@@ -29,7 +29,9 @@ export function pickLeadFiles(lead) {
   return [...(lead.files || []), ...linkFiles(lead)]
     .filter(f => f && (f.path || f.url) && (isImg(f) || isPdf(f) || f.url))
     .filter(f => !/^szkic_/i.test(f.name || ""))
-    .filter(f => !(f.at && +f.at >= ready))
+    .filter(f => !f.kp && !/^KP_/i.test(f.name || ""))
+    // загруженное к «Просчёт готов» — обычно бланк менеджера; фото клиента из Telegram (tg_…) и ссылки из карточки — никогда
+    .filter(f => !(f.at && +f.at >= ready) || /^tg_/.test(f.path || "") || !!f.url)
     .sort((a, b) => (+a.at || 0) - (+b.at || 0))
     .slice(-MAX_FILES); // если файлов много — берём самые свежие (обычно это уточнённые фото/шкіц из Telegram)
 }

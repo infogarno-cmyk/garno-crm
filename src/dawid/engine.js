@@ -66,7 +66,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
       const label = [tag, v.label].filter(Boolean).join(", ");
       let c = null;
       try { c = buildOne(v.P, ctx, meta, params); } catch (e) { tried.push({ label, err: String(e && e.message || e) }); continue; }
-      tried.push({ label, c, total: Number(c.total) || 0, bad: validate(c, v.P, ctx) });
+      tried.push({ label, c, total: Number(c.total) || 0, bad: validate(c, v.P, ctx), alt: v.alt || 0 });
     }
     return tried.some(t => t.c && !t.bad.length);
   };
@@ -76,7 +76,7 @@ export function buildDawidCalc(params, ctx, meta = {}) {
     if (!(P1 !== P0 && run(P1, "духовка под плитой — колонна не влезла")) && P0.fridge === "built_in")
       run({ ...P1, fridge: "none" }, P1 !== P0 ? "духовка под плитой и без пенала холодильника — не влезли" : "без пенала холодильника — не влез");
   }
-  const ok = tried.filter(t => t.c && !t.bad.length).sort((a, b) => a.total - b.total || fillOf(a.c) - fillOf(b.c));
+  const ok = tried.filter(t => t.c && !t.bad.length).sort((a, b) => (a.alt || 0) - (b.alt || 0) || a.total - b.total || fillOf(a.c) - fillOf(b.c));
   // запасной путь не помог → остаёмся с составом клиента (колонны не выкидываем), просчёт на «проверить»
   const any = tried.filter(t => t.c && !/не влез/.test(t.label)).sort((a, b) => a.bad.length - b.bad.length || a.total - b.total);
   const best = ok[0] || any[0];
@@ -102,14 +102,23 @@ function variantsOf(P, ctx) {
   const win = P.walls.map((w, i) => (w.windows || []).length ? i : null).filter(i => i != null);
   // мойка: координата из данных — как есть; иначе под окном (если окно известно), иначе любая стена и любой угол (угловая мойка)
   let sinks;
-  if (P.sink && (P.sink.wall === "island" || P.sink.center != null)) sinks = [{ s: P.sink, l: P.sink.wall === "island" ? "мойка в острове" : `мойка на стене ${P.sink.wall + 1} (по данным)` }];
+  if (P.sink && (P.sink.wall === "island" || P.sink.center != null)) {
+    sinks = [{ s: P.sink, l: P.sink.wall === "island" ? "мойка в острове" : `мойка на стене ${P.sink.wall + 1} (по данным)` }];
+    if (P.sink.wall !== "island") {
+      const k = P.sink.wall, L = W[k] ? W[k].len : 0;
+      sinks.push({ s: { wall: k, center: null }, l: `мойка на стене ${k + 1} (сдвинута — на месте из чтения не встала)`, alt: 1 });
+      // короткая стена: мойку к краю, чтобы рядом встали посудомойка и плита
+      if (L) [W[k].c0 ? 88 : 30, W[k].c1 ? L - 88 : L - 30].forEach(c => sinks.push({ s: { wall: k, center: c }, l: `мойка на стене ${k + 1} (у края — иначе не помещается)`, alt: 2 }));
+    }
+  }
   else {
     const ws = (win.length ? win : [...Array(n).keys()]).filter(i => P.walls[i].kind !== "tall");
     sinks = ws.map(i => ({ s: { wall: i, center: null }, l: `мойка на стене ${i + 1}${win.length ? " под окном" : ""}` }));
     if (!win.length) cornersOf(W).forEach(k => sinks.push({ s: { wall: k, center: W[k].len - 50 }, l: `мойка в углу ${k + 1} (угловая)` }));
   }
   const hobs = P.hob && (P.hob.wall === "island" || P.hob.center != null)
-    ? [{ h: P.hob, l: P.hob.wall === "island" ? "плита в острове" : `плита на стене ${P.hob.wall + 1} (по данным)` }]
+    ? [{ h: P.hob, l: P.hob.wall === "island" ? "плита в острове" : `плита на стене ${P.hob.wall + 1} (по данным)` },
+       ...(P.hob.wall !== "island" ? [{ h: { wall: P.hob.wall, center: null }, l: `плита на стене ${P.hob.wall + 1} (сдвинута — на месте из чтения не встала)`, alt: 1 }] : [])]
     : [...Array(n).keys()].filter(i => P.walls[i].kind !== "tall").map(i => ({ h: { wall: i, center: null }, l: `плита на стене ${i + 1}` }));
   const hasTall = P.fridge !== "none" || P.oven === "column" || P.oven === "column_microwave" || P.pantry === true;
   let talls = [{ t: [P.tallWall, P.tallEnd], l: "" }];
@@ -122,7 +131,7 @@ function variantsOf(P, ctx) {
   } else if (hasTall) talls = [{ t: [P.tallWall, P.tallEnd], l: `колонны на стене ${P.tallWall + 1} (по данным)` }];
   const out = [];
   for (const a of sinks) for (const b of hobs) for (const t of talls)
-    out.push({ P: { ...P, sink: a.s, hob: b.h, tallWall: t.t[0], tallEnd: t.t[1] }, label: [a.l, b.l, t.l].filter(Boolean).join(", ") });
+    out.push({ P: { ...P, sink: a.s, hob: b.h, tallWall: t.t[0], tallEnd: t.t[1] }, label: [a.l, b.l, t.l].filter(Boolean).join(", "), alt: (a.alt || 0) + (b.alt || 0) });
   return out.slice(0, 60);
 }
 
@@ -484,7 +493,12 @@ export function checkDims(P) {
 // ── нормализация параметров от модели ────────────────────────────────────────
 // L с углом слева от стены 0 → меняем стены местами (в CRM угол L всегда в конце стены 0); координаты «от левого края» не меняются
 function orientL(p) {
-  if (!p || p.shape !== "L" || p.corner_side !== "left" || !Array.isArray(p.walls) || p.walls.length < 2) return p;
+  if (!p || p.shape !== "L" || !Array.isArray(p.walls) || p.walls.length < 2) return p;
+  // сторона угла по составу стены 0: «corner» первым — угол слева (важнее поля, модель путает поле чаще, чем порядок)
+  const it0 = Array.isArray(p.walls[0] && p.walls[0].items) ? p.walls[0].items.filter(t => t && t.type) : [];
+  if (it0.length > 1 && it0[0].type === "corner") p = { ...p, corner_side: "left" };
+  else if (it0.length > 1 && it0[it0.length - 1].type === "corner") p = { ...p, corner_side: "right" };
+  if (p.corner_side !== "left") return p;
   const sw = i => (i === 0 ? 1 : i === 1 ? 0 : i);
   const mv = o => (o && typeof o.wall === "number" ? { ...o, wall: sw(o.wall) } : o);
   return { ...p, corner_side: "right", walls: [p.walls[1], p.walls[0], ...p.walls.slice(2)], sink: mv(p.sink), hob: mv(p.hob),
