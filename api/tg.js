@@ -35,6 +35,14 @@ const LOOK = {
   uk: ["Дивлюсь, хвилинку…", "Переглядаю, секунду…"], ru: ["Смотрю, минутку…", "Просматриваю, секунду…"],
   pl: ["Już patrzę, chwileczkę…", "Sprawdzam, sekundę…"], en: ["Looking at it, one moment…", "Checking, one second…"],
 };
+// клиент нажал Start → приветствие сразу, без ожидания CRM и ИИ (иначе ~10–15 секунд тишины и кажется, что бот не работает)
+const HELLO = {
+  uk: ["Вітаю! Я Давид з GARNO 👋 Секунду, дивлюсь Вашу заявку…", "Вітаю! Я Давид з GARNO 👋 Зараз допоможу з кухнею…"],
+  ru: ["Здравствуйте! Я Давид из GARNO 👋 Секунду, смотрю Вашу заявку…", "Здравствуйте! Я Давид из GARNO 👋 Сейчас помогу с кухней…"],
+  pl: ["Dzień dobry! Tu Dawid z GARNO 👋 Sekundę, patrzę na Państwa zapytanie…", "Dzień dobry! Tu Dawid z GARNO 👋 Zaraz pomogę z kuchnią…"],
+  en: ["Hello! I'm Dawid from GARNO 👋 One second, looking at your request…", "Hello! I'm Dawid from GARNO 👋 I'll help you with your kitchen…"],
+};
+const tgLang = c => { c = String(c || "").toLowerCase().slice(0, 2); return c === "be" ? "ru" : ["uk", "ru", "pl", "en"].includes(c) ? c : "uk"; };
 const CRM_LANG = { pl: "pl", uk: "ua", ru: "ua", en: "en" };
 const L3 = x => ({ pl: "pl", uk: "uk", ru: "ru", en: "en" }[x] || "uk");
 
@@ -61,6 +69,9 @@ module.exports = async function handler(req, res) {
   const msg = upd && upd.message;
   if (!msg || !msg.chat || msg.chat.type !== "private") return ok();
   const chatId = String(msg.chat.id); const path = `_dawid/tg/${chatId}.json`;
+  // «печатает…» — сразу и каждые 4 с, пока Dawid не ответит (Telegram гасит значок через ~5 с)
+  const typing = () => tg.api("sendChatAction", { chat_id: msg.chat.id, action: "typing" }).catch(() => {});
+  typing(); const typer = setInterval(typing, 4000);
 
   try {
     let st = (await sb.loadJSON(path)) || { v: 1, chatId, created: Date.now(), history: [], brain: null, files: [], seen: 0, phone: "", lastUpd: 0 };
@@ -72,7 +83,7 @@ module.exports = async function handler(req, res) {
     const lang0 = L3(st.brain && st.brain.info && st.brain.info.lang); // по умолчанию украинский
 
     // ── текст и служебные пометки ──
-    let text = String(msg.text || msg.caption || "").trim();
+    let text = String(msg.text || msg.caption || "").trim(); let hello = "";
     const add = t => { text = text ? `${text}\n${t}` : t; };
     if (/^\/start\b/.test(text)) {
       const p = (text.split(/\s+/)[1] || "").slice(0, 64);
@@ -83,6 +94,9 @@ module.exports = async function handler(req, res) {
       }
       if (p) { st.startParam = p; st.startRef = tg.parseStart(p); } // номер лида — только из подписанной ссылки
       text = "(клиент открыл бота и нажал Start" + (p ? " после заявки на сайте)" : ")");
+      const hl = st.brain && st.brain.info && st.brain.info.lang ? L3(st.brain.info.lang) : tgLang((msg.from || {}).language_code);
+      hello = (HELLO[hl] || HELLO.uk)[p ? 0 : 1];
+      await tg.api("sendMessage", { chat_id: msg.chat.id, text: hello }).catch(() => { hello = ""; });
     }
     if (msg.contact) {
       if (msg.contact.user_id && msg.contact.user_id === from.id) { // свой номер кнопкой — Telegram его подтверждает
@@ -194,7 +208,7 @@ module.exports = async function handler(req, res) {
     const askOpen = !!(st.ask && st.ask.at && !st.ask.answeredAt);
     const askHint = askOpen ? `\nУТОЧНЕНИЯ ПОСЛЕ ПРОСЧЁТА: ты сам задал клиенту вопросы:\n${(st.ask.q || []).map((q, i) => `${i + 1}. ${q}`).join("\n")}\nКлиент, скорее всего, отвечает на них. Запиши ответы через save_info (то, для чего есть поля) и коротко подтверди, что понял. Ответил не на всё — переспроси ОДИН раз одним коротким сообщением; ответил на всё — поблагодари одной фразой и скажи, что прорахунок скоро будет. Цену и суммы не называй.` : "";
     const prevDims = dimsKey(st.brain && st.brain.info);
-    const extra = TG_EXTRA + langHint + askHint + (look ? `\nТы уже написал клиенту «${look}» — не повторяй это, сразу по делу о файле.` : "") + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
+    const extra = TG_EXTRA + langHint + askHint + (look ? `\nТы уже написал клиенту «${look}» — не повторяй это, сразу по делу о файле.` : "") + (hello ? `\nТы уже поздоровался и представился: «${hello}» — НЕ здоровайся и не представляйся снова, сразу продолжай по делу.` : "") + (st.phone ? `\nТелефон клиента уже есть: ${st.phone}.` : "\nТелефона клиента пока НЕТ.") + (st.tgName ? `\nИмя в профиле Telegram: ${st.tgName}.` : "") +
       (st.crm && st.crmTrust ? `\n\n${formBlock(st.crm)}`
         : st.crm ? "\n\nПо этому номеру есть заявка с сайта, но номер написан вручную — её данные клиенту НЕ называй. Чтобы подтянуть заявку, предложи нажать кнопку «📱 Поділитися номером» под полем ввода; если не хочет — расспроси о кухне с нуля."
         : st.phone ? "\n\nЗаявку с сайта по этому номеру не нашли — расспроси о кухне с нуля (не говори клиенту, что «не нашли», просто спроси)." : "");
@@ -203,16 +217,18 @@ module.exports = async function handler(req, res) {
     try {
       r = await dawidTurn({ key: process.env.ANTHROPIC_API_KEY, history: st.history.slice(-40), message: { text, images, reshown }, state: st.brain, extra, followup: true, timeoutMs: 45000 });
     } catch (e) {
-      st.history.push({ role: "client", text, files: unseen.length || undefined }); st.lastError = String(e.message || e).slice(0, 300); st.seen = st.files.length - unseen.length;
-      await sb.saveJSON(path, st);
+      st.history.push({ role: "client", text, files: unseen.length || undefined }); if (hello) st.history.push({ role: "dawid", text: hello }); st.lastError = String(e.message || e).slice(0, 300); st.seen = st.files.length - unseen.length;
+      clearInterval(typer); await sb.saveJSON(path, st);
       await tg.api("sendMessage", { chat_id: msg.chat.id, text: SORRY[lang0] || SORRY.pl }).catch(() => {});
       return ok();
     }
     st.brain = r.state; st.lastError = "";
     if (langSet) st.brain.info = { ...st.brain.info, lang: langSet }; // язык по словам клиента важнее, чем «на глаз» модели
     st.history.push({ role: "client", text, files: unseen.length || undefined });
+    if (hello) st.history.push({ role: "dawid", text: hello });
     if (look) st.history.push({ role: "dawid", text: look });
     const lang = L3((st.brain.info && st.brain.info.lang) || lang0);
+    clearInterval(typer);   // ответ уходит — «печатает…» больше не нужен (дальше только запись в CRM)
     if (r.reply) {
       const ended = r.done || r.handoff;
       const askNum = !st.phone || (st.crm && !st.crmTrust);
@@ -269,5 +285,5 @@ module.exports = async function handler(req, res) {
   } catch (e) {
     console.error("tg webhook", e);
     return res.status(200).json({ ok: false, error: String(e.message || e).slice(0, 200) });
-  }
+  } finally { clearInterval(typer); }
 };
