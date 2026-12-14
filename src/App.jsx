@@ -784,6 +784,29 @@ async function uploadLeadFile(leadId,file,opt){
   return {path,bucket:LEAD_BUCKET,name:file.name||safe,type:f.type||"",size:f.size||0};
 }
 const _leadFileUrls=new Map();
+// переписка клиента с ботом в Telegram — живой файл разговора (_dawid/tg/<chat>.json); в заметки она попадает только в конце разговора
+function TgChatBox({chat,pl}){
+  const [st,setSt]=useState(null);const [err,setErr]=useState("");const [busy,setBusy]=useState(false);const [open,setOpen]=useState(true);
+  const load=async()=>{setBusy(true);setErr("");try{const r=await sbFetch(`${SB_URL}/storage/v1/object/authenticated/${LEAD_BUCKET}/_dawid/tg/${encodeURIComponent(String(chat))}.json`,{headers:{apikey:SB_KEY,Authorization:SB_HDR.Authorization},cache:"no-store"});
+    if(r.status===400||r.status===404){setSt({history:[]});return;}if(!r.ok)throw new Error("HTTP "+r.status);setSt(await r.json());}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}};
+  useEffect(()=>{if(chat)load();},[chat]);
+  const hs=((st&&st.history)||[]).filter(h=>h&&(h.text||h.files)&&!/^\(клиент открыл бота/.test(h.text||""));
+  const who=h=>h.role==="client"?(pl?"Klient":"Клиент"):h.role==="manager"?(pl?"Menedżer":"Менеджер"):"Dawid";
+  return <div style={{marginTop:12,border:`1px solid ${C.borderMd}`,borderRadius:12,padding:"10px 12px",background:C===DARK?"rgba(2,10,30,.35)":C.surface}}>
+    <div style={{display:"flex",alignItems:"center",gap:8}}>
+      <span onClick={()=>setOpen(o=>!o)} style={{cursor:"pointer",fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,flex:1}}>💬 {pl?"Rozmowa w Telegram":"Переписка в Telegram"}{st?` (${hs.length})`:""} {open?"▾":"▸"}</span>
+      <button onClick={load} disabled={busy} title={pl?"Odśwież":"Обновить"} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 9px",fontSize:11,cursor:"pointer"}}>{busy?"…":"⟳"}</button>
+    </div>
+    {open&&<div style={{marginTop:8,maxHeight:380,overflowY:"auto",display:"flex",flexDirection:"column",gap:6}}>
+      {err?<div style={{fontSize:11.5,color:"#f87171"}}>{pl?"Nie udało się wczytać rozmowy":"Не удалось загрузить переписку"}: {err}</div>
+        :!st?<div style={{fontSize:11.5,color:C.dim}}>…</div>
+        :hs.length===0?<div style={{fontSize:11.5,color:C.dim}}>{pl?"Klient jeszcze nic nie napisał":"Клиент ещё ничего не написал"}</div>
+        :hs.map((h,i)=>{const me=h.role==="client";return <div key={i} style={{alignSelf:me?"flex-start":"flex-end",maxWidth:"88%",background:me?(C===DARK?"rgba(255,255,255,.06)":"#eef2f7"):(C===DARK?"rgba(227,184,96,.14)":"#fbf1dc"),borderRadius:10,padding:"6px 9px"}}>
+          <div style={{fontSize:10,color:me?C.muted:C.accent,fontWeight:700,marginBottom:2}}>{who(h)}</div>
+          <div style={{fontSize:12,color:C.text,whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.45}}>{h.text||""}{h.files?<span style={{color:C.muted}}>{h.text?" ":""}📎 {pl?`plików: ${h.files}`:`файлов: ${h.files}`}</span>:null}</div></div>;})}
+    </div>}
+  </div>;
+}
 async function leadFileUrl(path){
   if(_leadFileUrls.has(path))return _leadFileUrls.get(path);
   const r=await sbFetch(`${SB_URL}/storage/v1/object/authenticated/${LEAD_BUCKET}/${path}`,{headers:{apikey:SB_KEY,Authorization:SB_HDR.Authorization}});
@@ -7846,6 +7869,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
                   <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6}}><button onClick={addLine} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"5px 10px",fontSize:11,cursor:"pointer"}}>＋ {pl?"Dopisz wpis":"Добавить запись"}</button>
                   {dirty?<button onClick={saveN} style={{background:C.accent,border:"none",color:"#00132f",borderRadius:8,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>✓ {t.save}</button>:<span style={{fontSize:10.5,color:C.dim}}>{pl?"zapisuje się samo po wyjściu z pola · Ctrl+B — pogrubienie":"сохраняется само, когда выходишь из поля · Ctrl+B — выделить жирным"}</span>}</div></div>;})()
               :<div style={{fontSize:12,color:form.notes?C.text:C.dim,lineHeight:1.6,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{form.notes?<NoteRich text={visNotes(form.notes,currentUser)}/>:"—"}</div>}
+            {dawidOK(currentUser)&&lead.dwTg&&lead.dwTg.chat&&<TgChatBox chat={lead.dwTg.chat} pl={lang==="pl"}/>}
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
