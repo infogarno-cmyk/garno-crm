@@ -785,16 +785,20 @@ async function uploadLeadFile(leadId,file,opt){
 }
 const _leadFileUrls=new Map();
 // переписка клиента с ботом в Telegram — живой файл разговора (_dawid/tg/<chat>.json); в заметки она попадает только в конце разговора
-function TgChatBox({chat,pl}){
+// Менеджерам (не DAWID_USERS) блок показывается как переписка на сайте с Erika: подпись, имя собеседника и упоминания Dawid/Telegram в тексте (только отображение)
+const erkTxt=s=>String(s==null?"":s).replace(/\bDawid(em|a|owi|u|zie)?\b/g,"Erika").replace(/[Дд]авид[а-яёіїє]*/g,"Эрика")
+  .replace(/\b(w|na)\s+Telegrami?e\b/gi,"na czacie").replace(/(^|[^A-Za-zА-яЁёІіЇїЄє])[вуВУ]\s+Telegram[еі]?(?![A-Za-zА-яЁёІіЇїЄє])/g,"$1в чате")
+  .replace(/Telegram[-\s]?(бот[а-яёіїє]*|bot[a-z]*)/gi,"чат").replace(/Telegram[a-zа-яёіїє]*/gi,"чат");
+function TgChatBox({chat,pl,mask}){
   const [st,setSt]=useState(null);const [err,setErr]=useState("");const [busy,setBusy]=useState(false);const [open,setOpen]=useState(true);
   const load=async()=>{setBusy(true);setErr("");try{const r=await sbFetch(`${SB_URL}/storage/v1/object/authenticated/${LEAD_BUCKET}/_dawid/tg/${encodeURIComponent(String(chat))}.json`,{headers:{apikey:SB_KEY,Authorization:SB_HDR.Authorization},cache:"no-store"});
     if(r.status===400||r.status===404){setSt({history:[]});return;}if(!r.ok)throw new Error("HTTP "+r.status);setSt(await r.json());}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}};
   useEffect(()=>{if(chat)load();},[chat]);
   const hs=((st&&st.history)||[]).filter(h=>h&&(h.text||h.files)&&!/^\(клиент открыл бота/.test(h.text||""));
-  const who=h=>h.role==="client"?(pl?"Klient":"Клиент"):h.role==="manager"?(pl?"Menedżer":"Менеджер"):"Dawid";
+  const who=h=>h.role==="client"?(pl?"Klient":"Клиент"):h.role==="manager"?(pl?"Menedżer":"Менеджер"):mask?"Erika":"Dawid";
   return <div style={{marginTop:12,border:`1px solid ${C.borderMd}`,borderRadius:12,padding:"10px 12px",background:C===DARK?"rgba(2,10,30,.35)":C.surface}}>
     <div style={{display:"flex",alignItems:"center",gap:8}}>
-      <span onClick={()=>setOpen(o=>!o)} style={{cursor:"pointer",fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,flex:1}}>💬 {pl?"Rozmowa w Telegram":"Переписка в Telegram"}{st?` (${hs.length})`:""} {open?"▾":"▸"}</span>
+      <span onClick={()=>setOpen(o=>!o)} style={{cursor:"pointer",fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,flex:1}}>💬 {mask?(pl?"Rozmowa na stronie":"Переписка на сайте"):(pl?"Rozmowa w Telegram":"Переписка в Telegram")}{st?` (${hs.length})`:""} {open?"▾":"▸"}</span>
       <button onClick={load} disabled={busy} title={pl?"Odśwież":"Обновить"} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 9px",fontSize:11,cursor:"pointer"}}>{busy?"…":"⟳"}</button>
     </div>
     {open&&<div style={{marginTop:8,maxHeight:380,overflowY:"auto",display:"flex",flexDirection:"column",gap:6}}>
@@ -803,7 +807,7 @@ function TgChatBox({chat,pl}){
         :hs.length===0?<div style={{fontSize:11.5,color:C.dim}}>{pl?"Klient jeszcze nic nie napisał":"Клиент ещё ничего не написал"}</div>
         :hs.map((h,i)=>{const me=h.role==="client";return <div key={i} style={{alignSelf:me?"flex-start":"flex-end",maxWidth:"88%",background:me?(C===DARK?"rgba(255,255,255,.06)":"#eef2f7"):(C===DARK?"rgba(227,184,96,.14)":"#fbf1dc"),borderRadius:10,padding:"6px 9px"}}>
           <div style={{fontSize:10,color:me?C.muted:C.accent,fontWeight:700,marginBottom:2}}>{who(h)}</div>
-          <div style={{fontSize:12,color:C.text,whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.45}}>{h.text||""}{h.files?<span style={{color:C.muted}}>{h.text?" ":""}📎 {pl?`plików: ${h.files}`:`файлов: ${h.files}`}</span>:null}</div></div>;})}
+          <div style={{fontSize:12,color:C.text,whiteSpace:"pre-wrap",wordBreak:"break-word",lineHeight:1.45}}>{mask?erkTxt(h.text||""):(h.text||"")}{h.files?<span style={{color:C.muted}}>{h.text?" ":""}📎 {pl?`plików: ${h.files}`:`файлов: ${h.files}`}</span>:null}</div></div>;})}
     </div>}
   </div>;
 }
@@ -5995,7 +5999,7 @@ const isDawidHist=h=>/«Dawid · /.test(String(h&&h.action||""));
 // Менеджеры не видят Dawid: его записи, просчёты, файлы и переписка показываются как работа Danya (только отображение — данные не меняются)
 const DW_AS=DAWID_USERS[0]||"Danya";
 const dwMask=s=>String(s==null?"":s).replace(/🤖\s*/g,"").replace(/«Dawid · ([^»]*)»/g,(m,a)=>"«"+a.charAt(0).toUpperCase()+a.slice(1)+"»")
-  .replace(/^([^\wА-яЁё\s]*\s?)Dawid\s*(\([^)]*\))?\s*:\s*/,"$1").replace(/ROZMOWA Z DAWIDEM/g,"ROZMOWA Z KLIENTEM").replace(/Dawid\s*·\s*/g,"").replace(/\bDawid(em|a|owi|u)?\b/g,DW_AS);
+  .replace(/ROZMOWA Z DAWIDEM(\s*\([^)]*\))?/g,"ROZMOWA Z ERIKĄ (strona)").replace(/(\n[ \t]*)Dawid\s*:/g,"$1Erika:").replace(/^([^\wА-яЁё\s]*\s?)Dawid\s*(\([^)]*\))?\s*:\s*/,"$1").replace(/Dawid\s*·\s*/g,"").replace(/\bDawid(em|a|owi|u)?\b/g,DW_AS);
 const dwBy=b=>b==="Dawid"?DW_AS:b;
 const visCalcs=(calcs,u)=>dawidOK(u)?(calcs||[]):(calcs||[]).map(c=>c&&(c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...c,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:c);
 const visHist=(hist,u)=>dawidOK(u)?(hist||[]):(hist||[]).map(h=>h&&(h.by==="Dawid"||/Dawid|🤖/.test(String(h.action||"")))?{...h,by:dwBy(h.by),action:dwMask(h.action)}:h);
@@ -6004,7 +6008,7 @@ function dwHandoffCopy(l,nextNum,id){return dwScrub(dwHandoffCopy0(l,nextNum,id)
 function dwHandoffCopy0(l,nextNum,id){const now=Date.now();
   const H=(l.history||[]).map(h=>h&&(h.by==="Dawid"||/Dawid|🤖/.test(String(h.action||"")))?{...h,by:dwBy(h.by),action:dwMask(h.action)}:h);
   const {dwl,dwCand,dawidNeedCalc,dawidCalcLock,dawidCalcTries,dwCopy,...rest}=l;
-  return {...rest,id,leadId:makeLeadId(nextNum,l.createdAt),dwFrom:l.id,source:l.source==="Dawid"?"Telegram":l.source,notes:dwMask(l.notes||""),
+  return {...rest,id,leadId:makeLeadId(nextNum,l.createdAt),dwFrom:l.id,source:l.source==="Dawid"?"Erika":l.source,notes:dwMask(l.notes||""),
     calcs:(l.calcs||[]).map(c=>{if(!c)return c;const {auto,autoSig,...r}=c;return (c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...r,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:r;}),
     files:(l.files||[]).map(f=>f&&f.by==="Dawid"?{...f,by:DW_AS}:f),stickers:(l.stickers||[]).map(x=>x&&x.by==="Dawid"?{...x,by:DW_AS,text:dwMask(x.text)}:x),
     quoteReadyBy:dwBy(l.quoteReadyBy),updatedAt:now,history:H.some(h=>h&&new RegExp(`Менеджер: .*→ ${l.manager}$`).test(String(h.action||"")))?H:[...H,{date:nowStr(),action:`Менеджер: ${DW_AS} → ${l.manager}`,by:DW_AS}]};}
@@ -6013,8 +6017,8 @@ function dwHandoffCopy0(l,nextNum,id){const now=Date.now();
 const DW_KEEP=new Set(["path","url","src","thumb","dwTg","dwFrom"]);
 const dwText=v=>{let s=String(v);const talk=/(^|\n)\s*(Klient|Клиент|Клієнт|Client)\s*:/i.test(s);
   s=s.replace(/🤖\s*/g,"").replace(/«Dawid · ([^»]*)»/g,(m,a)=>"«"+a.charAt(0).toUpperCase()+a.slice(1)+"»")
-   .replace(/—\s*DAWID\s*·\s*/g,"— ").replace(/ROZMOWA Z DAWIDEM/gi,"ROZMOWA Z KLIENTEM").replace(/Dawid\s*·\s*/g,"")
-   .replace(/(^|\n)([ \t]*)Dawid\s*(\([^)]*\))?\s*:\s*/g,(m,a,b)=>talk?`${a}${b}${DW_AS}: `:`${a}${b}`)
+   .replace(/—\s*DAWID\s*·\s*/g,"— ").replace(/ROZMOWA Z DAWIDEM(\s*\([^)]*\))?/gi,"ROZMOWA Z ERIKĄ (strona)").replace(/Dawid\s*·\s*/g,"")
+   .replace(/(^|\n)([ \t]*)Dawid\s*(\([^)]*\))?\s*:\s*/g,(m,a,b)=>talk?`${a}${b}Erika: `:`${a}${b}`)
    .replace(/DAWID[A-ZĄĘÓŁŚŻŹĆŃ]*/g,DW_AS.toUpperCase()).replace(/dawid[a-ząęółśżźćń]*/gi,DW_AS).replace(/[Дд]авид[а-яё]*/gi,"Даня");
   return s;};
 const dwScrub=(v,k)=>{if(v==null)return v;if(typeof v==="string")return DW_KEEP.has(k)?v:dwText(v);
@@ -6024,7 +6028,10 @@ const dwScrub=(v,k)=>{if(v==null)return v;if(typeof v==="string")return DW_KEEP.
 const dwDirty=l=>{if(!l)return false;let bad=false;const walk=(v,k)=>{if(bad||v==null)return;if(typeof v==="string"){if(!DW_KEEP.has(k)&&/dawid|🤖|давид/i.test(v))bad=true;return;}
   if(Array.isArray(v)){v.forEach(x=>walk(x,k));return;}if(typeof v==="object")for(const [kk,x] of Object.entries(v)){if(/^dawid/i.test(kk)){bad=true;return;}if(!DW_KEEP.has(kk))walk(x,kk);}};walk(l,"");return bad;};
 const dwNeedsCopy=l=>l&&l.dwl&&l.manager&&MANAGERS.includes(l.manager)&&l.manager!==DW_AS&&(!l.dwCopy||l.dwCopy.mgr!==l.manager);
-const visNotes=(n,u)=>dawidOK(u)||!/Dawid|DAWID|🤖/.test(String(n||""))?n:dwMask(n);
+// уже переданные копии (до 14.12): «ROZMOWA Z KLIENTEM (Telegram)» и реплики «Danya:» внутри разговора показываем как разговор с Erika на сайте
+const erkTalk=n=>{const s=String(n||"");if(!/ROZMOWA Z KLIENTEM\s*\(/.test(s))return n;const i=s.search(/—?\s*ROZMOWA Z KLIENTEM\s*\(/);
+  return s.slice(0,i)+s.slice(i).replace(/ROZMOWA Z KLIENTEM\s*\([^)]*\)/g,"ROZMOWA Z ERIKĄ (strona)").replace(new RegExp("(\\n[ \\t]*)"+DW_AS+"\\s*:","g"),"$1Erika:");};
+const visNotes=(n,u)=>dawidOK(u)?n:erkTalk(/Dawid|DAWID|🤖/.test(String(n||""))?dwMask(n):n);
 // 🤖 Автопросчёт: после разговора в Telegram сервер ставит лиду dawidNeedCalc. Вкладка Дани сама считает кухню
 // (фото/план + переписка → параметры → просчёт по правилам менеджеров), кладёт просчёт в карточку (в нём план и КП)
 // и ставит «Ждёт цену». Если размеры не подтверждены — статус не трогаем, пишем в историю.
@@ -7869,7 +7876,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
                   <div style={{display:"flex",gap:8,alignItems:"center",marginTop:6}}><button onClick={addLine} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"5px 10px",fontSize:11,cursor:"pointer"}}>＋ {pl?"Dopisz wpis":"Добавить запись"}</button>
                   {dirty?<button onClick={saveN} style={{background:C.accent,border:"none",color:"#00132f",borderRadius:8,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>✓ {t.save}</button>:<span style={{fontSize:10.5,color:C.dim}}>{pl?"zapisuje się samo po wyjściu z pola · Ctrl+B — pogrubienie":"сохраняется само, когда выходишь из поля · Ctrl+B — выделить жирным"}</span>}</div></div>;})()
               :<div style={{fontSize:12,color:form.notes?C.text:C.dim,lineHeight:1.6,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{form.notes?<NoteRich text={visNotes(form.notes,currentUser)}/>:"—"}</div>}
-            {dawidOK(currentUser)&&lead.dwTg&&lead.dwTg.chat&&<TgChatBox chat={lead.dwTg.chat} pl={lang==="pl"}/>}
+            {lead.dwTg&&lead.dwTg.chat&&<TgChatBox chat={lead.dwTg.chat} pl={lang==="pl"} mask={!dawidOK(currentUser)}/>}
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
