@@ -804,5 +804,92 @@
     "Wyspa"
    ]
   }
+ },
+ {
+  "name": "Фото-рендер (14.12): Г — слева колонны, ящики, духовка с плитой (вытяжка, БЕЗ верха); справа мойка под розовым верхом; размеров нет, длины угаданы коротко",
+  "params": {
+   "summary": "Угловая (Г) по фото, размеров нет",
+   "shape": "L",
+   "corner_side": "right",
+   "layout_from_photo": true,
+   "walls": [
+    {
+     "len_cm": 240,
+     "uppers": false,
+     "source": "guess",
+     "items": [
+      {
+       "type": "pantry_column"
+      },
+      {
+       "type": "fridge_column"
+      },
+      {
+       "type": "drawers"
+      },
+      {
+       "type": "hob_oven"
+      },
+      {
+       "type": "drawers"
+      },
+      {
+       "type": "corner"
+      }
+     ]
+    },
+    {
+     "len_cm": 120,
+     "uppers": true,
+     "source": "guess",
+     "items": [
+      {
+       "type": "corner"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher"
+      },
+      {
+       "type": "cabinet"
+      }
+     ]
+    }
+   ],
+   "sink": {
+    "wall": 1
+   },
+   "hob": {
+    "wall": 0
+   },
+   "fridge": "built_in",
+   "oven": "under_hob",
+   "pantry": true,
+   "dishwasher_cm": 60,
+   "countertop": "stone",
+   "features": [
+    {
+     "type": "open_shelf",
+     "note": "открытый стеллаж у колонн"
+    }
+   ],
+   "dims_status": "need_client",
+   "assumptions": [],
+   "questions": [
+    "Длины стен?"
+   ],
+   "conflicts": [],
+   "confidence": "medium",
+   "ceiling_cm": 260
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "без верхних шкафов",
+    "мойка, посудомойка"
+   ]
+  }
  }
 ]

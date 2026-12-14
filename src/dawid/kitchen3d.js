@@ -100,6 +100,15 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
     if (s.k === "dw") { addBox(w, s.x, s.x + s.w, 4, D.low - 4, 0, H.plinth, COL.plinth, { plinth: true }); addBox(w, s.x, s.x + s.w, 0, D.low, H.plinth, H.low, COL.front, { fk: { t: "dw" }, front: true }); lows.push({ w, x0: s.x, x1: s.x + s.w, fk: { t: "dw" } }); }
     if (s.k === "fridge") addBox(w, s.x + 1, s.x + s.w - 1, 2, 66, 0, 200, COL.steel, { fk: { t: "fridgeFree" }, front: true });
   });
+  // глухой угол: квадрат угла не занят шкафом — на кухне он закрыт (бленда + столешница через угол), а не дыра
+  walls.forEach((w, i) => {
+    const v = walls[i + 1]; if (!w.c1 || !v || !v.c0 || pen.has(i) || pen.has(i + 1)) return;
+    const busyA = lows.some(L => L.w === w && L.x1 > w.len - D.low + 1), busyB = lows.some(L => L.w === v && L.x0 < D.low - 1);
+    if (busyA || busyB) return;
+    addBox(w, w.len - D.low + 0.5, w.len - 0.5, 4, D.low - 4, 0, H.plinth, COL.plinth, { plinth: true });
+    addBox(w, w.len - D.low, w.len, 0, D.low, H.plinth, H.low, COL.front, { fk: { t: "panel" }, front: true });
+    lows.push({ w, x0: w.len - D.low, x1: w.len, fk: { t: "panel" } });
+  });
   // столешница — кусками над каждым нижним шкафом (так проще правильно наложить в аксонометрии)
   lows.forEach(L => {
     const top = stone ? COL.stone : COL.wood;

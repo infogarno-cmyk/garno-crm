@@ -588,6 +588,13 @@ export function normalizeParams(p) {
   if (walls.filter(w => w.kind === "tall").length > 1) walls.forEach((w, i) => { if (w.kind === "tall" && i !== walls.findIndex(v => v.kind === "tall")) w.kind = "wall"; });
   while (walls.length < need) walls.push({ len: 240, windows: [], uppers: true });
   walls = walls.slice(0, need);
+  // размера нет (длина угадана) — стена не короче секций, которые видны на фото: иначе секции сжимаются и выпадают
+  const grew = [];
+  walls.forEach((w, i) => {
+    if (!w.items.length || (w.source && w.source !== "guess")) return;
+    const sum = w.items.reduce((a, t, j) => a + (t.type === "corner" ? (j === 0 ? 58 : 100) : (t.w || ITW[t.type])), 0);
+    if (sum > w.len + 5) { grew.push(`Стена ${i + 1}: размера нет, на фото ${w.items.filter(t => t.type !== "corner").length} секций — длина взята по ним, ${Math.round(sum)} см вместо ${Math.round(w.len)} (уточнить у клиента)`); w.len = Math.min(900, Math.round(sum)); }
+  });
   const pos = o => {
     if (!o) return null;
     const wall = (o.wall === "island" || o.on_island) ? "island" : Math.max(0, Math.min(need - 1, Math.round(num(o.wall))));
@@ -617,6 +624,7 @@ export function normalizeParams(p) {
     led: !!p.led, countertop: ["standard", "stone", "wood", "unknown"].includes(p.countertop) ? p.countertop : "unknown",
     summary: String(p.summary || ""), assumptions: Array.isArray(p.assumptions) ? p.assumptions.map(String) : [],
     questions: Array.isArray(p.questions) ? p.questions.map(String) : [], confidence: p.confidence || null,
+    grew,
     dimsStatus: p.dims_status === "need_client" ? "need_client" : "ok",
     filesRead: Array.isArray(p.files_read) ? p.files_read.map(f => ({ file: num(f.file), kind: String(f.kind || "unclear"), used: !!f.used_for_dims, note: String(f.note || "") })) : [],
     conflicts: Array.isArray(p.conflicts) ? p.conflicts.map(String) : [],
@@ -640,6 +648,7 @@ export function normalizeParams(p) {
     if (!shown.includes("pantry_column")) res.pantry = false;
   }
   // вопросы клиенту — только когда размеры не подтверждены (владелец: клиента не засыпаем вопросами)
+  if (grew.length) res.assumptions.push(...grew);
   if (res.dimsStatus === "ok") res.questions = [];
   return res;
 }
