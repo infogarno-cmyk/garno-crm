@@ -88,7 +88,8 @@ export async function collectFiles(lead, leadFileUrl, onStep) {
 // auth — строка «Bearer <token>» из CRM (SB_HDR.Authorization)
 // Один лид — один просчёт: пока заявка, заметки и файлы те же, Dawid не перечитывает карточку заново
 // (модель каждый раз читает чуть по-разному, и цена прыгала). Берёт прошлое чтение и пересчитывает по свежим правилам.
-const READ_V = 7;   // v7 (6.2): + features, второе чтение чертежа   // v6: в чтении есть тип стороны, состав слева направо, сторона угла — старые чтения не переиспользуем
+const READ_V = 9;   // v9 (14.12): порядок «сначала форма» для любой кухни, мойка рядом с углом ≠ угловая мойка
+//    // v8 (14.12): по умолчанию как у менеджеров — встроенный холодильник и духовка в пенале   // v7 (6.2): + features, второе чтение чертежа   // v6: в чтении есть тип стороны, состав слева направо, сторона угла — старые чтения не переиспользуем
 const READS = new Map();
 const FILES = new Map();   // собранные файлы карточки — для сверки, чтобы не качать второй раз
 export function readKey(lead) {
@@ -141,6 +142,18 @@ export async function askClientTg({ leadId, questions, confirm, auth }) {
   } catch (e) { return { ok: false, error: "NET" }; }
 }
 
+
+// 🎓 Тренажёр: из правки человека Dawid предлагает общее правило (или отвечает «частный случай этой кухни»)
+export async function askLesson({ auth, fixes, notes, prev, now }) {
+  let r;
+  try {
+    r = await fetch("/api/dawid", { method: "POST", headers: { "Content-Type": "application/json", Authorization: auth || "" },
+      body: JSON.stringify({ lesson: { fixes, notes: notes || "", prev: prev || null, now: now || null } }) });
+  } catch (e) { throw new Error("Нет связи с сервером Dawid"); }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.lesson) throw new Error(j.message || `Сервер Dawid: HTTP ${r.status}`);
+  return j.lesson;
+}
 
 // ✔ v6: сверка расстановки с клиентом. build(params) → calc (buildDawidCalc с ctx CRM), ctx нужен для описания словами.
 // Сходится → как есть. Не сходится → Dawid даёт исправленное чтение, кухня собирается заново и сверяется ещё раз.

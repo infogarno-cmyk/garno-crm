@@ -415,5 +415,394 @@
     "Blat: parapet"
    ]
   }
+ },
+ {
+  "name": "Тоня, v7 (14.12): набор менеджеров по умолчанию, но на фото пеналов нет — собрать как на фото (было в старом просчёте: два пенала, плиты нет, стойка шкафами)",
+  "params": {
+   "hob": {
+    "wall": 0,
+    "center_cm": 190
+   },
+   "oven": "column",
+   "sink": {
+    "wall": 0,
+    "center_cm": 70
+   },
+   "shape": "L",
+   "walls": [
+    {
+     "kind": "wall",
+     "items": [
+      {
+       "type": "sink"
+      },
+      {
+       "type": "hob_oven"
+      }
+     ],
+     "len_cm": 248,
+     "source": "client_text",
+     "uppers": true
+    },
+    {
+     "kind": "peninsula",
+     "len_cm": 184,
+     "source": "client_text",
+     "uppers": false
+    }
+   ],
+   "fridge": "built_in",
+   "summary": "Г-образная кухня: ряд 248 (слева мойка, справа плита с духовкой) и барная стойка 184 от левого конца ряда.",
+   "conflicts": [],
+   "questions": [],
+   "confidence": "medium",
+   "countertop": "stone",
+   "assumptions": [],
+   "corner_side": "left",
+   "dims_status": "ok",
+   "dishwasher_cm": 60,
+   "layout_from_photo": true
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "мойка, посудомойка, плита с духовкой под ней"
+   ],
+   "layout_has": [
+    "полуостров / барная стойка"
+   ],
+   "layout_not": [
+    "Пенал под холодильник",
+    "Пенал под духовку"
+   ]
+  }
+ },
+ {
+  "name": "Тоня, фото (14.12): стойка ПАРАЛЛЕЛЬНО ряду (две линии, не Г); ряд как на фото — мойка, посудомойка, плита справа, у стены без пустоты",
+  "params": {
+   "summary": "Ряд 248 у дальней стены (мойка, посудомойка, плита с духовкой под ней) и перед ним параллельно барная стойка 184 со стульями, левым концом у стены",
+   "shape": "II",
+   "walls": [
+    {
+     "len_cm": 248,
+     "uppers": true,
+     "source": "photo",
+     "items": [
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher",
+       "width_cm": 60
+      },
+      {
+       "type": "hob_oven"
+      }
+     ]
+    },
+    {
+     "len_cm": 184,
+     "kind": "peninsula",
+     "uppers": false,
+     "source": "photo"
+    }
+   ],
+   "fridge": "built_in",
+   "oven": "column",
+   "dishwasher_cm": 60,
+   "countertop": "standard",
+   "layout_from_photo": true,
+   "features": [
+    {
+     "type": "bar_overhang",
+     "len_cm": 184,
+     "note": "стулья со стороны комнаты"
+    }
+   ],
+   "dims_status": "ok",
+   "assumptions": [],
+   "questions": [],
+   "confidence": "medium"
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "две параллельные",
+    "мойка, посудомойка, плита с духовкой под ней"
+   ],
+   "layout_has": [
+    "полуостров / барная стойка",
+    "Blat: nadstawka barowa"
+   ],
+   "layout_not": [
+    "Пенал под холодильник",
+    "Пенал под духовку"
+   ]
+  }
+ },
+ {
+  "name": "Форма I (14.12): прямая 300 — всё в один ряд, как на фото",
+  "params": {
+   "summary": "Прямая кухня 300",
+   "shape": "I",
+   "walls": [
+    {
+     "len_cm": 300,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher"
+      },
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "hob"
+      },
+      {
+       "type": "cabinet"
+      }
+     ]
+    }
+   ],
+   "sink": {
+    "wall": 0
+   },
+   "hob": {
+    "wall": 0
+   },
+   "fridge": "freestanding",
+   "oven": "under_hob",
+   "dishwasher_cm": 60,
+   "countertop": "laminate",
+   "dims_status": "ok",
+   "assumptions": [],
+   "questions": [],
+   "conflicts": [],
+   "confidence": "high",
+   "ceiling_cm": 260
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "Кухня прямая",
+    "мойка, посудомойка, плита с духовкой под ней"
+   ]
+  }
+ },
+ {
+  "name": "Форма U (14.12): П 200/300/200 — мойка РЯДОМ с углом (на фото угловой шкаф между ними), не угловая мойка; щель 22 см — узкий шкаф, не брак",
+  "params": {
+   "summary": "П-образная 200/300/200",
+   "shape": "U",
+   "walls": [
+    {
+     "len_cm": 200,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "cabinet"
+      }
+     ]
+    },
+    {
+     "len_cm": 300,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "corner"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher"
+      },
+      {
+       "type": "corner"
+      }
+     ]
+    },
+    {
+     "len_cm": 200,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "hob"
+      },
+      {
+       "type": "cabinet"
+      }
+     ]
+    }
+   ],
+   "sink": {
+    "wall": 1
+   },
+   "hob": {
+    "wall": 2
+   },
+   "fridge": "freestanding",
+   "oven": "under_hob",
+   "dishwasher_cm": 60,
+   "countertop": "laminate",
+   "dims_status": "ok",
+   "assumptions": [],
+   "questions": [],
+   "conflicts": [],
+   "confidence": "high",
+   "ceiling_cm": 260
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "П-образная",
+    "мойка, посудомойка"
+   ],
+   "layout_not": [
+    "Cму-100/60"
+   ]
+  }
+ },
+ {
+  "name": "Форма L (14.12): угол СПРАВА, мойка рядом с углом — не угловая мойка",
+  "params": {
+   "summary": "Угловая, угол справа",
+   "shape": "L",
+   "corner_side": "right",
+   "walls": [
+    {
+     "len_cm": 300,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "hob"
+      },
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "corner"
+      }
+     ]
+    },
+    {
+     "len_cm": 220,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "cabinet"
+      }
+     ]
+    }
+   ],
+   "sink": {
+    "wall": 0
+   },
+   "hob": {
+    "wall": 0
+   },
+   "fridge": "freestanding",
+   "oven": "under_hob",
+   "dishwasher_cm": 60,
+   "countertop": "laminate",
+   "dims_status": "ok",
+   "assumptions": [],
+   "questions": [],
+   "conflicts": [],
+   "confidence": "high",
+   "ceiling_cm": 260
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "справа от основной стены",
+    "посудомойка, мойка"
+   ],
+   "layout_not": [
+    "Cму-100/60"
+   ]
+  }
+ },
+ {
+  "name": "Форма I + остров (14.12): ряд 360 + остров 180 с плитой",
+  "params": {
+   "summary": "Прямая 360 и остров 180",
+   "shape": "I",
+   "walls": [
+    {
+     "len_cm": 360,
+     "uppers": true,
+     "source": "client_text",
+     "items": [
+      {
+       "type": "cabinet"
+      },
+      {
+       "type": "sink"
+      },
+      {
+       "type": "dishwasher"
+      },
+      {
+       "type": "cabinet"
+      }
+     ]
+    }
+   ],
+   "island": {
+    "len_cm": 180,
+    "hob": true
+   },
+   "sink": {
+    "wall": 0
+   },
+   "hob": {
+    "wall": 0,
+    "on_island": true
+   },
+   "fridge": "freestanding",
+   "oven": "under_hob",
+   "dishwasher_cm": 60,
+   "countertop": "laminate",
+   "dims_status": "ok",
+   "assumptions": [],
+   "questions": [],
+   "conflicts": [],
+   "confidence": "high",
+   "ceiling_cm": 260
+  },
+  "expect": {
+   "no_hold": true,
+   "summary_has": [
+    "Кухня прямая",
+    "Остров 180"
+   ],
+   "layout_has": [
+    "Остров:",
+    "Wyspa"
+   ]
+  }
  }
 ]

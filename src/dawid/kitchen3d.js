@@ -45,6 +45,11 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
   const items = (calc && calc.items) || [];
   const stone = opts.stone != null ? opts.stone : !!(calc && calc.stone && calc.stone.on);
   const slots = (calc && calc.dawid && calc.dawid.slots) || [];
+  // полуостров / барная стойка (из чтения Dawid): у этой стороны нет стены комнаты — сзади панель (plecy),
+  // а если клиент показал стулья (bar_overhang) — свес столешницы на их сторону
+  const DP = (calc && calc.dawid && calc.dawid.params) || {};
+  const pen = new Set(walls.map((w, i) => (w.kind === "peninsula" || (DP.walls && DP.walls[i] && DP.walls[i].kind === "peninsula") ? i : -1)).filter(i => i >= 0));
+  const barOver = (DP.features || []).some(f => f && f.type === "bar_overhang");
 
   // фон
   const bg = ctx.createLinearGradient(0, 0, 0, Hh); bg.addColorStop(0, opts.bg0 || "#f7f3ec"); bg.addColorStop(1, opts.bg1 || "#ebe3d6");
@@ -53,10 +58,13 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
 
   // ── камера: смотрим из кухни на стены, чуть сверху ──
   let vx = 0, vy = 0; walls.forEach(w => { vx += w.n[0]; vy += w.n[1]; });
+  // две линии со стойкой: смотрим из комнаты через стойку на ряд у стены (как на фото клиента)
+  const penRow = pen.size && walls.length > 1 ? walls.find((w, i) => !pen.has(i)) : null;
+  if (penRow) { vx = penRow.n[0]; vy = penRow.n[1]; }
   let ang = Math.atan2(vy, vx);
   const shape = (calc && calc.plan && calc.plan.shape) || "";
   // ракурс: угловая — в угол; прямая — чуть сбоку; П-образная и параллельная — почти спереди и выше, чтобы боковые ряды не закрывали середину
-  const yaw = opts.yaw != null ? opts.yaw : shape === "L" ? 0 : shape === "I" ? 0.42 : 0.55;
+  const yaw = opts.yaw != null ? opts.yaw : penRow && shape === "II" ? 0.38 : shape === "L" ? 0 : shape === "I" ? 0.42 : 0.55;
   ang += yaw + (+opts.yawAdd || 0);
   const el = opts.elev != null ? opts.elev : shape === "U" || shape === "II" ? 0.6 : 0.52;
   const V = [Math.cos(ang) * Math.cos(el), Math.sin(ang) * Math.cos(el), Math.sin(el)]; // к камере
@@ -98,6 +106,14 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
     const extraFront = 4;
     addBox(L.w, L.x0, L.x1, 0, D.low + extraFront, H.low, H.top1, top, { counter: true, sink: L.fk && L.fk.sink, hob: L.it && L.it.hob });
   });
+  // полуостров: панель сзади на всю длину ряда, свес столешницы для стульев
+  pen.forEach(i => {
+    const w = walls[i]; if (!w) return;
+    const ls = lows.filter(L => L.w === w); if (!ls.length) return;
+    const a = Math.min(...ls.map(L => L.x0)), b = Math.max(...ls.map(L => L.x1));
+    addBox(w, a, b, -2, 0, H.plinth * 0, H.low, COL.carcass, {});
+    if (barOver) addBox(w, a - 2, b + 2, -30, 0, H.low, H.top1, stone ? COL.stone : COL.wood, { counter: true });
+  });
   // остров: секции без стены — ряд перед главной стеной
   const isl = items.filter(it => it.isl);
   if (isl.length) {
@@ -128,9 +144,15 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
   poly(floorQ.map(p => [p[0], p[1], 0]), rgb(COL.floor, 1.02));
   ctx.save(); ctx.globalAlpha = 0.07; for (let i = 0; i < 14; i++) { const t = i / 14; poly([[floorQ[0][0], floorQ[0][1] + (floorQ[2][1] - floorQ[0][1]) * t, 0], [floorQ[1][0], floorQ[1][1] + (floorQ[2][1] - floorQ[1][1]) * t, 0], [floorQ[1][0], floorQ[1][1] + (floorQ[2][1] - floorQ[1][1]) * t + 1.2, 0], [floorQ[0][0], floorQ[0][1] + (floorQ[2][1] - floorQ[0][1]) * t + 1.2, 0]], "#5a4630"); } ctx.restore();
   // стены комнаты
+  // две линии со стойкой: ряд и стойка начинаются от боковой стены (x = 0) — рисуем её, и у ряда слева нет «хвоста» стены
+  const sideWall = penRow && shape === "II" ? (() => { const b = walls.find((w, i) => pen.has(i)); if (!b) return null;
+    const far = Math.abs(dot([b.P[0] - penRow.P[0], b.P[1] - penRow.P[1], 0], [penRow.n[0], penRow.n[1], 0])) + (barOver ? 30 : 4);
+    return { a: pt(penRow, 0, 0), b: pt(penRow, 0, far), N: [penRow.d[0], penRow.d[1], 0] }; })() : null;
+  if (sideWall && dot(sideWall.N, V) > 0.02) poly([[sideWall.a[0], sideWall.a[1], 0], [sideWall.b[0], sideWall.b[1], 0], [sideWall.b[0], sideWall.b[1], H.ceil], [sideWall.a[0], sideWall.a[1], H.ceil]], shade(COL.wall2, sideWall.N, 0.82));
   walls.forEach((w, i) => {
+    if (pen.has(i)) return;   // полуостров — стены комнаты за ним нет
     const N = [w.n[0], w.n[1], 0]; if (dot(N, V) <= 0.02) return;
-    const ext = 40; const p0 = pt(w, -(w.c0 ? 0 : ext), 0), p1 = pt(w, w.len + (w.c1 ? 0 : ext), 0);
+    const ext = 40; const p0 = pt(w, -(w.c0 || (sideWall && w === penRow) ? 0 : ext), 0), p1 = pt(w, w.len + (w.c1 ? 0 : ext), 0);
     poly([[p0[0], p0[1], 0], [p1[0], p1[1], 0], [p1[0], p1[1], H.ceil], [p0[0], p0[1], H.ceil]], shade(i % 2 ? COL.wall2 : COL.wall, N, 0.82));
     // фартук между столешницей и верхом
     const hasLow = lows.some(L => L.w === w);

@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { createRoot } from "react-dom/client";
 // 🤖 Dawid — автопросчёт кухни (src/dawid)
 import { buildDawidCalc, paramsFromNotes, clientSummary } from "./dawid/engine.js";
-import { askDawid, askClientTg, dawidBuild } from "./dawid/client.js";
+import { askDawid, askClientTg, dawidBuild, askLesson } from "./dawid/client.js";
+import DawidTrainer from "./dawid/Trainer.jsx";
 import DawidTab from "./dawid/DawidTab.jsx";
 import DawidChatTest from "./dawid/ChatTest.jsx";
 import { renderKitchen3D } from "./dawid/kitchen3d.js";
@@ -2208,7 +2209,7 @@ function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,pr
           <div style={{padding:"20px 40px 6px"}}><div style={{height:many?270:310,borderRadius:14,background:"linear-gradient(180deg,#0d1f4a,#08153a)",border:"1px solid rgba(227,184,96,.25)",padding:6}}>
             <KitchenPlan items={its} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} active={-1} setActive={nop} onDragStart={nop} onMove={nop} onResize={nop} view="all" pl={kpl} onOpenWall={nop} slots={(calc.dawid&&calc.dawid.slots)||[]}/></div></div>
           <div style={{padding:"6px 40px",display:"grid",gridTemplateColumns:ws.length>1?"1fr 1fr":"1fr",gap:10}}>
-            {ws.map(i=><div key={i}><div style={{fontSize:11,color:"#00132f",margin:"4px 2px 4px"}}>{L("Rozwinięcie · ściana","Розгортка · стіна","Elevation · wall")} {i+1} · {mmT(W[i].len)} {L("mm","мм","mm")}</div>
+            {ws.map(i=><div key={i}><div style={{fontSize:11,color:"#00132f",margin:"4px 2px 4px"}}>{W[i].kind==="peninsula"?L("Rozwinięcie · barek","Розгортка · стійка","Elevation · bar counter"):`${L("Rozwinięcie · ściana","Розгортка · стіна","Elevation · wall")} ${i+1}`} · {mmT(W[i].len)} {L("mm","мм","mm")}</div>
               <div style={{height:ws.length>1?(many?205:235):300}}><WallElevation slots={(calc.dawid&&calc.dawid.slots)||[]} items={its} wi={i} W={W[i]} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} onDragStart={nop} onMove={nop} onResize={nop} pl={kpl}/></div></div>)}
           </div>
           <div style={{padding:"10px 48px",display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
@@ -6268,7 +6269,10 @@ const planLayer=x=>x.zone==="top"?"top":x.zone==="tall"?(x.g==="ant"?"ant":"tall
 const planFloor=ly=>ly==="low"||ly==="tall";
 const planClash=(a,b)=>a===b||(a==="tall"&&b!=="ant")||(b==="tall"&&a!=="ant")||(a==="ant"&&b==="top")||(a==="top"&&b==="ant");
 // стены: P — начало (левый край, если стоять лицом к стене), d — вдоль стены, n — внутрь кухни
-function planWalls(plan){
+// стороны кухни; plan.kinds (из просчёта Dawid) — какая сторона барная стойка/полуостров (kind "peninsula"), а не стена
+function planWalls(plan){const kd=(plan&&plan.kinds)||[];return planWalls0(plan).map((w,i)=>({...w,kind:kd[i]==="peninsula"?"peninsula":"wall"}));}
+const planWallName=(W,i,pl)=>W&&W.kind==="peninsula"?(pl?"Barek":"Стойка"):`${pl?"Ściana":"Стена"} ${i+1}`;
+function planWalls0(plan){
   if(!plan)return[];const L=(plan.lens||[]).map(v=>Math.max(30,calcNum(v)||0));const S=plan.shape;
   if(S==="I")return[{P:[0,0],d:[1,0],n:[0,1],len:L[0]||300,c0:false,c1:false}];
   if(S==="L")return[{P:[0,0],d:[1,0],n:[0,1],len:L[0]||300,c0:false,c1:true},{P:[L[0]||300,0],d:[0,1],n:[-1,0],len:L[1]||250,c0:true,c1:false}];
@@ -6351,9 +6355,10 @@ function KitchenPlan({items,walls,sel,setSel,msel=[],onToggle,active,setActive,o
       {walls.map((W,wi)=>{const r=rect(W,0,W.len,-12);const on=wi===active;const mid=[W.P[0]+W.d[0]*W.len/2-W.n[0]*34,W.P[1]+W.d[1]*W.len/2-W.n[1]*34];
         const used=items.filter(x=>x.wall===wi&&planFloor(planLayer(x))).reduce((a,x)=>a+x.w,0);const usedT=items.filter(x=>x.wall===wi&&!planFloor(planLayer(x))).reduce((a,x)=>a+x.w,0);
         return(<g key={wi} onPointerDown={e=>{e.stopPropagation();setActive(wi);setSel(null);}} onDoubleClick={()=>onOpenWall(wi)} style={{cursor:"pointer"}}>
-          <polygon points={r.map(p=>p.join(",")).join(" ")} fill={on?"#e3b860":"#7d8fb3"} opacity={on?.95:.75}/>
+          {W.kind==="peninsula"?<polygon points={r.map(p=>p.join(",")).join(" ")} fill="none" stroke={on?"#e3b860":"#9fb0d0"} strokeWidth="2" strokeDasharray="7 5" opacity={on?.95:.8}/>
+            :<polygon points={r.map(p=>p.join(",")).join(" ")} fill={on?"#e3b860":"#7d8fb3"} opacity={on?.95:.75}/>}
           <polygon points={rect(W,0,W.len,PLAN_DEPTH.low+40).map(p=>p.join(",")).join(" ")} fill={on?"rgba(227,184,96,.05)":"transparent"}/>
-          <text x={mid[0]} y={mid[1]} transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="12" fill={on?"#f6e0aa":"rgba(214,232,255,.75)"}>{pl?"Ściana":"Стена"} {wi+1} · {mmT(W.len)} {pl?"mm":"мм"}</text>
+          <text x={mid[0]} y={mid[1]} transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="12" fill={on?"#f6e0aa":"rgba(214,232,255,.75)"}>{planWallName(W,wi,pl)} · {mmT(W.len)} {pl?"mm":"мм"}</text>
           <text x={mid[0]+W.n[0]*-0} y={mid[1]} dy="15" transform={`rotate(${ang(W)} ${mid[0]} ${mid[1]})`} textAnchor="middle" dominantBaseline="middle" fontSize="8.5" fill="rgba(214,232,255,.5)">{pl?"dół":"низ"} {mmT(used)}/{mmT(W.len)} · {pl?"góra":"верх"} {mmT(usedT)}/{mmT(W.len)}</text>
         </g>);})}
       {/* места под технику без шкафа (посудомойка, ниша холодильника) — из просчёта Dawid */}
@@ -6428,7 +6433,7 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
     </svg>);
 }
 
-function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=false}){
+function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=false,noFix=false,saveLabel=null}){
   const pl=lang==="pl";const dk=C===DARK;const champ=dk?"#f6e0aa":C.accent;
   const blank={id:Date.now(),name:`${pl?"Wariant":"Вариант"} ${((lead.calcs||[]).length)+1}`,items:[],extras:{},custom:[],nonstd:[],discount:"",notes:"",plan:null};
   const [c,setC]=useState(()=>calc?JSON.parse(JSON.stringify(calc)):blank);
@@ -6609,7 +6614,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
           </div>
           <div style={{display:"flex",gap:8}}>
             {onKP&&<button className="calc-b" onClick={()=>onKP({...c,...calcTotals(c)})} disabled={!tot.total} style={{...btn(false),opacity:tot.total?1:.4}}>📄 {pl?"Oferta":"КП"}</button>}
-            <button className="calc-b" onClick={save} disabled={busy} title="Ctrl+Enter / Ctrl+S" style={{...btn(true),opacity:busy?.6:1}}>{busy?"…":"✓"} {busy?(pl?"Zapisuję":"Сохраняю"):(pl?"Zapisz w leadzie":"Сохранить в лид")}</button>
+            <button className="calc-b" onClick={save} disabled={busy} title="Ctrl+Enter / Ctrl+S" style={{...btn(true),opacity:busy?.6:1}}>{busy?"…":"✓"} {busy?(pl?"Zapisuję":"Сохраняю"):(saveLabel||(pl?"Zapisz w leadzie":"Сохранить в лид"))}</button>
             <button className="calc-b" onClick={tryClose} style={{...btn(false),width:38,padding:0,justifyContent:"center"}}>✕</button>
           </div>
         </div>
@@ -6650,7 +6655,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
               </div>
               {main==="plan"&&c.plan&&!wizOpen&&<>
                 <div style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-                  {walls.map((W,i)=><label key={i} onClick={()=>setActive(i)} style={{display:"flex",alignItems:"center",gap:5,height:32,padding:"0 8px",borderRadius:10,border:`1px solid ${active===i?"rgba(227,184,96,.7)":C.borderMd}`,background:active===i?"rgba(227,184,96,.1)":"transparent",fontSize:11.5,cursor:"pointer"}}>{pl?"Ściana":"Стена"} {i+1}
+                  {walls.map((W,i)=><label key={i} onClick={()=>setActive(i)} style={{display:"flex",alignItems:"center",gap:5,height:32,padding:"0 8px",borderRadius:10,border:`1px solid ${active===i?"rgba(227,184,96,.7)":C.borderMd}`,background:active===i?"rgba(227,184,96,.1)":"transparent",fontSize:11.5,cursor:"pointer"}}>{planWallName(W,i,pl)}
                     <input key={"len"+i+":"+(c.plan.lens[i]||"")} defaultValue={mmT(calcNum(c.plan.lens[i]))} onBlur={e=>{const v=Math.round(calcNum(e.target.value)/10*2)/2;if(v>=30&&String(v)!==String(c.plan.lens[i])){snap();setLen(i,String(v));}}} onKeyDown={e=>{if(e.key==="Enter")e.target.blur();}} inputMode="numeric" style={{...inp,width:58,height:24,padding:"2px 5px",textAlign:"center"}}/>
                     <button onClick={e=>{e.preventDefault();setElev(elev===i?null:i);setActive(i);}} title={pl?"Rozwinięcie ściany":"Развёртка стены"} style={{height:22,padding:"0 6px",borderRadius:7,border:`1px solid ${elev===i?"#e3b860":C.border}`,background:elev===i?"rgba(227,184,96,.18)":"transparent",color:C.text,cursor:"pointer",fontSize:10.5}}>▦</button></label>)}
                 </div>
@@ -6696,7 +6701,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
                     {g&&<div style={{display:"flex",gap:4,flexWrap:"wrap"}}>{g.sizes.map(s=><button key={s[0]} onClick={()=>setWidth(selIt.uid,s[1])} style={{height:24,padding:"0 7px",borderRadius:7,border:`1px solid ${selIt.code===s[0]&&!selIt.ns?"#e3b860":C.border}`,background:"transparent",color:C.text,cursor:"pointer",fontSize:10.5}}>{s[3]||mmT(s[1])}</button>)}</div>}
                     <div style={{display:"flex",gap:6,alignItems:"center"}}>
                       <select value={selIt.wall==null?"":String(selIt.wall)} onChange={e=>{const wi=e.target.value===""?null:+e.target.value;snap();if(wi==null){moveIt(selIt.uid,{wall:null});return;}const x=planAutoX((c.items||[]).filter(o=>o.uid!==selIt.uid),walls,wi,selIt);if(x==null){say(pl?"Brak miejsca na tej ścianie":"На этой стене нет места");return;}moveIt(selIt.uid,{wall:wi,x});setActive(wi);}} style={{...inp,height:30,flex:1}}>
-                        {walls.map((W,i)=><option key={i} value={i}>{pl?"Ściana":"Стена"} {i+1}</option>)}<option value="">{pl?"poza planem":"убрать с плана"}</option></select>
+                        {walls.map((W,i)=><option key={i} value={i}>{planWallName(W,i,pl)}</option>)}<option value="">{pl?"poza planem":"убрать с плана"}</option></select>
                       <button title="←" onClick={()=>nudge(selIt.uid,-10)} style={{...btn(false),height:30,width:30,padding:0,justifyContent:"center"}}>←</button>
                       <button title="→" onClick={()=>nudge(selIt.uid,10)} style={{...btn(false),height:30,width:30,padding:0,justifyContent:"center"}}>→</button>
                     </div>
@@ -6710,7 +6715,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
                   <div style={lbl}>{pl?"ściany":"стены"}</div>
                   {walls.map((W,i)=>{const fl=(c.items||[]).filter(x=>x.wall===i&&planFloor(planLayer(x))).reduce((a,x)=>a+x.w,0);const tp=(c.items||[]).filter(x=>x.wall===i&&!planFloor(planLayer(x))).reduce((a,x)=>a+x.w,0);return(
                     <div key={i} onClick={()=>setActive(i)} style={{cursor:"pointer",padding:"7px 9px",borderRadius:10,border:`1px solid ${active===i?"rgba(227,184,96,.6)":C.border}`,background:active===i?"rgba(227,184,96,.08)":"transparent"}}>
-                      <div style={{display:"flex",justifyContent:"space-between",color:C.text}}><span>{pl?"Ściana":"Стена"} {i+1}</span><span>{mmT(W.len)} {pl?"mm":"мм"}</span></div>
+                      <div style={{display:"flex",justifyContent:"space-between",color:C.text}}><span>{planWallName(W,i,pl)}</span><span>{mmT(W.len)} {pl?"mm":"мм"}</span></div>
                       <div style={{display:"flex",justifyContent:"space-between",fontSize:10.5,marginTop:3}}><span>{pl?"dół":"низ"} {mmT(fl)} · {pl?"wolne":"свободно"} {mmT(Math.max(0,W.len-fl))}</span><span>{pl?"góra":"верх"} {mmT(tp)}</span></div>
                     </div>);})}
                   <div className="hand" style={{fontSize:17,color:champ,lineHeight:1.2,marginTop:4}}>{pl?"kliknij sekcję, aby zmienić szerokość lub cenę":"кликни секцию — поменяешь ширину или цену"}</div>
@@ -6815,7 +6820,7 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
             {main==="3d"&&<Calc3DView c={c} pl={pl}/>}
             {/* DAWID */}
             {main==="dawid"&&c.dawid&&dawidOK(currentUser)&&<div style={{flex:1,minHeight:0,display:"flex",flexDirection:"column",gap:10}}>
-              <DawidFixBox c={c} lead={lead} me={currentUser} pl={pl} fmtM={fmtM} tot={tot} onDone={nc=>setC(p=>({...nc,id:p.id,name:p.name,by:p.by,at:p.at,auto:p.auto,notes:p.notes,dawid:{...nc.dawid,fixes:nc.dawid.fixes}}))}/>
+              {!noFix&&<DawidFixBox c={c} lead={lead} me={currentUser} pl={pl} fmtM={fmtM} tot={tot} onDone={nc=>setC(p=>({...nc,id:p.id,name:p.name,by:p.by,at:p.at,auto:p.auto,notes:p.notes,dawid:{...nc.dawid,fixes:nc.dawid.fixes}}))}/>}
               <DawidTab c={c} tot={tot} T={C} fmtM={fmtM} pl={pl}/></div>}
             {/* РИСУНОК */}
             {skOn&&<div style={{flex:1,minHeight:0,display:main==="sketch"?"block":"none"}}><SketchPad apiRef={skApi} initialSrc={skSrc} lang={lang} onDirty={setSkDirty}/></div>}
@@ -6967,6 +6972,23 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
   </div>);
 }
 
+// 🎓 Тренажёр просчёта Dawid: зависимости CRM для src/dawid/Trainer.jsx. Видно только DAWID_USERS (вкладка в LeadsSection).
+function DwTrainTab({lang,currentUser}){
+  const pl=lang==="pl";
+  const deps=useMemo(()=>({T:C,pl,me:currentUser,fmtM,
+    upload:f=>uploadLeadFile("_dwtrain",f),fileUrl:leadFileUrl,delFile:deleteLeadFile,rowRead,rowWrite:rowWriteCAS,totals:calcTotals,ruleAdd:dwRuleAdd,
+    calcRun:async(lead,onStep)=>{const ctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};
+      const r=await askDawid({lead,leadFileUrl,auth:SB_HDR.Authorization,term:"",fresh:true,onStep});
+      const meta={model:r.model,files:r.files,source:"api"};
+      const c=await dawidBuild({lead,leadFileUrl,auth:SB_HDR.Authorization,params:r.params,ctx,build:p=>buildDawidCalc(p,ctx,meta),onStep});
+      const t=calcTotals(c);return {...c,total:t.total,totalDisc:t.totalDisc,disc:t.disc,skipped:r.skipped||[]};},
+    renderCalc:p=><CalcModal lead={p.lead} calc={p.calc} fresh={true} noFix={true} saveLabel={pl?"Zapisz w kuchni treningowej":"Сохранить в учебную кухню"} lang={lang} currentUser={currentUser} onSave={p.onSave} onClose={p.onClose} onKP={null}/>,
+    renderFix:p=><DawidFixBox c={p.c} lead={p.lead} me={currentUser} pl={pl} fmtM={fmtM} tot={p.tot} propose={true} onProposal={p.onProposal} onDone={p.onDone}/>,
+    renderTab:p=><DawidTab c={p.c} tot={p.tot} T={C} fmtM={fmtM} pl={pl}/>,
+  }),[lang,currentUser,C]);
+  if(!dawidOK(currentUser))return null;
+  return <DawidTrainer deps={deps}/>;
+}
 // ─── LEADS SECTION (Лиды | Визиты) ────────────────────────────────────────────
 function LeadsSection(props){
   const [tab,setTab]=useState("leads");
@@ -6982,12 +7004,13 @@ function LeadsSection(props){
         {key:"duty",  icon:"🎯",label:props.lang==="pl"?"Tryb dyżurnego":"Режим дежурного"},
         {key:"visits",icon:"📅",label:t.visits_tab,count:visitCount},
         {key:"dozhim",icon:"🦅",label:props.lang==="pl"?"Dożym":"Дожим",count:dzCount},
-        ...(props.dwOn?[{key:"dawidLeads",icon:"🤖",label:"Dawid Leads",count:(props.dwLeads||[]).length}]:[]),
+        ...(props.dwOn?[{key:"dawidLeads",icon:"🤖",label:"Dawid Leads",count:(props.dwLeads||[]).length},{key:"dwTrain",icon:"🎓",label:props.lang==="pl"?"Trener":"Тренажёр"}]:[]),
       ]}/>
       {tab==="leads"?<LeadsPage {...props}/>
         :tab==="duty"?<DutyMode abTests={props.abTests||[]} leads={props.leads} updateDb={props.updateDb} t={t} mgr={props.mgr} currentUser={props.currentUser} lang={props.lang} ldp={props.ldp||{}} onOpen={props.onOpen}/>
         :tab==="visits"?<VisitsPanel leads={props.leads} updateDb={props.updateDb} t={t} mgr={props.mgr} search={props.search} onOpen={props.onOpen}/>
         :tab==="dawidLeads"?(props.dwOn?<LeadsPage {...props} leads={props.dwLeads||[]} mgr="all"/>:<LeadsPage {...props}/>)
+        :tab==="dwTrain"?(props.dwOn?<DwTrainTab lang={props.lang} currentUser={props.currentUser}/>:<LeadsPage {...props}/>)
         :<DozhimMode leads={props.leads} updateDb={props.updateDb} currentUser={props.currentUser} onOpen={props.onOpen} lang={props.lang}/>}
     </div>
   );
@@ -11824,7 +11847,8 @@ function CzOrders({K,F,me,onBack}){const cd=K&&K.data;const L=((cd&&cd.cz)||[]).
 // ── ✍️ Правка конкретного просчёта Dawid: менеджер пишет, что не так → Dawid перечитывает карточку с этой правкой ──
 // Все правки этого просчёта копятся в c.dawid.fixes и передаются каждый раз (вторая правка не отменяет первую).
 // «Запомнить для всех просчётов» — добавляет правку в общие «✍️ Правки Dawid» (garnocrm id=6, чтение проекта).
-function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone}){
+// propose (тренажёр): правка не пишется «кандидатом» — Dawid сам предлагает общее правило, его принимают в тренажёре (onProposal)
+function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone,propose=false,onProposal}){
   const [t,setT]=useState("");const [st,setSt]=useState({busy:false,step:"",err:""});const [rem,setRem]=useState(false);
   const fixes=(c.dawid&&c.dawid.fixes)||[];
   const go=async()=>{const text=t.trim();if(!text||st.busy)return;setSt({busy:true,step:"",err:""});
@@ -11834,9 +11858,13 @@ function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone}){
       const nc=await dawidBuild({lead,leadFileUrl,auth:SB_HDR.Authorization,params:r.params,ctx:fctx,build:p=>buildDawidCalc(p,fctx,fmeta),onStep:x=>setSt(s=>({...s,step:x}))});
       nc.dawid.fixes=all.map((f,i)=>i===all.length-1?{...f,before}:f);
       // «Запомнить» — сразу в правила; без галочки — кандидат (выключен): владелец включает в «✍️ Правки Dawid», если это общее правило
-      try{for(let i=0;i<4;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];if(cur.some(x=>x.text===text))break;
+      if(!propose)try{for(let i=0;i<4;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];if(cur.some(x=>x.text===text))break;
           if(await rowWriteCAS(6,{...(rr.data||{}),rules:[{id:fid(),text,scope:"calc",on:!!rem,by:me||"—",at:Date.now(),from:rem?"просчёт":"просчёт · кандидат",leadId:lead&&lead.id},...cur]},rr.ver))break;}}catch{}
-      onDone(nc);setT("");setRem(false);setSt({busy:false,step:"",err:""});}
+      onDone(nc);
+      if(propose&&onProposal){setSt(s=>({...s,step:pl?"Dawid formułuje zasadę":"Dawid формулирует правило"}));
+        try{const ls=await askLesson({auth:SB_HDR.Authorization,fixes:all.map(f=>f.text),notes:lead&&lead.notes,prev:c.dawid&&c.dawid.raw,now:r.params});onProposal({fix:text,...ls});}
+        catch(e){onProposal({fix:text,error:String(e.message||e)});}}
+      setT("");setRem(false);setSt({busy:false,step:"",err:""});}
     catch(e){setSt({busy:false,step:"",err:(pl?"Nie udało się: ":"Не получилось: ")+(e.message||e)});}};
   const when=ms=>ms?new Date(ms).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"";
   return <div style={{background:C.card,border:"1px solid rgba(227,184,96,.45)",borderRadius:16,padding:14,display:"flex",flexDirection:"column",gap:8,flexShrink:0}}>
@@ -11848,11 +11876,17 @@ function DawidFixBox({c,lead,me,pl,fmtM,tot,onDone}){
       placeholder={pl?"Np.: stena 1 ma 320 cm, nie 280 · lodówka wolnostojąca · bez piekarnika w słupku":"Напр.: стена 1 — 320 см, а не 280 · холодильник отдельностоящий · духовка под плитой, не в пенале · мойка у окна"}
       style={{width:"100%",background:"rgba(255,255,255,.04)",border:`1px solid ${C.border}`,borderRadius:10,padding:"9px 11px",color:C.text,fontSize:13,lineHeight:1.45,resize:"vertical",fontFamily:"inherit",boxSizing:"border-box"}}/>
     <div style={{display:"flex",gap:10,alignItems:"center",flexWrap:"wrap"}}>
-      <label style={{fontSize:11.5,color:C.muted,display:"flex",gap:6,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={rem} onChange={e=>setRem(e.target.checked)} disabled={st.busy}/>{pl?"Zapamiętaj dla wszystkich wycen":"Запомнить для всех просчётов (в «✍️ Правки Dawid»)"}</label>
+      {!propose&&<label style={{fontSize:11.5,color:C.muted,display:"flex",gap:6,alignItems:"center",cursor:"pointer"}}><input type="checkbox" checked={rem} onChange={e=>setRem(e.target.checked)} disabled={st.busy}/>{pl?"Zapamiętaj dla wszystkich wycen":"Запомнить для всех просчётов (в «✍️ Правки Dawid»)"}</label>}
       {st.busy&&<span style={{fontSize:12,color:C.accent}}>⏳ {st.step||"…"}</span>}{st.err&&<span style={{fontSize:12,color:C.red}}>{st.err}</span>}
       <button onClick={go} disabled={st.busy||!t.trim()} style={{marginLeft:"auto",background:C.accent,color:"#00132f",border:"none",borderRadius:10,padding:"8px 16px",fontWeight:800,fontSize:13,cursor:"pointer",opacity:st.busy||!t.trim()?.5:1}}>🔄 {pl?"Przelicz z poprawką":"Пересчитать с правкой"}</button></div>
-    <div style={{fontSize:10.5,color:C.dim||C.muted}}>{pl?"Wynik zastąpi ten wariant w oknie — zapisz do leada jak zwykle.":"Новый результат заменит этот просчёт в окне — сохраните в лид как обычно. Ctrl+Enter — пересчитать."}</div>
+    <div style={{fontSize:10.5,color:C.dim||C.muted}}>{propose?(pl?"Po przeliczeniu Dawid zaproponuje ogólną zasadę — przyjmiesz ją albo odrzucisz. Ctrl+Enter — przelicz.":"После пересчёта Dawid предложит общее правило — примешь или отклонишь. Ctrl+Enter — пересчитать."):(pl?"Wynik zastąpi ten wariant w oknie — zapisz do leada jak zwykle.":"Новый результат заменит этот просчёт в окне — сохраните в лид как обычно. Ctrl+Enter — пересчитать.")}</div>
   </div>;}
+// 🎓 Тренажёр: принятое правило → «✍️ Правки Dawid» (garnocrm id=6, чтение проекта), сразу включено. Такое правило уже есть — его id.
+async function dwRuleAdd(text,{by,from,caseId}={}){const t=String(text||"").trim();if(!t)throw new Error("Пустое правило");
+  for(let i=0;i<6;i++){const rr=await rowRead(6);const cur=(rr.data&&rr.data.rules)||[];const ex=cur.find(x=>x&&String(x.text||"").trim()===t);if(ex)return ex.id;
+    const id=fid();if(await rowWriteCAS(6,{...(rr.data||{}),rules:[{id,text:t,scope:"calc",on:true,by:by||"—",at:Date.now(),from:from||"тренажёр",...(caseId?{caseId}:{})},...cur]},rr.ver))return id;
+    await new Promise(r=>setTimeout(r,150+Math.random()*300));}
+  throw new Error("База занята — попробуйте ещё раз");}
 // ── ✍️ Правки Dawid: короткие указания, которые добавляются в его промт (garnocrm id=6) ──
 // Сервер подхватывает их в течение минуты: разговор с клиентом (WhatsApp/Telegram/тест) и/или чтение проекта для просчёта.
 const DW_SCOPE=[["chat","💬 Разговор с клиентом"],["calc","📐 Чтение проекта / просчёт"],["both","Оба"]];
