@@ -102,7 +102,7 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
   });
   // глухой угол: квадрат угла не занят шкафом — на кухне он закрыт (бленда + столешница через угол), а не дыра
   walls.forEach((w, i) => {
-    const v = walls[i + 1]; if (!w.c1 || !v || !v.c0 || pen.has(i) || pen.has(i + 1)) return;
+    const v = walls[i + 1]; if (!w.c1 || !v || !v.c0) return;   // и у стойки: стык ряда и стойки — тоже глухой угол, не дыра
     const busyA = lows.some(L => L.w === w && L.x1 > w.len - D.low + 1), busyB = lows.some(L => L.w === v && L.x0 < D.low - 1);
     if (busyA || busyB) return;
     addBox(w, w.len - D.low + 0.5, w.len - 0.5, 4, D.low - 4, 0, H.plinth, COL.plinth, { plinth: true });
@@ -130,7 +130,7 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
     const len = isl.reduce((a, it) => a + (+it.w || 60), 0);
     const iw = { P: pt(main, Math.max(0, (main.len - len) / 2), D.low + 110), d: main.d, n: main.n.map(v => -v) };
     iw.P = [iw.P[0] + main.d[0] * len, iw.P[1] + main.d[1] * len]; iw.d = main.d.map(v => -v);
-    let x = 0; isl.forEach(it => { const w0 = +it.w || 60; addBox(iw, x + 0.5, x + w0 - 0.5, 4, D.low - 4, 0, H.plinth, COL.plinth, { plinth: true }); addBox(iw, x, x + w0, 0, D.low, H.plinth, H.low, COL.front, { it, fk: frontKind(it), front: true }); x += w0; });
+    let x = 0; isl.forEach(it => { const w0 = +it.w || 60; addBox(iw, x + 0.5, x + w0 - 0.5, 4, D.low - 4, 0, H.plinth, COL.plinth, { plinth: true, islBox: true }); addBox(iw, x, x + w0, 0, D.low, H.plinth, H.low, COL.front, { it, fk: frontKind(it), front: true, islBox: true }); x += w0; });
     addBox(iw, -3, len + 3, -3, D.low + 3, H.low, H.top1, stone ? COL.stone : COL.wood, { counter: true, sink: isl.some(it => frontKind(it).sink), hob: isl.some(it => it.hob), islTop: true, islLen: len });
   }
 
@@ -171,6 +171,9 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
   // ── коробки: дальние → ближние ──
   const center = b => { const c = b.q.reduce((a, p) => [a[0] + p[0] / 4, a[1] + p[1] / 4], [0, 0]); return [c[0], c[1], (b.z0 + b.z1) / 2]; };
   boxes.forEach(b => { b.dp = depth(center(b)) + (b.counter ? 0.6 : 0); });
+  // столешница острова — одна длинная плита: по центру она «дальше» ближнего шкафа и пряталась под ним — рисуем после шкафов острова
+  const islDp = Math.max(-Infinity, ...boxes.filter(b => b.islBox).map(b => b.dp));
+  boxes.forEach(b => { if (b.islTop && islDp > b.dp) b.dp = islDp + 0.01; });
   boxes.sort((a, b) => a.dp - b.dp);
 
   const faceOf = (b, i) => { const a = b.q[i], c = b.q[(i + 1) % 4]; return [[a[0], a[1], b.z0], [c[0], c[1], b.z0], [c[0], c[1], b.z1], [a[0], a[1], b.z1]]; };
