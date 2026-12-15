@@ -2480,6 +2480,18 @@ function VisitEndPopup({lead,lang,me,updateDb,onClose}){const pl=lang==="pl";con
 // 📌 Задание от админа (ставится из офиса GARNO: Даня или Олег). Окно не закрывается, пока менеджер не нажмёт «Принял».
 // Срок admDue (мс). Не закрыто к сроку — 30 штрафных баллов (PEN_RULES.atask).
 const admDueTxt=(ms,pl)=>{if(!ms)return "";const d=new Date(+ms);const p=n=>String(n).padStart(2,"0");return `${p(d.getDate())}.${p(d.getMonth()+1)} ${pl?"do":"до"} ${p(d.getHours())}:${p(d.getMinutes())}`;};
+// 📢 Объявление менеджеру (задание с notice:true): окно, пока не нажмёт «Понял». Само задание остаётся на доске до даты.
+function NoticePopup({task,lang,me,updateDb,onGo}){const pl=lang==="pl";
+  const ok=go=>{updateDb(p=>({...p,tasks:(p.tasks||[]).map(t=>t.id===task.id?{...t,seenBy:[...new Set([...(t.seenBy||[]),me])],noticeAck:{...(t.noticeAck||{}),[me]:Date.now()},updatedAt:Date.now()}:t)}),true);if(go&&onGo)onGo();};
+  const d=String(task.deadline||"").split("-").reverse().slice(0,2).join(".");const txt=pl?(task.noticePl||task.comment||task.title):(task.comment||task.title);
+  return <div style={vzBox}><div style={{...vzCard,textAlign:"left",borderColor:"rgba(227,184,96,0.6)"}}>
+    <div style={{display:"flex",alignItems:"center",gap:12}}><div style={{fontSize:40}}>📢</div><div><div style={{fontSize:11,letterSpacing:1.5,color:"#e3b860",textTransform:"uppercase"}}>{pl?"Ogłoszenie":"Объявление"}{task.from?(pl?` · od ${task.from}`:` · от ${task.from}`):""}</div>
+      <div style={{fontSize:22,fontWeight:900,color:"#fff",fontFamily:"'Russo One','DM Sans',sans-serif"}}>{pl?(task.noticeTitlePl||task.title):task.title}</div></div></div>
+    {d&&<div style={{marginTop:14,display:"inline-flex",alignItems:"center",gap:8,padding:"8px 14px",borderRadius:12,background:"rgba(227,184,96,0.14)",border:"1px solid rgba(227,184,96,0.5)",color:"#f6e0aa",fontSize:18,fontWeight:900}}>🗓 {d}</div>}
+    <div style={{marginTop:14,fontSize:15.5,lineHeight:1.55,color:"#fff",whiteSpace:"pre-wrap",wordBreak:"break-word",maxHeight:"36vh",overflowY:"auto"}}>{txt}</div>
+    <div style={{display:"flex",gap:10,marginTop:18}}><button onClick={()=>ok(false)} style={{flex:1,height:46,borderRadius:13,border:"none",background:"linear-gradient(135deg,#f6e0aa,#e3b860 50%,#c8923a)",color:"#09153a",fontSize:15,fontWeight:900,cursor:"pointer",fontFamily:"inherit"}}>{pl?"Rozumiem, przygotuję się":"Понял, подготовлюсь"}</button>
+      <button onClick={()=>ok(true)} style={{height:46,padding:"0 16px",borderRadius:13,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#fff",fontSize:14,cursor:"pointer",fontFamily:"inherit"}}>{pl?"Do zadań":"К заданиям"}</button></div>
+  </div></div>;}
 function AdminTaskPopup({task,lang,me,updateDb,types=[],otypes=[],more=0,onGo}){const pl=lang==="pl";const ty=(types||[]).find(x=>x.id===task.typeId)||(otypes||[]).find(x=>x.id===task.orderTypeId);
   const who=task.from==="Danya"?(pl?"Dani":"Дани"):task.from==="Oleh"?(pl?"Oleha":"Олега"):(task.from||"");
   const ok=go=>{updateDb(p=>({...p,tasks:(p.tasks||[]).map(t=>t.id===task.id?{...t,seenBy:[...new Set([...(t.seenBy||[]),me])],admSeenAt:t.admSeenAt||Date.now(),updatedAt:Date.now()}:t)}),true);if(go&&onGo)onGo();};
@@ -13707,7 +13719,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.16 · баллы: старые лиды (до 01.12) и задания (до 16.12) не штрафуются</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.17 · объявления менеджерам (📢)</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
@@ -13747,6 +13759,7 @@ function GarnoCRM(){
       {jrOpen&&<DzJournal leads={leads} me={currentUser} lang={lang} updateDb={updateDb} onOpenLead={(l,note)=>{setJrOpen(false);setSelLead(l);if(note){setJrNote(note);setTimeout(()=>setJrNote(""),7000);}}} onClose={(forced)=>{setJrOpen(false);if(forced){try{localStorage.setItem("garno_jr_masc_"+currentUser,new Date().toISOString().slice(0,7));}catch{}}}}/>}
       {!jrOpen&&jrInfo.items.length>0&&jrInfo.cy.control&&(()=>{try{return localStorage.getItem("garno_jr_masc_"+currentUser)===new Date().toISOString().slice(0,7);}catch{return false;}})()&&<JournalMascot lang={lang} count={jrInfo.items.length} onOpen={()=>setJrOpen(true)}/>}
       {!jrOpen&&!vaLead&&!vsLead&&(()=>{const L=(tasks||[]).filter(x=>x&&x.adm&&x.assignee===currentUser&&(x.status||"all")!=="done"&&!(x.seenBy||[]).includes(currentUser)).sort((x,y)=>(+x.admDue||0)-(+y.admDue||0));return L.length?<AdminTaskPopup key={"at"+L[0].id} task={L[0]} more={L.length-1} lang={lang} me={currentUser} updateDb={updateDb} types={db.taskTypes||[]} otypes={db.orderTaskTypes||[]} onGo={()=>setPage("tasks")}/>:null;})()}
+      {!jrOpen&&!vaLead&&!vsLead&&!(tasks||[]).some(x=>x&&x.adm&&x.assignee===currentUser&&(x.status||"all")!=="done"&&!(x.seenBy||[]).includes(currentUser))&&(()=>{const N=(tasks||[]).find(x=>x&&x.notice&&x.assignee===currentUser&&(x.status||"all")!=="done"&&!(x.noticeAck||{})[currentUser]);return N?<NoticePopup key={"nt"+N.id} task={N} lang={lang} me={currentUser} updateDb={updateDb} onGo={()=>setPage("tasks")}/>:null;})()}
       {!jrOpen&&vaLead&&<VisitAskPopup key={vaLead.id} lead={vaLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
       {!jrOpen&&!vaLead&&vsLead&&<VisitStartPopup key={"vs"+vsLead.id} lead={vsLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
       {isMgrUser&&<VisitLiveBar leads={leads} me={currentUser} lang={lang} updateDb={updateDb}/>}
