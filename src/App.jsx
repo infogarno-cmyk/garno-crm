@@ -7091,7 +7091,7 @@ function DwTrainTab({lang,currentUser,leads:l1,dwLeads:l2}){
   const pl=lang==="pl";
   const leads=useMemo(()=>[...(l1||[]),...(l2||[])],[l1,l2]);
   const deps=useMemo(()=>({T:C,pl,me:currentUser,fmtM,
-    leads:leads||[],upload:f=>uploadLeadFile("_dwtrain",f),fileUrl:leadFileUrl,delFile:deleteLeadFile,rowRead,rowWrite:rowWriteCAS,totals:calcTotals,ruleAdd:dwRuleAdd,
+    leads:leads||[],upload:f=>uploadLeadFile("_dwtrain",f),fileUrl:leadFileUrl,delFile:deleteLeadFile,rowRead,rowWrite:rowWriteCAS,totals:calcTotals,extrasList:CALC_EXTRAS,exSum:calcExSum,nsPrice:calcNonStd,ruleAdd:dwRuleAdd,
     calcRun:async(lead,onStep)=>{const ctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};
       const r=await askDawid({lead,leadFileUrl,auth:SB_HDR.Authorization,term:"",fresh:true,onStep});
       const meta={model:r.model,files:r.files,source:"api"};
