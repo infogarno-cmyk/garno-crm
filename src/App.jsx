@@ -5001,6 +5001,12 @@ const penRemAt=m=>{if(m.at)return +m.at;const d=m.data||{};const iso=d.date||((d
 const PEN_EPOCH=new Date(2026,10,20,0,0,0).getTime();
 const PEN_C2_FROM=new Date(2026,11,11,0,0,0).getTime(); // «Свяжись 2-й раз» штрафуется с 11.12.2026 — старые лиды не задним числом
 const PEN_TASK_FROM="2026-12-16"; // баллы за просроченные задания — по срокам с 16.12.2026, старые не задним числом
+const PEN_LEAD_FROM=new Date(2026,11,1,0,0,0).getTime(); // лиды, пришедшие до 01.12.2026, не штрафуются вообще
+const PEN_TASKC_FROM=new Date(2026,11,16,0,0,0).getTime(); // задания, поставленные до 16.12.2026, не штрафуются
+const penTaskOld=id=>{const n=+id;return !(n>1e12)||n<PEN_TASKC_FROM;};
+// старое — не штрафуем: авто-балл по лиду до 01.12 или по заданию, поставленному до 16.12
+function penForgiven(p,leadC){if(!p||p.by!=="auto")return false;if(p.kind==="atask"||p.kind==="task"){const id=p.taskId!=null?p.taskId:String(p.id||"").replace(/^\w+:T/,"");return penTaskOld(id);}
+  if(p.leadId==null)return false;const c=leadC.get(p.leadId);return c!=null&&c<PEN_LEAD_FROM;}
 const PEN_WARN=0.75; // предупреждение менеджеру, когда прошло 75% срока
 // Один клиент — одно нарушение каждого вида. Возвращает {hit:[начисления], warn:[на грани]}.
 function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,warn};start=Math.max(start,PEN_EPOCH);const H=3600000;
@@ -5008,7 +5014,7 @@ function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,wa
   const chk=(kind,l,s,end,note)=>{if(!l.manager)return false;const dur=PEN_RULES[kind].h*H;const at=workAdd(s,dur);
     if(at<=(end==null?now:end)){hit.push(mk(kind,l,at,note));return true;}
     if(end==null&&now>=workAdd(s,dur*PEN_WARN))warn.push({...mk(kind,l,at,note),left:workMs(now,at)});return false;};
-  (db.leads||[]).forEach(l=>{if(!l)return;
+  (db.leads||[]).forEach(l=>{if(!l)return;const lc0=leadCreatedMsSafe(l);if(!lc0||lc0<PEN_LEAD_FROM)return; // старые лиды не штрафуем
     // 1. просчёт висит (или сделан с опозданием)
     if(l.quoteSince){const qs=+l.quoteSince;const open=l.action==="quote";const end=open?null:(l.quoteReadyAt&&+l.quoteReadyAt>qs?+l.quoteReadyAt:-1);if(end!==-1)chk("calc",l,Math.max(qs,start),end,"");}
     // 1б. «Свяжись 2-й раз»: 8 раб. часов после 1-го неудачного контакта
@@ -5023,12 +5029,12 @@ function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,wa
         if(chk("notif",l,Math.max(+s.at,start),ans?+ans.at:null,"📝 "+String(s.text||"").slice(0,80)))break;if(!ans)break;}}
   });
   // 4. 📌 задание от админа (из офиса GARNO): не закрыто к сроку admDue или закрыто позже — 30 баллов, одно задание = одно начисление
-  (db.tasks||[]).forEach(t=>{if(!t||!t.adm||!t.admDue||!t.assignee)return;const due=+t.admDue;if(!(due>0))return;const dn=(t.status||"all")==="done";const late=dn?(+t.doneAt||0)>due:now>due;
+  (db.tasks||[]).forEach(t=>{if(!t||!t.adm||!t.admDue||!t.assignee||penTaskOld(t.id))return;const due=+t.admDue;if(!(due>0))return;const dn=(t.status||"all")==="done";const late=dn?(+t.doneAt||0)>due:now>due;
     const base={id:`atask:T${t.id}`,kind:"atask",mgr:t.assignee,pts:PEN_RULES.atask.pts,at:due,leadId:null,leadName:"",taskId:t.id,note:`📌 ${t.from||""}: ${String(t.title||"").slice(0,90)}`,by:"auto",status:"ok",updatedAt:due};
     if(late)hit.push(base);else if(!dn&&due-now<3*H)warn.push({...base,left:Math.max(0,due-now)});});
   // задание просрочено больше 1 рабочего дня (срок = конец дня шоурума; задания от админа — своё правило выше)
   const tdl=(db.taskDoneLog||[]).map(x=>x&&{id:x.id,assignee:x.mgr,deadline:x.due,doneAt:x.doneAt,title:x.title||"",status:"done"});
-  const seenT=new Set();[...(db.tasks||[]),...tdl].forEach(t=>{if(!t||seenT.has(t.id)||t.adm)return;seenT.add(t.id);const mgr=t.assignee;
+  const seenT=new Set();[...(db.tasks||[]),...tdl].forEach(t=>{if(!t||seenT.has(t.id)||t.adm||penTaskOld(t.id))return;seenT.add(t.id);const mgr=t.assignee;
     if(!mgr||!MANAGERS.includes(mgr)||!/^\d{4}-\d{2}-\d{2}$/.test(String(t.deadline||""))||t.deadline<PEN_TASK_FROM)return;
     const due=new Date(t.deadline+"T00:00:00").setHours(WORK.to,0,0,0);const dur=PEN_RULES.task.h*H;const at=workAdd(Math.max(due,start),dur);
     const end=(t.status||"all")==="done"?(+t.doneAt||null):null;if(end!=null&&end<=due)return;
@@ -13349,6 +13355,10 @@ function GarnoCRM(){
   useEffect(()=>{if(!currentUser)return;
     const run=()=>{const d=dbRef.current;if(!d||!d.treeStartAt||!Array.isArray(d.leads))return; // база ещё не загружена
       if(!d.penStartAt){updRef.current(p=>p.penStartAt?p:{...p,penStartAt:Date.now()},true);return;}
+      // старые лиды (до 01.12) и задания (до 16.12) не штрафуем — уже начисленные по ним авто-баллы снимаем
+      {const lc=new Map((d.leads||[]).filter(Boolean).map(x=>[x.id,leadCreatedMsSafe(x)]));
+        if((d.penalties||[]).some(x=>x&&x.status!=="void"&&penForgiven(x,lc)))updRef.current(p=>{const m=new Map((p.leads||[]).filter(Boolean).map(x=>[x.id,leadCreatedMsSafe(x)]));const t=Date.now();
+          return {...p,penalties:(p.penalties||[]).map(x=>x&&x.status!=="void"&&penForgiven(x,m)?{...x,status:"void",resolve:{by:"auto",at:t,text:"Старое (лид до 01.12 / задание до 16.12) — не штрафуем",res:"void"},updatedAt:t}:x)};},true);}
       const sc=penScan(d,Date.now(),d.penStartAt);
       const have=new Set(penActive(d.penalties).map(penKey));const add=sc.hit.filter(x=>!have.has(penKey(x)));
       if(add.length)updRef.current(p=>{const h=new Set(penActive(p.penalties).map(penKey));const n=add.filter(x=>!h.has(penKey(x)));return n.length?{...p,penalties:[...(p.penalties||[]),...n]}:p;},true);
@@ -13697,7 +13707,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.15 · КП-PDF: страница не обрезается, материалы во всю ширину</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.16 · баллы: старые лиды (до 01.12) и задания (до 16.12) не штрафуются</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
