@@ -52,12 +52,20 @@ const isKitchenFile = f => f && f.path && (/^image\/|application\/pdf/.test(f.ty
 const isDawidCalc = c => !c || c.by === "Dawid" || c.auto || /Dawid|🤖/.test(String(c.name || ""));
 // цена менеджера не должна попасть Dawid: строки заметок с суммами в злотых убираем
 export const stripPrices = s => String(s || "").split("\n").filter(l => !/\d[\d\s.,]{2,}\s*(zł|zl|pln|злот|зл\b)/i.test(l) && !/(wycen|cena|ціна|цена|kwota|оферт|КП)\s*[:\-–]?\s*\d/i.test(l)).join("\n").trim();
-// Основной просчёт менеджера: самый свежий, где есть шкафы (≥3 строк каталога). Отдельный просчёт «только столешница»
-// или допзаказ шкафов не содержит — его берём, только если других нет.
-const newest = (a, b) => (+(b.updatedAt || b.at) || 0) - (+(a.updatedAt || a.at) || 0);
+// С чем сравнивать Dawid: ПЕРВЫЙ просчёт менеджера со шкафами (≥3 строк каталога) — первая цена клиенту.
+// Следующие варианты обычно дороже (камень, МДФ — клиент заинтересовался); «только столешница» шкафов не содержит.
+// Если шкафов нет ни в одном (всё одной суммой) — самый ранний просчёт.
+const made = c => +(c.at || c.id || c.updatedAt) || 0;
 export function mainCalc(l) {
-  const all = (l && l.calcs || []).filter(c => !isDawidCalc(c) && calcTotal(c)).sort(newest);
+  const all = (l && l.calcs || []).filter(c => !isDawidCalc(c) && calcTotal(c)).sort((a, b) => made(a) - made(b));
   return all.find(c => (c.items || []).length >= 3) || all[0] || null;
+}
+// правильная цена кухни из CRM — пересчитывается на каждом экзамене (менеджер мог добавить вариант)
+export function crmTarget(c, leads) {
+  if (!c || !c.fromLead || (c.target && c.target.src !== "manager")) return c && c.target ? c.target.price : null;   // цену, вписанную вручную, не трогаем
+  const l = (leads || []).find(x => String(x.id) === String(c.fromLead.id));
+  const m = l && mainCalc(l);
+  return m ? calcTotal(m) : c.target ? c.target.price : null;
 }
 export function crmCandidates(leads, cases) {
   const done = new Set((cases || []).map(c => c.fromLead && String(c.fromLead.id)).filter(Boolean));
@@ -127,7 +135,7 @@ export function slimCalc(calc) {
 export function slimParams(calc) {
   const d = calc && calc.dawid; if (!d) return null;
   const P = d.params || {};
-  return { shape: P.shape, walls: P.walls, island: P.island || null, summary: d.summary, assumptions: d.assumptions, flags: d.flags, questions: d.questions, confidence: d.confidence };
+  return { shape: P.shape, walls: P.walls, island: P.island || null, upgrades: d.upgrades || [], summary: d.summary, assumptions: d.assumptions, flags: d.flags, questions: d.questions, confidence: d.confidence };
 }
 // Разбор экзамена: по каждой кухне — что посчитал Dawid и что посчитал менеджер (просчёт из CRM).
 export function examReport(state, exam, leads) {

@@ -6,7 +6,8 @@
 // v7 (14.12): сборка как у менеджеров (86 просчётов CRM + переписки): под мойкой шкаф с ящиком См-60AiS, под духовкой — ящик С-60DiS,
 // шкафов с 3 ящиками ≈ 1 на 1,6 м низа (от 1 до 5), LED 1 полоса, по умолчанию встроенный холодильник и духовка в пенале.
 
-export const DAWID_VERSION = 9;   // v9 (15.12): камень 1800 zł/м (мин. 4500), МДФ/акрил/лак → K3, ручки 600 — по разбору экзамена с менеджерами
+export const DAWID_VERSION = 10;  // v10 (15.12): как первый вариант менеджера — в итоге ламинат и обычная столешница; камень и МДФ/акрил — подсказкой «+N zł»; ручки 600
+// v9: камень и K3 сразу в итоге — менеджеры так не делают (7 из 8 кухонь)
 // v8:   // v7 (14.12): сборка как у менеджеров — ящик под мойкой и духовкой, шкафы с ящиками по длине низа, LED, духовка в пенале по умолчанию
 // v6:   // v6 (13.12): стена колонн / полуостров / сторона угла, состав «слева направо» из чтения, сверка с клиентом, кухня без плиты не выходит
 export const DAWID_VERSION_PREV = 5;   // v5: верх на всю длину стен, высота потолка из чтения, проверка цены по длине кухни
@@ -29,7 +30,7 @@ export const RULES = {
   fridgeSidePanels: 2000,                   // отдельностоящий холодильник в нише
   blatPerM: 450,                            // оценка, проверить
   stonePerM: 1800, stoneMin: 4500,          // 15.12: каменная столешница (кварц/конгломерат/спек), как у менеджеров (avant 1004, «столешка камінь»)
-  premiumCat: 3,                            // 15.12: МДФ / акрил / лак / fenix / шпон — вся кухня по K3 (как Mateusz)
+  premiumCat: 3,                            // 15.12: МДФ / акрил / лак — доплата считается по K3 (подсказка менеджеру, в итог не входит)
   handles: 600,                             // 15.12: ручки — у менеджеров в 5 кухнях из 7 (0 — не добавлять)
   led: 700,                                 // как у менеджеров: LED 1 полоса (0 — не считать, клиент просит — флаг)
   kisMax: 5,                                // шкафов с 3 ящиками не больше 5 на кухню
@@ -425,17 +426,22 @@ function buildOne(P, ctx, meta, params) {
   if (ups) log.push(`Верх до потолка: ${ups} шкафов HN (высокий верхний 1150 — один шкаф, без антресоли; антресоли только над пеналами)${P.ceiling ? `, потолок ${P.ceiling} см` : ""}`);
 
   // ── 8. Доп. позиции ────────────────────────────────────────────────────────
-  const CAT = P.fronts === "premium" ? RULES.premiumCat : RULES.cat;
-  if (CAT !== RULES.cat) {
-    items.forEach(it => { if (it.pm) return; it.cat = CAT; it.price = ctx.calcPriceOf(it.code, CAT); });
-    log.push(`Фасады МДФ / акрил / лак — вся кухня по категории K${CAT}`);
-    flags.push(`Фасады не ламинат — посчитано по K${CAT}, материал уточнить у клиента`);
+  // первый просчёт — как вариант 1 у менеджера: ламинат и обычная столешница; дорогое — вариантом «+N zł»
+  const CAT = RULES.cat, upgrades = [];
+  if (P.fronts === "premium") {
+    const plus = items.reduce((a, it) => a + (it.pm ? 0 : (ctx.calcPriceOf(it.code, RULES.premiumCat) - it.price) * (it.qty || 1)), 0);
+    if (plus > 0) { upgrades.push({ name: `Фасады МДФ / акрил (K${RULES.premiumCat})`, plus: r100(plus) }); flags.push(`Клиент хочет фасады МДФ / акрил — вариант 2: +${r100(plus)} zł (K${RULES.premiumCat}); в итоге — ламинат, как первый вариант менеджера`); }
   }
   const N = items.length;                                     // шкафы (посудомойка и боковины не считаются)
   const tallN = items.filter(x => x.zone === "tall" && x.g !== "ant").length;
   const blatRun = items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0) + (dw && sinkDone ? dw : 0);
-  const blat = P.countertop === "stone" ? Math.max(RULES.stoneMin, r100(blatRun / 100 * RULES.stonePerM)) : r100(blatRun / 100 * RULES.blatPerM);
-  if (P.countertop === "stone") { log.push(`Камень ≈ ${RULES.stonePerM} zł/м × ${(blatRun / 100).toFixed(1)} м (мин. ${RULES.stoneMin}) = ${blat}`); flags.push(`Каменная столешница ${blat} zł — оценка, цену камня уточнить по цвету`); }
+  const blat = r100(blatRun / 100 * RULES.blatPerM);
+  if (P.countertop === "stone") {
+    const stone = Math.max(RULES.stoneMin, r100(blatRun / 100 * RULES.stonePerM));
+    upgrades.push({ name: "Столешница камень / кварц", plus: stone - blat });
+    log.push(`Камень ≈ ${RULES.stonePerM} zł/м × ${(blatRun / 100).toFixed(1)} м (мин. ${RULES.stoneMin}) = ${stone} — вариантом, в итоге обычная ${blat}`);
+    flags.push(`Клиент хочет камень / кварц — вариант 2: +${stone - blat} zł (≈ ${RULES.stonePerM} zł/м, цена по цвету); в итоге — обычная столешница, как первый вариант менеджера`);
+  }
   else { log.push(`Столешница ≈ ${RULES.blatPerM} zł/м × ${(blatRun / 100).toFixed(1)} м = ${blat}`); flags.push(`Столешница ${blat} zł — оценка (${RULES.blatPerM} zł/м), проверить`); }
   if (P.countertop === "wood") flags.push("Клиент хочет деревянную столешницу — цену поставить вручную");
   if (dw && sinkDone) addCustom(`Zmywarka ${dw} (zabudowa)`, RULES.zmywarka);
@@ -455,9 +461,9 @@ function buildOne(P, ctx, meta, params) {
       ((P.walls[i].windows || []).length || (P.walls[i].uppers === false && P.walls[i].kind === "wall" && L && Math.abs(L - w.len) <= 30)));
     if (sillDup) log.push(`${nm}: над нижними шкафами у окна — уже в столешнице ряда`);
     else if ((f.type === "bar_overhang" || f.type === "sill_countertop") && L) {
-      const sum = r100(L / 100 * (P.countertop === "stone" ? RULES.stonePerM : RULES.blatPerM));
+      const sum = r100(L / 100 * RULES.blatPerM);
       addCustom(f.type === "bar_overhang" ? `Blat: nadstawka barowa ${Math.round(L)} cm` : `Blat: parapet ${Math.round(L)} cm`, sum + (f.type === "bar_overhang" ? RULES.bokLow : 0));
-      log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}${P.countertop === "stone" ? " (камень)" : ""}`);
+      log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}`);
     } else if (f.type === "open_shelf" && L) {
       const m2 = Math.round(L / 100 * RULES.shelfDepthM * f.qty * 100) / 100;
       addCustom(`Półka (ukryty montaż) ${f.qty}× ${Math.round(L)} cm`, r100(m2 * RULES.shelfPerM2));
@@ -505,7 +511,7 @@ function buildOne(P, ctx, meta, params) {
       summary: P.summary || "", params: P, raw: params,   // raw — как прочитала модель: по нему тот же лид пересчитывается без нового чтения
       assumptions: P.assumptions || [], questions: P.questions || [],
       confidence: P.confidence || null, log, flags: [...dimFlags.flags, ...flags], files: meta.files || [],
-      dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts, slots, fillers, bigGaps,
+      upgrades, dimsOk: dimFlags.ok, filesRead: P.filesRead, conflicts: P.conflicts, slots, fillers, bigGaps,
     },
   };
   if (ctx.calcTotals) Object.assign(calc, ctx.calcTotals(calc));

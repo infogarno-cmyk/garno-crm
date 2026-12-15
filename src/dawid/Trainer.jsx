@@ -5,7 +5,7 @@
 // Всё, что знает CRM (хранилище, база, расчёт, окна), приходит пропом deps из App.jsx (DwTrainTab).
 import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { TRAIN_ROW, trainNorm, newCase, priceNum, calcTotal, stripCalc, diffPct, diffLevel, examStats, examCases,
-  lastExamRes, addExam, slimCalc, slimParams, examReport, calcGroups, upsertCase, patchCase, removeCase, addProposal, setProposal, pseudoLead, examCost, tid, crmCandidates, caseFromLead,
+  lastExamRes, addExam, crmTarget, slimCalc, slimParams, examReport, calcGroups, upsertCase, patchCase, removeCase, addProposal, setProposal, pseudoLead, examCost, tid, crmCandidates, caseFromLead,
   SHAPES, formOf, formNorm, formSame, formOk, calcParams } from "./trainer-core.js";
 
 const LVL = { ok: "#4ade80", warn: "#f6c453", bad: "#f87171", none: "#94a3b8" };
@@ -405,6 +405,7 @@ function Compare({ k, deps, L }) {
     </div>
     {k.read && <div style={{ fontSize: 12, color: T.text, lineHeight: 1.5 }}>
       <b>Как прочитал Dawid:</b> {R.shape || "—"}{(R.walls || []).length ? " · стены " + R.walls.map(w => Math.round(w.len || 0) + (w.kind && w.kind !== "wall" ? ` (${w.kind})` : "")).join(" × ") : ""}{R.island ? " · остров" : ""}
+      {(R.upgrades || []).length ? <div style={{ color: LVL.warn }}>Вариант 2 (в итог не входит): {R.upgrades.map(u => `${u.name} +${fmtM(u.plus)}`).join(" · ")}</div> : null}
       {(R.assumptions || []).length ? <div style={{ color: T.muted }}>Допущения: {R.assumptions.slice(0, 6).join(" · ")}</div> : null}
     </div>}
     {k.managerCalcs && k.managerCalcs.length > 1 && <div style={{ fontSize: 12, color: T.muted }}>Все просчёты менеджеров в лиде: {k.managerCalcs.map(x => `${x.name || "без названия"} (${x.by || "—"}) ${x.total ? fmtM(x.total) : "—"}`).join(" · ")}</div>}
@@ -436,14 +437,17 @@ function ExamPanel({ data, deps, S, L, commit, onClose }) {
       setSt(s => ({ ...s, i, cur: c.name, step: "" }));
       try {
         const calc = await deps.calcRun(pseudoLead(c), x => setSt(s => ({ ...s, step: x })));
-        const total = calcTotal(calc), tg = c.target ? c.target.price : null, f = formOf(calcParams(calc));
+        const total = calcTotal(calc), tg = crmTarget(c, deps.leads), f = formOf(calcParams(calc));
         res.push({ id: c.id, name: c.name, total, target: tg, diff: diffPct(total, tg), form: f, want: formNorm(c.form), formOk: formOk(calcParams(calc), c.form), calc: slimCalc(calc), read: slimParams(calc) });
-      } catch (e) { res.push({ id: c.id, name: c.name, total: null, target: c.target ? c.target.price : null, diff: null, want: formNorm(c.form), formOk: formNorm(c.form) ? false : null, err: String(e.message || e).slice(0, 140) }); }
+      } catch (e) { res.push({ id: c.id, name: c.name, total: null, target: crmTarget(c, deps.leads), diff: null, want: formNorm(c.form), formOk: formNorm(c.form) ? false : null, err: String(e.message || e).slice(0, 140) }); }
       setSt(s => ({ ...s, res: [...res] }));
     }
     const ex = { id: tid(), at: Date.now(), by: deps.me, stopped: stop.current, ...examStats(res), res };
     let err = "";
-    try { await commit(s => addExam(s, ex)); } catch (e) { err = L("Результат не сохранился: ", "Wynik się nie zapisał: ") + (e.message || e); }
+    try { await commit(s => { let n = addExam(s, ex);
+      for (const r of res) { const c = n.cases.find(x => x.id === r.id);   // правильная цена из CRM — в карточку кухни
+        if (c && c.fromLead && c.target && c.target.src === "manager" && r.target && r.target !== c.target.price) n = patchCase(n, c.id, { target: { ...c.target, price: r.target } }); }
+      return n; }); } catch (e) { err = L("Результат не сохранился: ", "Wynik się nie zapisał: ") + (e.message || e); }
     setSt(s => ({ ...s, stage: "done", ex, err }));
   };
   const running = st.stage === "run";
