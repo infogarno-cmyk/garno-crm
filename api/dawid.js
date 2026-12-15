@@ -98,6 +98,7 @@ const SYSTEM = `Ты — Dawid, помощник проектанта кухон
 fridge "freestanding" — только если клиент явно говорит об отдельностоящем холодильнике (side-by-side, обычный «wolnostojąca»).
 oven "column_microwave" — если клиент хочет духовку и микроволновку в колонне; "column" — духовка в колонне без СВЧ.
 countertop "stone" — если клиент хочет кварц/камень/конгломерат/спек; "wood" — дерево; "standard" — плита/ламинат/«płyta wiórowa»; иначе "unknown".
+fronts "premium" — если клиент хочет фасады МДФ, акрил (akryl), лак (lakier, матовый/глянец), fenix, шпон (fornir) или фрезерованные — в словах, заметках или заявке («МДФ», «front lakierowany»); "laminate" — ламинат/płyta/«стандарт»; иначе "unknown". Одно фото с крашеными фасадами — ещё не "premium": только слова клиента.
 Верхние шкафы — всегда в один ряд. pantry (кладовой пенал) — только если колонны видны на плане/проекте или клиент о них говорит.
 summary, assumptions, questions, conflicts — по-русски, коротко. questions — что уточнить у клиента (их задаст менеджер или Dawid в чате).
 В questions — только то, без чего кухню нельзя посчитать: длины стен и форма (одно число на угловую или П-образную кухню, заявка
@@ -160,6 +161,7 @@ const TOOL = {
       led: { type: "boolean", description: "клиент сам просит подсветку" },
       ceiling_cm: { type: "number", description: "высота потолка в см, если есть на плане, в переписке или в заметках (на чертежах часто «Высота 3000 мм» → 300); нет — не заполняй" },
       countertop: { type: "string", enum: ["standard", "stone", "wood", "unknown"] },
+      fronts: { type: "string", enum: ["laminate", "premium", "unknown"], description: "материал фасадов, если клиент о нём говорит" },
       files_read: {
         type: "array", description: "каждый файл: номер, тип, использован ли для размеров, что на нём",
         items: { type: "object", properties: {
