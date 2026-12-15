@@ -2401,9 +2401,16 @@ function TimerStats({leads,lang,days=30}){const pl=lang==="pl";const L=(a,b)=>pl
         <td style={{...td,color:C.text}}>{q==null?"—":fmtWait(q,pl)}</td><td style={{...td,color:C.text}}>{pr==null?"—":fmtWait(pr,pl)}</td><td style={{...td,color:r.infoOver?"#a855f7":C.dim}}>{r.infoOver||"—"}</td>
         <td style={{...td,color:C.text}}>{r.q4}{r.f4?<span style={{color:"#fb923c",fontWeight:800}}> / {r.f4} 4f</span>:""}</td></tr>;})}</tbody></table></div>;}
 
-// «Визит состоялся?» — через 3 часа после времени визита. Окно нельзя закрыть без ответа.
-function visitAskDue(l,now){if(!l||parseFloat(l.score)!==5||!l.visitDate||l.action==="cancelled")return false;const t=new Date(`${l.visitDate}T${l.visitTime||"12:00"}`).getTime();if(isNaN(t))return false;
-  if(l.visitAsked===`${l.visitDate} ${l.visitTime||"12:00"}`)return false;return now>=t+3*3600000&&now-t<21*86400000;}
+// ── ВИЗИТЫ: цепочка окон. За 24 ч — «подтвердите визит» (ниже). Через 10 мин после времени визита — «Визит начался?» (Да / Нет / Клиент опаздывает).
+// «Да» → оценка 5.5, идёт таймер визита (поле visitLive, его же показывает офис), кнопка «Закончить визит» → продажа или «почему не продажа».
+// Если визит так и не начали — через 12 ч «Визит состоялся?»: Да (→ продажа / почему нет) · Отмена (почему) · Перенос (новая дата — цепочка повторяется).
+const vzKey=l=>`${l.visitDate} ${l.visitTime||"12:00"}`;
+const vzTs=l=>new Date(`${l.visitDate}T${l.visitTime||"12:00"}`).getTime();
+const visitLiveOn=l=>!!(l&&l.visitLive&&l.visitLive.at&&!l.visitLive.end);
+function visitAskDue(l,now){if(!l||parseFloat(l.score)!==5||!l.visitDate||l.action==="cancelled"||visitLiveOn(l))return false;const t=vzTs(l);if(isNaN(t))return false;
+  if(l.visitAsked===vzKey(l))return false;return now>=t+12*3600000&&now-t<21*86400000;}
+function visitStartDue(l,now){if(!l||parseFloat(l.score)!==5||!l.visitDate||l.action==="cancelled"||visitLiveOn(l))return false;const t=vzTs(l);if(isNaN(t))return false;
+  if(l.visitStartKey===vzKey(l))return false;if(l.visitLateUntil&&now<l.visitLateUntil)return false;return now>=t+10*60000&&now<t+12*3600000;}
 // За 24 ч до визита: менеджер звонит клиенту и отмечает — визит подтверждён или нет (с причиной). Окно не закрывается без ответа.
 function visitConfDue(l,now){if(!l||!l.visitDate||l.action==="cancelled"||(parseFloat(l.score)||0)>=5.5)return false;const t=new Date(`${l.visitDate}T${l.visitTime||"12:00"}`).getTime();if(isNaN(t))return false;
   const key=`${l.visitDate} ${l.visitTime||"12:00"}`;if(l.visitConfKey===key)return false;return now>=t-24*3600000&&now<t;}
@@ -2423,19 +2430,96 @@ function VisitConfirmPopup({lead,lang,me,updateDb}){const pl=lang==="pl";const [
         <textarea autoFocus value={why} onChange={e=>setWhy(e.target.value)} rows={3} style={{width:"100%",boxSizing:"border-box",background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",borderRadius:10,padding:10,fontSize:14,outline:"none",resize:"vertical"}}/>
         <div style={{display:"flex",gap:8,marginTop:10}}><button onClick={()=>setNo(false)} style={{background:"rgba(255,255,255,.08)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",borderRadius:10,padding:"10px 14px",cursor:"pointer"}}>←</button><button onClick={send} disabled={why.trim().length<3} style={{flex:1,background:"#e3b860",color:"#00132f",border:"none",borderRadius:10,padding:"10px",fontWeight:900,cursor:"pointer",opacity:why.trim().length<3?.5:1}}>{pl?"Zapisz":"Сохранить"}</button></div></div>}
       <div style={{fontSize:11,color:"rgba(255,255,255,.4)",marginTop:14}}>{pl?"Tego okna nie można zamknąć bez odpowiedzi":"Окно нельзя закрыть без ответа"}</div></div></div>;}
-function VisitAskPopup({lead,lang,me,updateDb}){const pl=lang==="pl";const [no,setNo]=useState(false);const [why,setWhy]=useState("");const key=`${lead.visitDate} ${lead.visitTime||"12:00"}`;
-  const set=(patch,txt)=>updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,...patch,visitAsked:key,updatedAt:Date.now(),history:[...(l.history||[]),{date:nowStr(),action:txt,by:me}]}:l)}),true);
-  const yes=()=>set({score:5.5,qualification:"visited",scoreTrail:[...(lead.scoreTrail||[5]),5.5]},"Визит состоялся: да → оценка 5.5");
-  const send=()=>{const v=why.trim();if(v.length<3)return;set({visitNoShow:{at:Date.now(),why:v,date:lead.visitDate}},`Визит не состоялся (${isoToDot(lead.visitDate)}): ${v}`);};
-  return <div style={{position:"fixed",inset:0,zIndex:100500,background:"rgba(0,8,24,0.9)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16}}>
-    <div style={{width:"min(480px,100%)",background:"linear-gradient(165deg,#0a1a3a,#00132f)",border:"1px solid rgba(227,184,96,0.55)",borderRadius:20,padding:24,boxShadow:"0 30px 90px rgba(0,0,0,.7)",textAlign:"center"}}>
-      <div style={{fontSize:40}}>🏠</div><div style={{fontSize:20,fontWeight:900,color:"#fff",margin:"6px 0 4px"}}>{pl?"Czy wizyta się odbyła?":"Визит состоялся?"}</div>
-      <div style={{fontSize:14,color:"#e3b860",fontWeight:800}}>{lead.name||lead.phone}</div><div style={{fontSize:12.5,color:"rgba(255,255,255,.6)",marginBottom:16}}>{isoToDot(lead.visitDate)} · {lead.visitTime||"12:00"} · {lead.phone}</div>
-      {!no?<div style={{display:"flex",gap:10}}><button onClick={yes} style={{flex:1,background:"#22c55e",color:"#00132f",border:"none",borderRadius:12,padding:"14px",fontSize:16,fontWeight:900,cursor:"pointer"}}>✓ {pl?"Tak":"Да"}</button><button onClick={()=>setNo(true)} style={{flex:1,background:"rgba(248,113,113,.15)",color:"#f87171",border:"1px solid rgba(248,113,113,.6)",borderRadius:12,padding:"14px",fontSize:16,fontWeight:900,cursor:"pointer"}}>✕ {pl?"Nie":"Нет"}</button></div>
-      :<div style={{textAlign:"left"}}><div style={{fontSize:12.5,color:"#fff",fontWeight:800,marginBottom:6}}>{pl?"Wpisz powód, dlaczego klient nie przyszedł":"Введите причину, почему визит не состоялся"}</div>
-        <textarea autoFocus value={why} onChange={e=>setWhy(e.target.value)} rows={3} style={{width:"100%",boxSizing:"border-box",background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",borderRadius:10,padding:10,fontSize:14,outline:"none",resize:"vertical"}}/>
-        <div style={{display:"flex",gap:8,marginTop:10}}><button onClick={()=>setNo(false)} style={{background:"rgba(255,255,255,.08)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",borderRadius:10,padding:"10px 14px",cursor:"pointer"}}>←</button><button onClick={send} disabled={why.trim().length<3} style={{flex:1,background:"#e3b860",color:"#00132f",border:"none",borderRadius:10,padding:"10px 14px",fontSize:14,fontWeight:900,cursor:why.trim().length<3?"not-allowed":"pointer",opacity:why.trim().length<3?.5:1}}>{pl?"Zapisz":"Сохранить"}</button></div></div>}
-      <div style={{fontSize:11,color:"rgba(255,255,255,.4)",marginTop:14}}>{pl?"Tego okna nie można zamknąć bez odpowiedzi":"Окно нельзя закрыть без ответа"}</div></div></div>;}
+const vzBox={position:"fixed",inset:0,zIndex:100500,background:"rgba(0,8,24,0.9)",backdropFilter:"blur(6px)",display:"flex",alignItems:"center",justifyContent:"center",padding:16};
+const vzCard={width:"min(500px,100%)",background:"linear-gradient(165deg,#0a1a3a,#00132f)",border:"1px solid rgba(227,184,96,0.55)",borderRadius:20,padding:24,boxShadow:"0 30px 90px rgba(0,0,0,.7)",textAlign:"center"};
+const vzBtn=(bg,fg,bd)=>({flex:1,background:bg,color:fg,border:bd||"none",borderRadius:12,padding:"14px 10px",fontSize:15,fontWeight:900,cursor:"pointer"});
+const vzTa={width:"100%",boxSizing:"border-box",background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",borderRadius:10,padding:10,fontSize:14,outline:"none",resize:"vertical"};
+const vzIn={flex:1,minWidth:0,background:"rgba(255,255,255,.06)",border:"1px solid rgba(255,255,255,.2)",color:"#fff",borderRadius:10,padding:"10px",fontSize:15,outline:"none",colorScheme:"dark"};
+const vzHead=(lead,pl)=><><div style={{fontSize:15,color:"#e3b860",fontWeight:800}}>{lead.name||lead.phone}{lead.leadId?<span style={{color:"rgba(255,255,255,.55)",fontWeight:600}}> · №{lead.leadId}</span>:null}</div>
+  <div style={{fontSize:12.5,color:"rgba(255,255,255,.6)",marginBottom:16}}>{isoToDot(lead.visitDate)} · {lead.visitTime||"12:00"} · <a href={`tel:${String(lead.phone||"").replace(/\s/g,"")}`} style={{color:"rgba(255,255,255,.85)"}}>{lead.phone}</a></div></>;
+const vzNote=pl=><div style={{fontSize:11,color:"rgba(255,255,255,.4)",marginTop:14}}>{pl?"Tego okna nie można zamknąć bez odpowiedzi":"Окно нельзя закрыть без ответа"}</div>;
+const vzPatch=(updateDb,lead,me)=>(patch,txt)=>updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?{...l,...(typeof patch==="function"?patch(l):patch),updatedAt:Date.now(),history:[...(l.history||[]),{date:nowStr(),action:txt,by:me}]}:l)}),true);
+const vzTo55=l=>parseFloat(l.score)>=5.5?{}:{score:5.5,qualification:"visited",scoreTrail:[...(l.scoreTrail||(l.score!=null?[l.score]:[5])),5.5]};
+const vzStart=(updateDb,lead,me,manual)=>vzPatch(updateDb,lead,me)(l=>({...vzTo55(l),visitLive:{at:Date.now(),key:vzKey(l)},visitStartKey:vzKey(l),visitLateUntil:null}),`▶ Визит начался${manual?" (отмечено вручную)":""} → оценка 5.5`);
+// текст причины: поле + «Сохранить»
+function VzWhy({pl,q,back,onSave}){const [why,setWhy]=useState("");const ok=why.trim().length>=3;
+  return <div style={{textAlign:"left"}}><div style={{fontSize:12.5,color:"#fff",fontWeight:800,marginBottom:6}}>{q}</div>
+    <textarea autoFocus value={why} onChange={e=>setWhy(e.target.value)} rows={3} style={vzTa}/>
+    <div style={{display:"flex",gap:8,marginTop:10}}><button onClick={back} style={{background:"rgba(255,255,255,.08)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",borderRadius:10,padding:"10px 14px",cursor:"pointer"}}>←</button>
+      <button onClick={()=>ok&&onSave(why.trim())} disabled={!ok} style={{flex:1,background:"#e3b860",color:"#00132f",border:"none",borderRadius:10,padding:"10px 14px",fontSize:14,fontWeight:900,cursor:ok?"pointer":"not-allowed",opacity:ok?1:.5}}>{pl?"Zapisz":"Сохранить"}</button></div></div>;}
+// итог визита: продажа — всё; не продажа — обязательно написать почему
+function VzOutcome({pl,back,onSale,onNoSale}){const [no,setNo]=useState(false);
+  if(no)return <VzWhy pl={pl} q={pl?"Dlaczego nie doszło do sprzedaży? Opisz słowami":"Почему не продажа? Опишите словами"} back={()=>setNo(false)} onSave={onNoSale}/>;
+  return <><div style={{fontSize:13.5,color:"rgba(255,255,255,.8)",marginBottom:12}}>{pl?"Czym zakończyła się wizyta?":"Чем закончился визит?"}</div>
+    <div style={{display:"flex",gap:10}}><button onClick={onSale} style={vzBtn("#22c55e","#00132f")}>💰 {pl?"Sprzedaż":"Продажа"}</button><button onClick={()=>setNo(true)} style={vzBtn("rgba(227,184,96,.15)","#e3b860","1px solid rgba(227,184,96,.6)")}>{pl?"Bez sprzedaży":"Без продажи"}</button></div>
+    {back&&<button onClick={back} style={{marginTop:12,background:"transparent",border:"none",color:"rgba(255,255,255,.55)",fontSize:12.5,cursor:"pointer",textDecoration:"underline"}}>{pl?"← wizyta jeszcze trwa":"← визит ещё идёт"}</button>}</>;}
+// «Визит начался?» — через 10 минут после назначенного времени
+function VisitStartPopup({lead,lang,me,updateDb}){const pl=lang==="pl";const set=vzPatch(updateDb,lead,me);const key=vzKey(lead);
+  return <div style={vzBox}><div style={vzCard}>
+    <div style={{fontSize:40}}>🤝</div><div style={{fontSize:20,fontWeight:900,color:"#fff",margin:"6px 0 4px"}}>{pl?"Czy wizyta się zaczęła?":"Визит начался?"}</div>{vzHead(lead,pl)}
+    <div style={{display:"flex",gap:10}}><button onClick={()=>vzStart(updateDb,lead,me)} style={vzBtn("#22c55e","#00132f")}>✓ {pl?"Tak":"Да"}</button>
+      <button onClick={()=>set({visitStartKey:key,visitStartNo:{at:Date.now(),key}},`Визит в ${lead.visitTime||"12:00"} не начался`)} style={vzBtn("rgba(248,113,113,.15)","#f87171","1px solid rgba(248,113,113,.6)")}>✕ {pl?"Nie":"Нет"}</button></div>
+    <button onClick={()=>set({visitLateUntil:Date.now()+15*60000},"Клиент опаздывает на визит — спрошу ещё раз через 15 мин")} style={{...vzBtn("rgba(255,255,255,.07)","#fff","1px solid rgba(255,255,255,.25)"),width:"100%",marginTop:10}}>⏳ {pl?"Klient się spóźnia":"Клиент опаздывает"}</button>
+    {vzNote(pl)}</div></div>;}
+// «Закончить визит» → итог
+function VisitEndPopup({lead,lang,me,updateDb,onClose}){const pl=lang==="pl";const set=vzPatch(updateDb,lead,me);const mins=Math.max(1,Math.round((Date.now()-((lead.visitLive||{}).at||Date.now()))/60000));
+  const end=(res,why)=>{set(l=>({visitLive:{...(l.visitLive||{}),end:Date.now()},visitOutcome:{res,why:why||"",at:Date.now(),min:mins},visitAsked:vzKey(l)}),res==="sale"?`■ Визит закончен (${mins} мин): продажа`:`■ Визит закончен (${mins} мин): без продажи — ${why}`);onClose(res);};
+  return <div style={vzBox}><div style={vzCard}><div style={{fontSize:40}}>🏁</div><div style={{fontSize:20,fontWeight:900,color:"#fff",margin:"6px 0 4px"}}>{pl?"Koniec wizyty":"Визит закончен"}</div>{vzHead(lead,pl)}
+    <VzOutcome pl={pl} back={()=>onClose(null)} onSale={()=>end("sale")} onNoSale={w=>end("nosale",w)}/></div></div>;}
+// «Визит состоялся?» — через 12 часов, если визит так и не отметили
+function VisitAskPopup({lead,lang,me,updateDb}){const pl=lang==="pl";const [step,setStep]=useState("q");const set=vzPatch(updateDb,lead,me);const key=vzKey(lead);
+  const [nd,setNd]=useState("");const [nt,setNt]=useState(lead.visitTime||"12:00");
+  const done=(res,why)=>set(l=>({...vzTo55(l),visitAsked:key,visitOutcome:{res,why:why||"",at:Date.now()}}),res==="sale"?"Визит состоялся: да → оценка 5.5 · продажа":`Визит состоялся: да → оценка 5.5 · без продажи — ${why}`);
+  const cancel=why=>set({visitAsked:key,visitNoShow:{at:Date.now(),why,date:lead.visitDate,kind:"cancel"}},`Визит отменён (${isoToDot(lead.visitDate)}): ${why}`);
+  const move=()=>{if(!nd||nd<getToday())return;set({visitDate:nd,visitTime:nt||"12:00",visitBackfilled:false,visitConfirmed:null,visitConfNo:null,visitConfKey:null,visitAsked:null,visitStartKey:null,visitStartNo:null,visitLateUntil:null,visitLive:null,visitOutcome:null,visitNoShow:null},`Визит перенесён: ${isoToDot(lead.visitDate)} ${lead.visitTime||"12:00"} → ${isoToDot(nd)} ${nt||"12:00"}`);};
+  return <div style={vzBox}><div style={vzCard}>
+    <div style={{fontSize:40}}>🏠</div><div style={{fontSize:20,fontWeight:900,color:"#fff",margin:"6px 0 4px"}}>{pl?"Czy wizyta się odbyła?":"Визит состоялся?"}</div>{vzHead(lead,pl)}
+    {step==="q"&&<div style={{display:"flex",gap:8}}><button onClick={()=>setStep("yes")} style={vzBtn("#22c55e","#00132f")}>✓ {pl?"Tak":"Да"}</button>
+      <button onClick={()=>setStep("cancel")} style={vzBtn("rgba(248,113,113,.15)","#f87171","1px solid rgba(248,113,113,.6)")}>✕ {pl?"Odwołana":"Отмена"}</button>
+      <button onClick={()=>setStep("move")} style={vzBtn("rgba(96,165,250,.15)","#93c5fd","1px solid rgba(96,165,250,.6)")}>↻ {pl?"Przełożona":"Перенос"}</button></div>}
+    {step==="yes"&&<VzOutcome pl={pl} back={()=>setStep("q")} onSale={()=>done("sale")} onNoSale={w=>done("nosale",w)}/>}
+    {step==="cancel"&&<VzWhy pl={pl} q={pl?"Dlaczego wizyta została odwołana? Opisz słowami":"Почему отмена? Опишите словами"} back={()=>setStep("q")} onSave={cancel}/>}
+    {step==="move"&&<div style={{textAlign:"left"}}><div style={{fontSize:12.5,color:"#fff",fontWeight:800,marginBottom:6}}>{pl?"Na kiedy przełożona wizyta?":"На когда перенесли визит?"}</div>
+      <div style={{display:"flex",gap:8}}><input type="date" min={getToday()} value={nd} onChange={e=>setNd(e.target.value)} style={vzIn}/><input type="time" value={nt} onChange={e=>setNt(e.target.value)} style={{...vzIn,flex:"0 0 120px"}}/></div>
+      <div style={{display:"flex",gap:8,marginTop:10}}><button onClick={()=>setStep("q")} style={{background:"rgba(255,255,255,.08)",color:"#fff",border:"1px solid rgba(255,255,255,.2)",borderRadius:10,padding:"10px 14px",cursor:"pointer"}}>←</button>
+        <button onClick={move} disabled={!nd||nd<getToday()} style={{flex:1,background:"#e3b860",color:"#00132f",border:"none",borderRadius:10,padding:"10px 14px",fontSize:14,fontWeight:900,cursor:nd?"pointer":"not-allowed",opacity:nd&&nd>=getToday()?1:.5}}>{pl?"Zapisz nowy termin":"Сохранить новую дату"}</button></div>
+      <div style={{fontSize:11.5,color:"rgba(255,255,255,.5)",marginTop:8}}>{pl?"Wizyta trafi do kalendarza od nowa: potwierdzenie dzień wcześniej i pytanie o start.":"Визит заново встанет в календарь: подтверждение за сутки и вопрос о начале."}</div></div>}
+    {vzNote(pl)}</div></div>;}
+// Полоса «Визит идёт» с таймером и кнопкой «Закончить визит» + сегодняшние визиты, которые можно начать вручную (клиент пришёл раньше)
+function VisitLiveBar({leads,me,lang,updateDb}){const pl=lang==="pl";const [now,setNow]=useState(Date.now());const [endId,setEndId]=useState(null);const [msg,setMsg]=useState("");
+  useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),1000);return()=>clearInterval(id);},[]);
+  const mine=(leads||[]).filter(l=>l&&l.manager===me&&l.action!=="cancelled");const live=mine.filter(visitLiveOn);const today=getToday();
+  const soon=live.length?[]:mine.filter(l=>parseFloat(l.score)===5&&l.visitDate===today&&l.visitStartKey!==vzKey(l)&&now>=vzTs(l)-2*3600000).sort((a,b)=>String(a.visitTime||"").localeCompare(String(b.visitTime||"")));
+  const endLead=endId!=null?(leads||[]).find(l=>l.id===endId):null;const f2=n=>String(n).padStart(2,"0");
+  if(!live.length&&!soon.length&&!endLead&&!msg)return null;
+  return <>{endLead&&<VisitEndPopup lead={endLead} lang={lang} me={me} updateDb={updateDb} onClose={res=>{setEndId(null);if(res==="sale"){setMsg(pl?"Sprzedaż: oznacz ją w karcie leada (akcja «Sprzedaż» i kwota).":"Продажа: отметьте её в карточке лида (действие «Продажа» и сумма).");setTimeout(()=>setMsg(""),12000);}}}/>}
+    <div style={{position:"fixed",left:"50%",bottom:14,transform:"translateX(-50%)",zIndex:9000,display:"flex",flexDirection:"column",gap:8,alignItems:"center",maxWidth:"96vw"}}>
+      {msg&&<div style={{background:"#22c55e",color:"#00132f",borderRadius:12,padding:"10px 16px",fontSize:13.5,fontWeight:800,boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>{msg}</div>}
+      {live.map(l=>{const s=Math.max(0,Math.floor((now-l.visitLive.at)/1000));return <div key={l.id} style={{display:"flex",alignItems:"center",gap:12,flexWrap:"wrap",justifyContent:"center",background:"linear-gradient(165deg,#0a1a3a,#00132f)",border:"1px solid #22c55e",borderRadius:14,padding:"10px 14px",boxShadow:"0 10px 40px rgba(0,0,0,.6)"}}>
+        <span style={{width:10,height:10,borderRadius:"50%",background:"#22c55e",boxShadow:"0 0 12px #22c55e"}}/>
+        <span style={{color:"#22c55e",fontWeight:900,fontSize:13,letterSpacing:1}}>{pl?"WIZYTA TRWA":"ВИЗИТ ИДЁТ"}</span>
+        <span style={{color:"#fff",fontWeight:800,fontSize:14}}>{l.name||l.phone}{l.leadId?` · №${l.leadId}`:""}</span>
+        <span style={{color:"#e3b860",fontWeight:900,fontSize:18,fontVariantNumeric:"tabular-nums"}}>{f2(Math.floor(s/3600))}:{f2(Math.floor(s/60)%60)}:{f2(s%60)}</span>
+        <span style={{color:"rgba(255,255,255,.55)",fontSize:12}}>{pl?"od":"с"} {new Date(l.visitLive.at).toLocaleTimeString("pl-PL",{hour:"2-digit",minute:"2-digit"})}</span>
+        <button onClick={()=>setEndId(l.id)} style={{background:"#e3b860",color:"#00132f",border:"none",borderRadius:10,padding:"9px 14px",fontSize:13.5,fontWeight:900,cursor:"pointer"}}>■ {pl?"Zakończ wizytę":"Закончить визит"}</button></div>;})}
+      {soon.map(l=><div key={l.id} style={{display:"flex",alignItems:"center",gap:10,background:"rgba(10,26,58,.96)",border:"1px solid rgba(227,184,96,.55)",borderRadius:12,padding:"8px 12px",boxShadow:"0 10px 40px rgba(0,0,0,.5)"}}>
+        <span style={{color:"#e3b860",fontWeight:800,fontSize:13}}>🤝 {pl?"Wizyta dziś":"Визит сегодня"} {l.visitTime||"12:00"}</span><span style={{color:"#fff",fontSize:13}}>{l.name||l.phone}</span>
+        <button onClick={()=>vzStart(updateDb,l,me,true)} style={{background:"#22c55e",color:"#00132f",border:"none",borderRadius:9,padding:"7px 12px",fontSize:12.5,fontWeight:900,cursor:"pointer"}}>▶ {pl?"Zaczęła się":"Визит начался"}</button></div>)}
+    </div></>;}
+// Визиты → календарь CRM (а из него — в Google Календарь через gcal-sync): «Wizyta Менеджер / Клиент / телефон» на 1,5 часа
+// и «подтвердить визит» накануне в 12:00. События выводятся из лидов: перенесли или сняли визит — событие переедет или исчезнет само.
+function vzEventsPlan(leads,events,dead){const today=getToday();const tomb=new Set((dead||[]).map(String));const want=new Map();
+  const free=b=>{let id=b,n=1;while(tomb.has(id)){n++;id=`${b}-${n}`;}return id;};const add90=t=>{const [h,m]=String(t).split(":").map(Number);const x=Math.min(23*60+59,h*60+m+90);return `${String(Math.floor(x/60)).padStart(2,"0")}:${String(x%60).padStart(2,"0")}`;};
+  (leads||[]).forEach(l=>{if(!l||!l.visitDate||l.visitDate<today||l.action==="cancelled"||l.action==="sale")return;const sc=parseFloat(l.score)||0;if(sc<5||sc>=6)return;
+    const tm=/^\d{1,2}:\d{2}$/.test(l.visitTime||"")?l.visitTime.padStart(5,"0"):"12:00";const who=`${l.manager||"—"} / ${l.name||"—"} / ${l.phone||"—"}`;const desc=`Лид №${l.leadId||l.id}${l.source?` · ${l.source}`:""}`;
+    const a={id:free(`vz-${l.id}-${l.visitDate}-${tm}`),type:"visit",title:`Wizyta ${who}`,date:l.visitDate,time:tm,timeEnd:add90(tm),description:desc,manager:"",auto:"visit",lead:l.id};want.set(a.id,a);
+    const d=new Date(l.visitDate+"T12:00");d.setDate(d.getDate()-1);const cd=isoLocal(d);
+    if(cd>=today&&sc<5.5){const c={id:free(`vc-${l.id}-${l.visitDate}-${tm}`),type:"phone",title:`Potwierdzić wizytę: ${who} (${isoToDot(l.visitDate)} ${tm})`,date:cd,time:"12:00",timeEnd:"12:15",description:desc,manager:"",auto:"visit",lead:l.id};want.set(c.id,c);}});
+  const sig=e=>[e.title,e.date,e.time,e.timeEnd,e.description,e.type].join("|");let changed=false;const del=[];const seen=new Set();
+  const out=(events||[]).filter(e=>{if(!e||e.auto!=="visit")return true;if(want.has(e.id)){seen.add(e.id);return true;}if(e.date<today)return true;del.push(e.id);changed=true;return false;})
+    .map(e=>{if(!e||e.auto!=="visit"||!want.has(e.id))return e;const w=want.get(e.id);if(sig(e)===sig(w))return e;changed=true;return {...e,...w,updatedAt:Date.now()};});
+  want.forEach((w,id)=>{if(!seen.has(id)){out.push({...w,updatedAt:Date.now()});changed=true;}});
+  return changed?{events:out,del}:null;}
 
 // Тепловая карта дозвонов: все отметки «Контакт 1 / Контакт 2» по дню недели и часу
 function callAttempts(leads){const out=[];(leads||[]).forEach(l=>{let got1=false;(l.history||[]).forEach(h=>{const m=String((h&&h.action)||"").match(/^(Контакт|Kontakt) ([12]):.*→\s*(.+)$/);if(!m)return;const v=m[3].trim().toLowerCase();const ok=/^(есть|jest|да|tak)/.test(v)?1:/^(нет|brak|nie)/.test(v)?0:null;if(ok==null)return;const ms=parseHistMs(h.date);if(ms==null)return;if(m[2]==="1")got1=true;out.push({ms,ok,lang:l.clientLang||"pl",mgr:h.by||l.manager});});
@@ -13014,7 +13098,7 @@ function GarnoCRM(){
   const K=useCrewStore(!!db); // смены бригады и календарь монтажа: строка id=4
   useCrewSync(F,K); // закрытые смены → табели
   const [orderFocus,setOrderFocus]=useState(null);
-  const [jrOpen,setJrOpen]=useState(false);const [jrNote,setJrNote]=useState("");const [vaNow,setVaNow]=useState(Date.now());
+  const [jrOpen,setJrOpen]=useState(false);const [jrNote,setJrNote]=useState("");const [vaNow,setVaNow]=useState(Date.now());const vzSync=useRef(0);
   useEffect(()=>{const id=setInterval(()=>setVaNow(Date.now()),60000);return()=>clearInterval(id);},[]);
   const [seg,setSeg]=useState(()=>{try{return localStorage.getItem("garno_seg")||"kitchen";}catch{return "kitchen";}});const setSegS=v=>{setSeg(v);try{localStorage.setItem("garno_seg",v);}catch{}};
   const [kiosk,setKiosk]=useState(()=>typeof location!=="undefined"&&location.hash==="#tabel");
@@ -13031,6 +13115,10 @@ function GarnoCRM(){
   const [showAdd,setShowAdd]=useState(false);
   const [dwRules,setDwRules]=useState(false);const [waTest,setWaTest]=useState(false); // 🤖 тестовый чат Dawid «как в WhatsApp» (только DAWID_USERS)
   const [currentUser,setCurrentUser]=useState(()=>localStorage.getItem("garno_user")||null);
+  // визиты → события календаря CRM (и дальше в Google). Правило одно у всех клиентов, поэтому двое не запишут разное; не чаще раза в 20 с.
+  // Лиды вкладки «Dawid Leads» не участвуют (в календарь идёт их копия у менеджера).
+  useEffect(()=>{if(!db||!currentUser)return;if(Date.now()-vzSync.current<20000)return;if(!vzEventsPlan(db.leads,db.events,db.deletedEventIds))return;vzSync.current=Date.now();
+    updateDb(p=>{const q=vzEventsPlan((p.leads||[]).filter(l=>!isDwL(l)),p.events,p.deletedEventIds);return q?{...p,events:q.events,deletedEventIds:[...new Set([...(p.deletedEventIds||[]),...q.del])]}:p;},true);gcalPoke();},[db,vaNow]);
   const [theme,setTheme]=useState(()=>localStorage.getItem("garno_theme")||"dark");
 
   // Apply theme globally
@@ -13268,7 +13356,8 @@ function GarnoCRM(){
   const isMgrUser=MANAGERS.includes(currentUser);
   const jrInfo=isMgrUser?jrList(leads,currentUser,vaNow):{cy:jrCycle(vaNow),items:[]};
   const vaLead=isMgrUser?leads.find(l=>l.manager===currentUser&&visitAskDue(l,vaNow))||null:null;
-  const vcLead=isMgrUser&&!vaLead?leads.filter(l=>l.manager===currentUser&&visitConfDue(l,vaNow)).sort((a,b)=>`${a.visitDate}${a.visitTime}`<`${b.visitDate}${b.visitTime}`?-1:1)[0]||null:null;
+  const vsLead=isMgrUser&&!vaLead?leads.find(l=>l.manager===currentUser&&visitStartDue(l,vaNow))||null:null;
+  const vcLead=isMgrUser&&!vaLead&&!vsLead?leads.filter(l=>l.manager===currentUser&&visitConfDue(l,vaNow)).sort((a,b)=>`${a.visitDate}${a.visitTime}`<`${b.visitDate}${b.visitTime}`?-1:1)[0]||null:null;
   const jrBtn=isMgrUser&&jrInfo.items.length>0?<button onClick={()=>setJrOpen(true)} title={lang==="pl"?"Dziennik domykania":"Журнал дожимов"} style={{background:jrInfo.cy.control?"rgba(248,113,113,.16)":"rgba(227,184,96,.14)",border:`1px solid ${jrInfo.cy.control?"rgba(248,113,113,.7)":"rgba(227,184,96,.6)"}`,color:jrInfo.cy.control?"#f87171":"#e3b860",borderRadius:10,padding:"6px 11px",fontSize:12.5,fontWeight:900,cursor:"pointer",whiteSpace:"nowrap"}}>📒 {jrInfo.items.length}</button>:null;
   // Продукт в метриках: кухни и Blaty считаются раздельно (переключатель над дашбордом и центром продаж)
   const _srcL=domainsState&&domainsState.length?domainsState:normDoms(SOURCES);
@@ -13457,7 +13546,9 @@ function GarnoCRM(){
       {jrOpen&&<DzJournal leads={leads} me={currentUser} lang={lang} updateDb={updateDb} onOpenLead={(l,note)=>{setJrOpen(false);setSelLead(l);if(note){setJrNote(note);setTimeout(()=>setJrNote(""),7000);}}} onClose={(forced)=>{setJrOpen(false);if(forced){try{localStorage.setItem("garno_jr_masc_"+currentUser,new Date().toISOString().slice(0,7));}catch{}}}}/>}
       {!jrOpen&&jrInfo.items.length>0&&jrInfo.cy.control&&(()=>{try{return localStorage.getItem("garno_jr_masc_"+currentUser)===new Date().toISOString().slice(0,7);}catch{return false;}})()&&<JournalMascot lang={lang} count={jrInfo.items.length} onOpen={()=>setJrOpen(true)}/>}
       {!jrOpen&&vaLead&&<VisitAskPopup key={vaLead.id} lead={vaLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
-      {!jrOpen&&!vaLead&&vcLead&&<VisitConfirmPopup key={"vc"+vcLead.id} lead={vcLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
+      {!jrOpen&&!vaLead&&vsLead&&<VisitStartPopup key={"vs"+vsLead.id} lead={vsLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
+      {isMgrUser&&<VisitLiveBar leads={leads} me={currentUser} lang={lang} updateDb={updateDb}/>}
+      {!jrOpen&&!vaLead&&!vsLead&&vcLead&&<VisitConfirmPopup key={"vc"+vcLead.id} lead={vcLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
       {penWarn.length>0&&<div style={{position:"fixed",right:16,bottom:16,zIndex:9500,width:360,maxWidth:"calc(100vw - 32px)",background:"#1a1405",border:"1px solid #f59e0b",borderRadius:14,boxShadow:"0 14px 40px rgba(0,0,0,.6)",padding:"12px 14px"}}>
         <div style={{display:"flex",alignItems:"center",marginBottom:6}}><b style={{color:"#f59e0b",fontSize:13.5,flex:1}}>⚠ {lang==="pl"?"Zaraz punkty karne":"Скоро штрафные баллы"}</b><button onClick={()=>setPenWarn([])} style={{background:"none",border:"none",color:"#aaa",cursor:"pointer",fontSize:16}}>✕</button></div>
         {penWarn.map(w=>{const R=PEN_RULES[w.kind];const lead=(db.leads||[]).find(l=>l.id===w.leadId);return <div key={w.id} onClick={()=>{if(lead){setSelLead(lead);setPenWarn(x=>x.filter(y=>y.id!==w.id));}}} style={{padding:"7px 0",borderTop:"1px solid rgba(245,158,11,.25)",cursor:"pointer",fontSize:12.5,color:"#fff",lineHeight:1.4}}>
