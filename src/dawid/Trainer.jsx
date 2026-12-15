@@ -3,9 +3,9 @@
 // Dawid предлагает общее правило (принять → «✍️ Правки Dawid», действует на все кухни) →
 // «Экзамен» пересчитывает все кухни с правильной ценой и копит историю точности.
 // Всё, что знает CRM (хранилище, база, расчёт, окна), приходит пропом deps из App.jsx (DwTrainTab).
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { TRAIN_ROW, trainNorm, newCase, priceNum, calcTotal, stripCalc, diffPct, diffLevel, examStats, examCases,
-  lastExamRes, addExam, upsertCase, patchCase, removeCase, addProposal, setProposal, pseudoLead, examCost, tid,
+  lastExamRes, addExam, upsertCase, patchCase, removeCase, addProposal, setProposal, pseudoLead, examCost, tid, crmCandidates, caseFromLead,
   SHAPES, formOf, formNorm, formSame, formOk, calcParams } from "./trainer-core.js";
 
 const LVL = { ok: "#4ade80", warn: "#f6c453", bad: "#f87171", none: "#94a3b8" };
@@ -82,6 +82,7 @@ export default function DawidTrainer({ deps }) {
             <button onClick={() => setSel("new")} style={{ ...S.btn(true), flex: 1 }}>＋ {L("Новая кухня", "Nowa kuchnia")}</button>
             <button onClick={() => setExam(true)} style={S.btn(false)}>▶ {L("Экзамен", "Egzamin")}</button>
           </div>
+          {deps.leads ? <button onClick={() => setSel("crm")} style={{ ...S.btn(false), width: "100%" }}>📥 {L("Взять кухни из CRM", "Weź kuchnie z CRM")}</button> : null}
           {last ? <div style={{ fontSize: 11.5, color: T.muted }}>{L("Последний экзамен", "Ostatni egzamin")} {when(last.at, pl)}: <b style={{ color: T.text }}>{last.in10}/{last.done}</b> {L("в ±10%", "w ±10%")}{last.medAbs != null ? ` · ${L("медиана", "mediana")} ${last.medAbs}%` : ""}</div> : null}
         </div>
         <div style={{ display: "flex", flexDirection: "column", gap: 6, maxHeight: "62vh", overflowY: "auto" }}>
@@ -99,7 +100,8 @@ export default function DawidTrainer({ deps }) {
         </div>
       </div>
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-        {sel === "new" ? <NewCase deps={deps} S={S} L={L} commit={commit} onCreated={id => { setAuto(id); setSel(id); }} onCancel={() => setSel(null)} />
+        {sel === "crm" ? <CrmImport deps={deps} S={S} L={L} data={data} commit={commit} onDone={() => { setSel(null); setExam(true); }} onCancel={() => setSel(null)} />
+          : sel === "new" ? <NewCase deps={deps} S={S} L={L} commit={commit} onCreated={id => { setAuto(id); setSel(id); }} onCancel={() => setSel(null)} />
           : cur ? <CaseView key={cur.id} c={cur} deps={deps} S={S} L={L} commit={commit} autoRun={auto === cur.id} onAutoDone={() => setAuto(null)} onDeleted={() => setSel(null)} />
           : <div style={{ ...S.box, color: T.muted, fontSize: 13, lineHeight: 1.6 }}>
               <div style={{ fontSize: 14, fontWeight: 800, color: T.text }}>{L("Как это работает", "Jak to działa")}</div>
@@ -112,6 +114,44 @@ export default function DawidTrainer({ deps }) {
       {exam && <ExamPanel data={data} deps={deps} S={S} L={L} commit={commit} onClose={() => setExam(false)} />}
     </div>
   );
+}
+
+// ── «Взять кухни из CRM»: лиды с фото клиента и просчётом менеджера → учебные кухни, правильная цена = цена менеджера ──
+function CrmImport({ deps, S, L, data, commit, onDone, onCancel }) {
+  const { T } = deps;
+  const all = useMemo(() => crmCandidates(deps.leads, data.cases), [deps.leads, data.cases]);
+  const [pick, setPick] = useState(() => new Set(all.slice(0, 15).map(x => String(x.id))));
+  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const tog = id => setPick(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
+  const go = async () => {
+    const chosen = all.filter(x => pick.has(String(x.id))); if (!chosen.length) return;
+    setBusy(true); setErr("");
+    try { await commit(s => chosen.reduce((st, x) => upsertCase(st, caseFromLead(x, deps.me)), s)); onDone(); }
+    catch (e) { setErr(String(e.message || e)); setBusy(false); }
+  };
+  const td = { padding: "6px 8px", borderBottom: `1px solid ${T.border}`, fontSize: 12, color: T.text, verticalAlign: "middle" };
+  return <div style={{ ...S.box, gap: 10 }}>
+    <div style={{ fontSize: 15, fontWeight: 800, color: T.text }}>📥 {L("Кухни из CRM", "Kuchnie z CRM")}</div>
+    <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{L(`Лиды, где есть фото или план клиента и просчёт менеджера: ${all.length}. Отмеченные станут учебными кухнями — правильная цена = цена менеджера (цены из заметок Dawid не увидит). Потом сразу откроется экзамен: Dawid посчитает их заново, и ты увидишь разницу с менеджером по каждой.`,
+      `Leady ze zdjęciem lub planem klienta i wyceną menedżera: ${all.length}. Zaznaczone staną się kuchniami treningowymi — właściwa cena = cena menedżera. Potem otworzy się egzamin.`)}</div>
+    {!all.length ? <div style={{ fontSize: 12.5, color: T.muted }}>{L("Подходящих лидов нет (или все уже взяты).", "Brak pasujących leadów (albo wszystkie już wzięte).")}</div>
+      : <div style={{ maxHeight: "55vh", overflowY: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
+        {all.map(x => { const id = String(x.id), on = pick.has(id);
+          return <tr key={id} onClick={() => tog(id)} style={{ cursor: "pointer", background: on ? "rgba(227,184,96,.08)" : "transparent" }}>
+            <td style={{ ...td, width: 26 }}><input type="checkbox" readOnly checked={on} /></td>
+            <td style={td}><b>{x.name || "—"}</b> <span style={{ color: T.muted }}>#{x.leadId || x.id}</span></td>
+            <td style={{ ...td, color: T.muted }}>📎 {x.files}</td>
+            <td style={{ ...td, whiteSpace: "nowrap" }}>{deps.fmtM(x.price)}</td>
+            <td style={{ ...td, color: T.muted }}>{x.by}{x.at ? " · " + when(x.at, deps.pl) : ""}</td>
+          </tr>; })}
+      </tbody></table></div>}
+    <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+      <button disabled={busy || !pick.size} onClick={go} style={{ ...S.btn(true), opacity: busy || !pick.size ? .55 : 1 }}>{busy ? "…" : L(`Создать ${pick.size} учебных кухонь → экзамен`, `Utwórz ${pick.size} kuchni → egzamin`)}</button>
+      <button onClick={onCancel} style={S.btn(false)}>{L("Отмена", "Anuluj")}</button>
+      <span style={{ fontSize: 11.5, color: T.muted }}>{L("отмечено", "zaznaczono")}: {pick.size}</span>
+      {err && <span style={{ fontSize: 12, color: LVL.bad }}>{err}</span>}
+    </div>
+  </div>;
 }
 
 function Thumb({ f, T, url, onRemove }) {
@@ -256,10 +296,10 @@ function CaseView({ c, deps, S, L, commit, autoRun, onAutoDone, onDeleted }) {
     } catch (e) { setSt({ busy: false, step: "", err: L("Не загрузилось: ", "Nie wysłano: ") + (e.message || e), note: "" }); }
   };
   usePaste(fs => { if (!st.busy && !open) addFiles(fs); });   // окно просчёта открыто — вставка его, не наша
-  const delFile = f => commit(s => patchCase(s, c.id, x => ({ files: (x.files || []).filter(y => y.path !== f.path) }))).then(() => deps.delFile(f.path)).catch(fail);
+  const delFile = f => commit(s => patchCase(s, c.id, x => ({ files: (x.files || []).filter(y => y.path !== f.path) }))).then(() => { if (!f.ref) deps.delFile(f.path); }).catch(fail);   // фото настоящего лида не удаляем
   const delCase = async () => {
     if (!window.confirm(L(`Удалить учебную кухню «${c.name}»? Файлы тоже удалятся.`, `Usunąć kuchnię «${c.name}»? Pliki też zostaną usunięte.`))) return;
-    try { await commit(s => removeCase(s, c.id)); (c.files || []).forEach(f => deps.delFile(f.path)); onDeleted(); } catch (e) { fail(e); }
+    try { await commit(s => removeCase(s, c.id)); (c.files || []).filter(f => !f.ref).forEach(f => deps.delFile(f.path)); onDeleted(); } catch (e) { fail(e); }
   };
   const putCalc = nc => { const { sketchNew, ...k } = nc || {}; const t = deps.totals(k);
     return commit(s => patchCase(s, c.id, { calc: stripCalc({ ...k, total: t.total, totalDisc: t.totalDisc, disc: t.disc }), calcAt: Date.now() })).catch(fail); };

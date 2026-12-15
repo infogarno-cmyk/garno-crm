@@ -7003,10 +7003,11 @@ function LeadCalcs({lead,lang,onOpen,onKP,onDup,onDel}){
 }
 
 // 🎓 Тренажёр просчёта Dawid: зависимости CRM для src/dawid/Trainer.jsx. Видно только DAWID_USERS (вкладка в LeadsSection).
-function DwTrainTab({lang,currentUser}){
+function DwTrainTab({lang,currentUser,leads:l1,dwLeads:l2}){
   const pl=lang==="pl";
+  const leads=useMemo(()=>[...(l1||[]),...(l2||[])],[l1,l2]);
   const deps=useMemo(()=>({T:C,pl,me:currentUser,fmtM,
-    upload:f=>uploadLeadFile("_dwtrain",f),fileUrl:leadFileUrl,delFile:deleteLeadFile,rowRead,rowWrite:rowWriteCAS,totals:calcTotals,ruleAdd:dwRuleAdd,
+    leads:leads||[],upload:f=>uploadLeadFile("_dwtrain",f),fileUrl:leadFileUrl,delFile:deleteLeadFile,rowRead,rowWrite:rowWriteCAS,totals:calcTotals,ruleAdd:dwRuleAdd,
     calcRun:async(lead,onStep)=>{const ctx={CALC_BY_CODE,calcPriceOf,planWalls,planBad,calcTotals};
       const r=await askDawid({lead,leadFileUrl,auth:SB_HDR.Authorization,term:"",fresh:true,onStep});
       const meta={model:r.model,files:r.files,source:"api"};
@@ -7015,7 +7016,7 @@ function DwTrainTab({lang,currentUser}){
     renderCalc:p=><CalcModal lead={p.lead} calc={p.calc} fresh={true} noFix={true} saveLabel={pl?"Zapisz w kuchni treningowej":"Сохранить в учебную кухню"} lang={lang} currentUser={currentUser} onSave={p.onSave} onClose={p.onClose} onKP={null}/>,
     renderFix:p=><DawidFixBox c={p.c} lead={p.lead} me={currentUser} pl={pl} fmtM={fmtM} tot={p.tot} propose={true} onProposal={p.onProposal} onDone={p.onDone}/>,
     renderTab:p=><DawidTab c={p.c} tot={p.tot} T={C} fmtM={fmtM} pl={pl}/>,
-  }),[lang,currentUser,C]);
+  }),[lang,currentUser,C,leads]);
   if(!dawidOK(currentUser))return null;
   return <DawidTrainer deps={deps}/>;
 }
@@ -7040,7 +7041,7 @@ function LeadsSection(props){
         :tab==="duty"?<DutyMode abTests={props.abTests||[]} leads={props.leads} updateDb={props.updateDb} t={t} mgr={props.mgr} currentUser={props.currentUser} lang={props.lang} ldp={props.ldp||{}} onOpen={props.onOpen}/>
         :tab==="visits"?<VisitsPanel leads={props.leads} updateDb={props.updateDb} t={t} mgr={props.mgr} search={props.search} onOpen={props.onOpen}/>
         :tab==="dawidLeads"?(props.dwOn?<LeadsPage {...props} leads={props.dwLeads||[]} mgr="all"/>:<LeadsPage {...props}/>)
-        :tab==="dwTrain"?(props.dwOn?<DwTrainTab lang={props.lang} currentUser={props.currentUser}/>:<LeadsPage {...props}/>)
+        :tab==="dwTrain"?(props.dwOn?<DwTrainTab lang={props.lang} currentUser={props.currentUser} leads={props.leads} dwLeads={props.dwLeads}/>:<LeadsPage {...props}/>)
         :<DozhimMode leads={props.leads} updateDb={props.updateDb} currentUser={props.currentUser} onOpen={props.onOpen} lang={props.lang}/>}
     </div>
   );

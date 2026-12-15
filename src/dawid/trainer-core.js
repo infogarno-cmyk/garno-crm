@@ -40,11 +40,36 @@ export function newCase({ by, name, notes, lang, files, target, form, at } = {})
     id: tid(), at: t, by: by || "—",
     name: String(name || "").trim() || "Кухня " + new Date(t).toLocaleString("ru-RU", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }),
     notes: String(notes || ""), lang: lang || "pl",
-    files: (files || []).map(f => ({ path: f.path, name: f.name || "plik", type: f.type || "", size: f.size || 0, at: f.at || t })),
+    files: (files || []).map(f => ({ path: f.path, name: f.name || "plik", type: f.type || "", size: f.size || 0, at: f.at || t, ...(f.ref ? { ref: true } : {}) })),   // ref: файл настоящего лида — не удалять
     target: p ? { price: p, src: target.src || "manager" } : null,
     form: formNorm(form),
     calc: null, proposals: [],
   };
+}
+
+// ── кухни из CRM: лиды с фото/PDF клиента и просчётом менеджера → учебные кухни (правильная цена = цена менеджера) ──
+const isKitchenFile = f => f && f.path && (/^image\/|application\/pdf/.test(f.type || "") || /\.(jpe?g|png|webp|gif|pdf)$/i.test(f.name || f.path || ""));
+const isDawidCalc = c => !c || c.by === "Dawid" || c.auto || /Dawid|🤖/.test(String(c.name || ""));
+// цена менеджера не должна попасть Dawid: строки заметок с суммами в злотых убираем
+export const stripPrices = s => String(s || "").split("\n").filter(l => !/\d[\d\s.,]{2,}\s*(zł|zl|pln|злот|зл\b)/i.test(l) && !/(wycen|cena|ціна|цена|kwota|оферт|КП)\s*[:\-–]?\s*\d/i.test(l)).join("\n").trim();
+export function crmCandidates(leads, cases) {
+  const done = new Set((cases || []).map(c => c.fromLead && String(c.fromLead.id)).filter(Boolean));
+  const out = [];
+  for (const l of leads || []) {
+    if (!l || done.has(String(l.id))) continue;
+    const files = (l.files || []).filter(isKitchenFile);
+    if (!files.length) continue;
+    const mc = (l.calcs || []).filter(c => !isDawidCalc(c) && calcTotal(c)).sort((a, b) => (+(b.updatedAt || b.at) || 0) - (+(a.updatedAt || a.at) || 0))[0];
+    if (!mc) continue;
+    out.push({ id: l.id, leadId: l.leadId, name: l.name || "", files: files.length, price: calcTotal(mc), by: mc.by || "", calcName: mc.name || "", at: +(mc.updatedAt || mc.at) || 0, lead: l, calc: mc });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+export function caseFromLead(cand, by) {
+  const l = cand.lead;
+  const c = newCase({ by, name: `${l.name || "Клиент"} · CRM #${l.leadId || l.id}`, notes: stripPrices(l.notes), lang: l.clientLang === "pl" ? "pl" : l.clientLang || "pl",
+    files: (l.files || []).filter(isKitchenFile).map(f => ({ ...f, ref: true })), target: { price: cand.price, src: "manager" } });
+  return { ...c, fromLead: { id: l.id, leadId: l.leadId || "", by: cand.by, calcName: cand.calcName } };
 }
 
 export function calcTotal(calc) {
