@@ -6,7 +6,8 @@
 // v7 (14.12): сборка как у менеджеров (86 просчётов CRM + переписки): под мойкой шкаф с ящиком См-60AiS, под духовкой — ящик С-60DiS,
 // шкафов с 3 ящиками ≈ 1 на 1,6 м низа (от 1 до 5), LED 1 полоса, по умолчанию встроенный холодильник и духовка в пенале.
 
-export const DAWID_VERSION = 8;   // v7 (14.12): сборка как у менеджеров — ящик под мойкой и духовкой, шкафы с ящиками по длине низа, LED, духовка в пенале по умолчанию
+export const DAWID_VERSION = 9;   // v9 (15.12): камень 1800 zł/м (мин. 4500), МДФ/акрил/лак → K3, ручки 600 — по разбору экзамена с менеджерами
+// v8:   // v7 (14.12): сборка как у менеджеров — ящик под мойкой и духовкой, шкафы с ящиками по длине низа, LED, духовка в пенале по умолчанию
 // v6:   // v6 (13.12): стена колонн / полуостров / сторона угла, состав «слева направо» из чтения, сверка с клиентом, кухня без плиты не выходит
 export const DAWID_VERSION_PREV = 5;   // v5: верх на всю длину стен, высота потолка из чтения, проверка цены по длине кухни
 
@@ -27,6 +28,9 @@ export const RULES = {
   bokTall: 600, bokLow: 200,              // владелец 30.11: бок пенала 600, конец ряда 200
   fridgeSidePanels: 2000,                   // отдельностоящий холодильник в нише
   blatPerM: 450,                            // оценка, проверить
+  stonePerM: 1800, stoneMin: 4500,          // 15.12: каменная столешница (кварц/конгломерат/спек), как у менеджеров (avant 1004, «столешка камінь»)
+  premiumCat: 3,                            // 15.12: МДФ / акрил / лак / fenix / шпон — вся кухня по K3 (как Mateusz)
+  handles: 600,                             // 15.12: ручки — у менеджеров в 5 кухнях из 7 (0 — не добавлять)
   led: 700,                                 // как у менеджеров: LED 1 полоса (0 — не считать, клиент просит — флаг)
   kisMax: 5,                                // шкафов с 3 ящиками не больше 5 на кухню
   kisPerCm: 160,                            // как у менеджеров: 1 шкаф с 3 ящиками на 1,6 м низа (0 — ровно kisMax)
@@ -421,14 +425,21 @@ function buildOne(P, ctx, meta, params) {
   if (ups) log.push(`Верх до потолка: ${ups} шкафов HN (высокий верхний 1150 — один шкаф, без антресоли; антресоли только над пеналами)${P.ceiling ? `, потолок ${P.ceiling} см` : ""}`);
 
   // ── 8. Доп. позиции ────────────────────────────────────────────────────────
+  const CAT = P.fronts === "premium" ? RULES.premiumCat : RULES.cat;
+  if (CAT !== RULES.cat) {
+    items.forEach(it => { if (it.pm) return; it.cat = CAT; it.price = ctx.calcPriceOf(it.code, CAT); });
+    log.push(`Фасады МДФ / акрил / лак — вся кухня по категории K${CAT}`);
+    flags.push(`Фасады не ламинат — посчитано по K${CAT}, материал уточнить у клиента`);
+  }
   const N = items.length;                                     // шкафы (посудомойка и боковины не считаются)
   const tallN = items.filter(x => x.zone === "tall" && x.g !== "ant").length;
   const blatRun = items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0) + (dw && sinkDone ? dw : 0);
-  const blat = P.countertop === "stone" ? 0 : r100(blatRun / 100 * RULES.blatPerM);
-  if (P.countertop === "stone") log.push("Камень по акции — обычная столешница 0, камень менеджер добавляет отдельно");
+  const blat = P.countertop === "stone" ? Math.max(RULES.stoneMin, r100(blatRun / 100 * RULES.stonePerM)) : r100(blatRun / 100 * RULES.blatPerM);
+  if (P.countertop === "stone") { log.push(`Камень ≈ ${RULES.stonePerM} zł/м × ${(blatRun / 100).toFixed(1)} м (мин. ${RULES.stoneMin}) = ${blat}`); flags.push(`Каменная столешница ${blat} zł — оценка, цену камня уточнить по цвету`); }
   else { log.push(`Столешница ≈ ${RULES.blatPerM} zł/м × ${(blatRun / 100).toFixed(1)} м = ${blat}`); flags.push(`Столешница ${blat} zł — оценка (${RULES.blatPerM} zł/м), проверить`); }
   if (P.countertop === "wood") flags.push("Клиент хочет деревянную столешницу — цену поставить вручную");
   if (dw && sinkDone) addCustom(`Zmywarka ${dw} (zabudowa)`, RULES.zmywarka);
+  if (RULES.handles > 0) { addCustom("Uchwyty", RULES.handles); log.push(`Ручки ${RULES.handles} (как у менеджеров)`); }
   // боковина на открытом конце нижнего ряда (если там не пенал)
   W.forEach((w, i) => {
     const lows = items.filter(x => x.wall === i && x.zone === "low"); if (!lows.length) return;
@@ -444,9 +455,9 @@ function buildOne(P, ctx, meta, params) {
       ((P.walls[i].windows || []).length || (P.walls[i].uppers === false && P.walls[i].kind === "wall" && L && Math.abs(L - w.len) <= 30)));
     if (sillDup) log.push(`${nm}: над нижними шкафами у окна — уже в столешнице ряда`);
     else if ((f.type === "bar_overhang" || f.type === "sill_countertop") && L) {
-      const sum = P.countertop === "stone" ? 0 : r100(L / 100 * RULES.blatPerM);
+      const sum = r100(L / 100 * (P.countertop === "stone" ? RULES.stonePerM : RULES.blatPerM));
       addCustom(f.type === "bar_overhang" ? `Blat: nadstawka barowa ${Math.round(L)} cm` : `Blat: parapet ${Math.round(L)} cm`, sum + (f.type === "bar_overhang" ? RULES.bokLow : 0));
-      log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}${P.countertop === "stone" ? " (камень — менеджер добавляет к камню)" : ""}`);
+      log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}${P.countertop === "stone" ? " (камень)" : ""}`);
     } else if (f.type === "open_shelf" && L) {
       const m2 = Math.round(L / 100 * RULES.shelfDepthM * f.qty * 100) / 100;
       addCustom(`Półka (ukryty montaż) ${f.qty}× ${Math.round(L)} cm`, r100(m2 * RULES.shelfPerM2));
@@ -487,7 +498,7 @@ function buildOne(P, ctx, meta, params) {
   if (fillers) log.push(`Бленды закрывают ${fillers} узких промежутк${fillers === 1 ? "ок" : "а"}`);
 
   const calc = {
-    id: Date.now(), name: `Dawid · ${meta.label || `${P.shape} ${P.walls.map(w => Math.round(w.len)).join("×")}${P.island ? " + wyspa" : ""}`}`, cat: RULES.cat, items, extras, custom, nonstd: [], discount: "",
+    id: Date.now(), name: `Dawid · ${meta.label || `${P.shape} ${P.walls.map(w => Math.round(w.len)).join("×")}${P.island ? " + wyspa" : ""}`}`, cat: CAT, items, extras, custom, nonstd: [], discount: "",
     notes: `🤖 Dawid: ${P.summary || ""}`.trim(), plan,
     dawid: {
       v: DAWID_VERSION, at: Date.now(), model: meta.model || null, source: meta.source || "api",
@@ -622,6 +633,7 @@ export function normalizeParams(p) {
     tallEnd: p.tall_end === "start" || p.tall_end === "end" ? p.tall_end : null,
     ceiling: num(p.ceiling_cm) >= 220 && num(p.ceiling_cm) <= 400 ? num(p.ceiling_cm) : null,
     led: !!p.led, countertop: ["standard", "stone", "wood", "unknown"].includes(p.countertop) ? p.countertop : "unknown",
+    fronts: ["laminate", "premium", "unknown"].includes(p.fronts) ? p.fronts : "unknown",
     summary: String(p.summary || ""), assumptions: Array.isArray(p.assumptions) ? p.assumptions.map(String) : [],
     questions: Array.isArray(p.questions) ? p.questions.map(String) : [], confidence: p.confidence || null,
     grew,
@@ -655,6 +667,7 @@ export function normalizeParams(p) {
 
 // ── запасной вариант без ИИ: разбор строки заявки с калькулятора ─────────────
 // «W kształcie litery U · 500 × 300 × 200 · Płyta wiórowa · … | W zabudowie»
+const PREMIUM_RE = /(\bmdf\b|мдф|akryl|акрил|lakier|лак(?:ов|ир|\s|,|\.|$)|fenix|феникс|fornir|шпон|frezowan|фрезеров)/i;
 export function paramsFromNotes(notes) {
   const t = String(notes || "").replace(/\*\*/g, "");
   const head = t.split(/\n/).slice(0, 3).join(" ");
@@ -681,7 +694,8 @@ export function paramsFromNotes(notes) {
     shape, walls, island: island ? { len_cm: (() => { const w = head.match(/(?:wysp\w*|остр\w*)\s*(\d{2,3})/i); return w && +w[1] >= 60 ? +w[1] : 120; })(), hob: false, sink: false } : null,
     sink: { wall: need > 1 ? 1 : 0 }, hob: { wall: 0 },
     fridge: freeSt ? "freestanding" : "built_in", oven: "column", dishwasher_cm: 60, led: false,   // как у менеджеров: встроенный холодильник и духовка в пенале
-    countertop: /(kwarc|kamie|кварц|камін|камен|spiek)/i.test(head) ? "stone" : /(drewn|дерев)/i.test(head) ? "wood" : "unknown",
+    countertop: /(kwarc|kamie|кварц|камін|камен|spiek|konglomerat|конгломерат)/i.test(head) ? "stone" : /(drewn|дерев)/i.test(head) ? "wood" : "unknown",
+    fronts: PREMIUM_RE.test(head) ? "premium" : "unknown",
     summary: `Разбор строки заявки без анализа фото: ${head.slice(0, 160)}`,
     assumptions: ["Фото и планы не анализировались (ИИ недоступен) — расстановка по умолчанию", freeSt ? "Холодильник отдельностоящий" : "Холодильник встроенный, духовка в пенале — как обычно у менеджеров"],
     questions: ["Подтвердите длины стен и где вывод воды"], confidence: "low",

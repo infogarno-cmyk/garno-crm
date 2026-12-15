@@ -52,6 +52,13 @@ const isKitchenFile = f => f && f.path && (/^image\/|application\/pdf/.test(f.ty
 const isDawidCalc = c => !c || c.by === "Dawid" || c.auto || /Dawid|🤖/.test(String(c.name || ""));
 // цена менеджера не должна попасть Dawid: строки заметок с суммами в злотых убираем
 export const stripPrices = s => String(s || "").split("\n").filter(l => !/\d[\d\s.,]{2,}\s*(zł|zl|pln|злот|зл\b)/i.test(l) && !/(wycen|cena|ціна|цена|kwota|оферт|КП)\s*[:\-–]?\s*\d/i.test(l)).join("\n").trim();
+// Основной просчёт менеджера: самый свежий, где есть шкафы (≥3 строк каталога). Отдельный просчёт «только столешница»
+// или допзаказ шкафов не содержит — его берём, только если других нет.
+const newest = (a, b) => (+(b.updatedAt || b.at) || 0) - (+(a.updatedAt || a.at) || 0);
+export function mainCalc(l) {
+  const all = (l && l.calcs || []).filter(c => !isDawidCalc(c) && calcTotal(c)).sort(newest);
+  return all.find(c => (c.items || []).length >= 3) || all[0] || null;
+}
 export function crmCandidates(leads, cases) {
   const done = new Set((cases || []).map(c => c.fromLead && String(c.fromLead.id)).filter(Boolean));
   const out = [];
@@ -59,7 +66,7 @@ export function crmCandidates(leads, cases) {
     if (!l || done.has(String(l.id))) continue;
     const files = (l.files || []).filter(isKitchenFile);
     if (!files.length) continue;
-    const mc = (l.calcs || []).filter(c => !isDawidCalc(c) && calcTotal(c)).sort((a, b) => (+(b.updatedAt || b.at) || 0) - (+(a.updatedAt || a.at) || 0))[0];
+    const mc = mainCalc(l);
     if (!mc) continue;
     out.push({ id: l.id, leadId: l.leadId, name: l.name || "", files: files.length, price: calcTotal(mc), by: mc.by || "", calcName: mc.name || "", at: +(mc.updatedAt || mc.at) || 0, lead: l, calc: mc });
   }
@@ -130,7 +137,7 @@ export function examReport(state, exam, leads) {
     kitchens: (exam.res || []).map(r => {
       const c = cases.get(r.id) || {}; const fl = c.fromLead; const l = fl ? byLead.get(String(fl.id)) : null;
       const mc = l ? ((l.calcs || []).find(x => x.name === fl.calcName && calcTotal(x) === (c.target && c.target.price)) ||
-        (l.calcs || []).filter(x => !isDawidCalc(x) && calcTotal(x)).sort((a, b) => (+(b.updatedAt || b.at) || 0) - (+(a.updatedAt || a.at) || 0))[0]) : null;
+        mainCalc(l)) : null;
       return { name: r.name, target: r.target, dawidTotal: r.total, diff: r.diff, form: r.form, want: r.want, err: r.err || null,
         notes: c.notes || "", files: (c.files || []).length, dawid: r.calc || null, read: r.read || null,
         manager: mc ? slimCalc(mc) : null, managerCalcs: l ? (l.calcs || []).filter(x => !isDawidCalc(x)).map(x => ({ name: x.name || "", by: x.by || "", total: calcTotal(x) })) : [] };
