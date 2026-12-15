@@ -1110,10 +1110,10 @@ function useDatabase(){
       deletedGoalIds:[...new Set([...(local.deletedGoalIds||[]),...(remote?.deletedGoalIds||[])])],
       // Журнал выполненных задач (чтобы KPI «выполнено задач» не обнулялся после «Очистить DONE»)
       taskDoneLog:(()=>{const m=new Map();[...(remote?.taskDoneLog||[]),...(local.taskDoneLog||[])].forEach(x=>x&&m.set(x.id,x));const cut=Date.now()-400*86400000;return [...m.values()].filter(x=>(x.doneAt||0)>cut);})(),
-      orderTaskTypes:(()=>{const dead=new Set([...(local.deletedOrderTaskTypeIds||[]),...(remote?.deletedOrderTaskTypeIds||[])]);const m=new Map();(remote?.orderTaskTypes||[]).forEach(x=>m.set(x.id,x));(local.orderTaskTypes||[]).forEach(x=>m.set(x.id,x));return [...m.values()].filter(x=>!dead.has(x.id));})(),
+      orderTaskTypes:(()=>{const dead=new Set([...(local.deletedOrderTaskTypeIds||[]),...(remote?.deletedOrderTaskTypeIds||[])]);const m=new Map();(remote?.orderTaskTypes||[]).forEach(x=>m.set(x.id,x));(local.orderTaskTypes||[]).forEach(x=>{const r=m.get(x.id);if(!r||(+x.updatedAt||0)>=(+r.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
       deletedOrderTaskTypeIds:[...new Set([...(local.deletedOrderTaskTypeIds||[]),...(remote?.deletedOrderTaskTypeIds||[])])],
       orderTemplate:((local.orderTemplate?.updatedAt||0)>=(remote?.orderTemplate?.updatedAt||0))?local.orderTemplate:remote?.orderTemplate,
-      taskTypes:(()=>{const dead=new Set([...(local.deletedTaskTypeIds||[]),...(remote?.deletedTaskTypeIds||[])]);const m=new Map();(remote?.taskTypes||[]).forEach(x=>m.set(x.id,x));(local.taskTypes||[]).forEach(x=>m.set(x.id,x));return [...m.values()].filter(x=>!dead.has(x.id));})(),
+      taskTypes:(()=>{const dead=new Set([...(local.deletedTaskTypeIds||[]),...(remote?.deletedTaskTypeIds||[])]);const m=new Map();(remote?.taskTypes||[]).forEach(x=>m.set(x.id,x));(local.taskTypes||[]).forEach(x=>{const r=m.get(x.id);if(!r||(+x.updatedAt||0)>=(+r.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
       tasks:(()=>{
         // Merge tasks by ID, latest updatedAt wins
         const taskMap=new Map();
@@ -2475,7 +2475,7 @@ function AdminTaskPopup({task,lang,me,updateDb,types=[],otypes=[],more=0,onGo}){
   const ok=go=>{updateDb(p=>({...p,tasks:(p.tasks||[]).map(t=>t.id===task.id?{...t,seenBy:[...new Set([...(t.seenBy||[]),me])],admSeenAt:t.admSeenAt||Date.now(),updatedAt:Date.now()}:t)}),true);if(go&&onGo)onGo();};
   return <div style={vzBox}><div style={{...vzCard,textAlign:"left",borderColor:"rgba(240,192,64,0.55)"}}>
     <div style={{display:"flex",alignItems:"center",gap:12}}><div style={{fontSize:38}}>📌</div><div><div style={{fontSize:11,letterSpacing:1.5,color:"#f0c040",textTransform:"uppercase"}}>{pl?"Zadanie od admina":"Задание от админа"}</div><div style={{fontSize:21,fontWeight:900,color:"#fff"}}>{pl?`Od ${who}`:`От ${who}`}</div></div></div>
-    {ty&&<div style={{display:"inline-block",marginTop:12,fontSize:11.5,fontWeight:800,color:ty.color||"#f0c040",background:`${ty.color||"#f0c040"}22`,border:`1px solid ${ty.color||"#f0c040"}77`,borderRadius:20,padding:"3px 11px"}}>{ty.name}</div>}
+    {ty&&<div style={{display:"inline-block",marginTop:12,fontSize:11.5,fontWeight:800,color:ty.color||"#f0c040",background:`${ty.color||"#f0c040"}22`,border:`1px solid ${ty.color||"#f0c040"}77`,borderRadius:20,padding:"3px 11px"}}>{ttN(ty)}</div>}
     <div style={{marginTop:12,fontSize:16,lineHeight:1.5,color:"#fff",whiteSpace:"pre-wrap",wordBreak:"break-word",maxHeight:"34vh",overflowY:"auto"}}>{task.title}{task.comment?"\n\n"+task.comment:""}</div>
     {(task.leadName||task.orderNum)&&<div style={{marginTop:8,fontSize:12.5,color:"rgba(255,255,255,0.6)"}}>{task.orderNum?`№${task.orderNum}`:task.leadName}</div>}
     <div style={{marginTop:14,padding:"10px 12px",borderRadius:12,background:"rgba(239,68,68,0.12)",border:"1px solid rgba(239,68,68,0.4)",fontSize:13.5,color:"#fecaca",lineHeight:1.5}}>⏰ <b>{pl?"Termin":"Срок"}: {admDueTxt(task.admDue,pl)}</b><br/>{pl?"Niewykonane w terminie = 30 punktów karnych.":"Не выполнено в срок = 30 штрафных баллов."}</div>
@@ -4972,6 +4972,7 @@ const PEN_LIMIT=150; // одно правило: 150 баллов за меся�
 const PEN_ADMIN=["Danya","Dmytro"]; // ручные баллы, разбор оспариваний
 const PEN_RULES={
   c2:{pts:15,h:8,ic:"📞",ru:"Не связался 2-й раз за 8 раб. часов",pl:"Brak 2. kontaktu w ciągu 8 godz. roboczych"},
+  task:{pts:5,h:11,ic:"☰",ru:"Задание просрочено больше 1 раб. дня",pl:"Zadanie spóźnione ponad 1 dzień roboczy"},
   calc:{pts:15,h:24,ic:"🧮",ru:"Просчёт висит больше 24 раб. часов",pl:"Wycena wisi ponad 24 godz. robocze"},
   notif:{pts:20,h:24,ic:"🔔",ru:"Стикер от маркетинга без ответа больше 24 раб. часов",pl:"Notatka od marketingu bez odpowiedzi ponad 24 godz. robocze"},
   tree:{pts:15,h:35,ic:"🌿",ru:"Ветка не закрыта больше 35 раб. часов",pl:"Gałąź niezamknięta ponad 35 godz. roboczych"},
@@ -4989,6 +4990,7 @@ const penRemAt=m=>{if(m.at)return +m.at;const d=m.data||{};const iso=d.date||((d
 // Всё, что было до 20.11.2026, списано: счёт баллов идёт с этой даты.
 const PEN_EPOCH=new Date(2026,10,20,0,0,0).getTime();
 const PEN_C2_FROM=new Date(2026,11,11,0,0,0).getTime(); // «Свяжись 2-й раз» штрафуется с 11.12.2026 — старые лиды не задним числом
+const PEN_TASK_FROM="2026-12-16"; // баллы за просроченные задания — по срокам с 16.12.2026, старые не задним числом
 const PEN_WARN=0.75; // предупреждение менеджеру, когда прошло 75% срока
 // Один клиент — одно нарушение каждого вида. Возвращает {hit:[начисления], warn:[на грани]}.
 function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,warn};start=Math.max(start,PEN_EPOCH);const H=3600000;
@@ -5014,6 +5016,14 @@ function penScan(db,now,start){const hit=[],warn=[];if(!db||!start)return{hit,wa
   (db.tasks||[]).forEach(t=>{if(!t||!t.adm||!t.admDue||!t.assignee)return;const due=+t.admDue;if(!(due>0))return;const dn=(t.status||"all")==="done";const late=dn?(+t.doneAt||0)>due:now>due;
     const base={id:`atask:T${t.id}`,kind:"atask",mgr:t.assignee,pts:PEN_RULES.atask.pts,at:due,leadId:null,leadName:"",taskId:t.id,note:`📌 ${t.from||""}: ${String(t.title||"").slice(0,90)}`,by:"auto",status:"ok",updatedAt:due};
     if(late)hit.push(base);else if(!dn&&due-now<3*H)warn.push({...base,left:Math.max(0,due-now)});});
+  // задание просрочено больше 1 рабочего дня (срок = конец дня шоурума; задания от админа — своё правило выше)
+  const tdl=(db.taskDoneLog||[]).map(x=>x&&{id:x.id,assignee:x.mgr,deadline:x.due,doneAt:x.doneAt,title:x.title||"",status:"done"});
+  const seenT=new Set();[...(db.tasks||[]),...tdl].forEach(t=>{if(!t||seenT.has(t.id)||t.adm)return;seenT.add(t.id);const mgr=t.assignee;
+    if(!mgr||!MANAGERS.includes(mgr)||!/^\d{4}-\d{2}-\d{2}$/.test(String(t.deadline||""))||t.deadline<PEN_TASK_FROM)return;
+    const due=new Date(t.deadline+"T00:00:00").setHours(WORK.to,0,0,0);const dur=PEN_RULES.task.h*H;const at=workAdd(Math.max(due,start),dur);
+    const end=(t.status||"all")==="done"?(+t.doneAt||null):null;if(end!=null&&end<=due)return;
+    const o={id:`task:T${t.id}`,kind:"task",mgr,pts:PEN_RULES.task.pts,at,leadId:null,leadName:"",taskId:t.id,note:"☰ "+String(t.title||"").slice(0,90),by:"auto",status:"ok",updatedAt:at};
+    if(at<=(end==null?now:end))hit.push(o);else if(end==null&&now>=workAdd(Math.max(due,start),dur*PEN_WARN))warn.push({...o,left:workMs(now,at)});});
   return{hit,warn};}
 // ключ «вид + клиент»: по нему нарушение не начисляется повторно
 const penKey=p=>p&&p.leadId!=null?`${p.kind}:L${p.leadId}`:(p?p.id:"");
@@ -9135,10 +9145,114 @@ function applyTaskTiming(prev,next){
   const wasD=(prev?.status||'all')==='done',isD=(next.status||'all')==='done';
   if(isD&&!wasD)out.doneAt=Date.now();
   if(!isD&&wasD)out.doneAt=null;
-  return out;
+  if(now)out.hbAt=Date.now();
+  if(now||isD)out.autoPause=null;
+  return taskKpi(out);
 }
+// ⏸ Пауза таймера: время до until идёт в spentMs, задание возвращается в TO DO. why: "21" | "offline" | "second"
+function taskPause(t,until,why){const st=+t.startedAt||0;const add=st?Math.max(0,Math.min(until,Date.now())-st):0;
+  return taskKpi({...t,status:"todo",spentMs:(+t.spentMs||0)+add,startedAt:null,hbAt:null,autoPause:{why,at:Date.now()},updatedAt:Date.now()});}
+// ✓ Авто-закрытие: задание закрывается само, когда в CRM сделано то, ради чего его ставили.
+//  2-й контакт → в карточке отмечен «Контакт 2»; Просчёт/КП → в карточке сохранён просчёт или «Просчёт готов»;
+//  Визит → записан итог визита; задание этапа заказа → этап заказа пройден. doneAt = момент этого действия.
+const taskMs=t=>{const n=+t.id;return n>1e12?n:0;};
+function taskAutoClose(tasks,leads,orders,tpl,now){now=now||Date.now();let ch=false;
+  const L=new Map((leads||[]).filter(Boolean).map(l=>[l.id,l])),O=new Map((orders||[]).filter(Boolean).map(o=>[o.id,o]));
+  const out=(tasks||[]).map(t=>{if(!t||(t.status||"all")==="done")return t;const c0=taskMs(t);if(!c0)return t;let at=0,why="",min=0;
+    if(t.orderId&&t.orderStage){const o=O.get(t.orderId);const i=ORDER_STAGES.findIndex(x=>x.key===t.orderStage);
+      if(o&&i>=0&&(o.status==="done"||orderCur(o,tpl)>i)){at=now;why="stage";}}
+    else if(t.leadId&&!t.orderId){const l=L.get(t.leadId);if(l){
+      const c2=/^2 (контакт|kontakt) — /i.test(String(t.title||""))||l.c2TaskId===t.id;
+      if(c2&&l.c2!=null&&l.c2!==""){at=Math.max(c0,+l.c2At||now);why="c2";}
+      else if(t.typeId===TT_WYCENA||t.typeId==="t_recalc"){const ca=(l.calcs||[]).map(c=>+(c&&c.at)||0).filter(x=>x>=c0);const qa=+l.quoteReadyAt||0;const m=Math.min(...ca,qa>=c0?qa:Infinity);if(m<Infinity){at=m;why="calc";}}
+      else if(t.typeId==="t_visit"){const vo=l.visitOutcome;const va=vo&&+vo.at>=c0?+vo.at:(+l.visitDoneAt>=c0?+l.visitDoneAt:0);if(va){at=va;why="visit";min=vo&&+vo.min>0&&+vo.at===va?+vo.min:0;}}}}
+    if(!at)return t;ch=true;let x=t;if((t.status||"all")==="process"&&t.startedAt)x={...t,spentMs:(+t.spentMs||0)+Math.max(0,Math.min(at,now)-(+t.startedAt)),startedAt:null};
+    if(min&&!(+x.spentMs>0))x={...x,spentMs:min*60000};
+    return taskKpi({...x,status:"done",doneAt:Math.min(at,now),autoDone:{why,at:now},autoPause:null,hbAt:null,updatedAt:now});});
+  return ch?out:tasks;}
+const TASK_OFFLINE_MS=2*3600000,TASK_HB_MS=10*60000;
+// Правила таймера: (1) у менеджера в работе только одно задание — остальные на паузу; (2) в 21:00 пауза;
+// (3) CRM у исполнителя закрыта дольше 2 ч (нет отметки hbAt) — пауза, засчитываем до последней отметки.
+function taskTimerRules(tasks,now){now=now||Date.now();let ch=false;
+  const out=(tasks||[]).map(t=>{if(!t||(t.status||"all")!=="process"||!t.startedAt)return t;const st=+t.startedAt;
+    const d=new Date(st);const end21=new Date(d).setHours(WORK.to,0,0,0);const cut=st<end21?end21:new Date(d).setHours(23,59,0,0);
+    if(now>=cut){ch=true;return taskPause(t,cut,"21");}
+    const alive=Math.max(st,+t.hbAt||0);if(now-alive>TASK_OFFLINE_MS){ch=true;return taskPause(t,Math.min(now,alive+TASK_HB_MS),"offline");}
+    return t;});
+  const by={};out.forEach((t,i)=>{if(t&&(t.status||"all")==="process"&&t.startedAt){const a=t.assignee||"—";(by[a]=by[a]||[]).push(i);}});
+  Object.values(by).forEach(ix=>{if(ix.length<2)return;ix.sort((i,j)=>(+out[j].startedAt)-(+out[i].startedAt));ix.slice(1).forEach(i=>{ch=true;out[i]=taskPause(out[i],now,"second");});});
+  return ch?out:tasks;}
 function taskSpentMs(t){return (t.spentMs||0)+((t.status||'all')==='process'&&t.startedAt?Date.now()-t.startedAt:0);}
 function fmtDur(ms){if(!ms||ms<1000)return "0м";const m=Math.floor(ms/60000),h=Math.floor(m/60),d=Math.floor(h/24);if(d>0)return `${d}д ${h%24}ч`;if(h>0)return `${h}ч ${m%60}м`;return `${m}м`;}
+// ☰ КАТЕГОРИИ ЗАДАНИЙ: база (лид / заказ) → группа → подкатегория.
+// Подкатегории живут в db.taskTypes (лид, поле задания typeId) и db.orderTaskTypes (заказ, поле orderTypeId); у каждой grp и defMin.
+// Офис GARNO считает загрузку менеджеров по подкатегории (медиана времени закрытых заданий, пока мало — defMin).
+// Список и минуты владелец меняет в «◆ Категории» на доске заданий; здесь — значения по умолчанию.
+let TT_LANG="ru";
+const TASK_GROUPS=[
+ {id:"g_contact",base:"lead",ic:"📞",name:"Связь с клиентом",pl:"Kontakt z klientem",color:"#f59e0b"},
+ {id:"g_calc",base:"lead",ic:"🧮",name:"Просчёт",pl:"Wycena",color:"#60a5fa"},
+ {id:"g_visit",base:"lead",ic:"🏛",name:"Визит",pl:"Wizyta",color:"#f472b6"},
+ {id:"g_lother",base:"lead",ic:"•",name:"Прочее",pl:"Inne",color:"#94a3b8"},
+ {id:"g_sale",base:"order",ic:"💳",name:"Продажа и оплата",pl:"Sprzedaż i płatności",color:"#22c55e"},
+ {id:"g_proj",base:"order",ic:"📐",name:"Замер и проект",pl:"Pomiar i projekt",color:"#a78bfa"},
+ {id:"g_prod",base:"order",ic:"🏭",name:"Производство и доставка",pl:"Produkcja i dostawa",color:"#f97316"},
+ {id:"g_mont",base:"order",ic:"🔧",name:"Монтаж и сервис",pl:"Montaż i serwis",color:"#06b6d4"},
+ {id:"g_oother",base:"order",ic:"•",name:"Прочее",pl:"Inne",color:"#94a3b8"},
+];
+const TASK_CATS_LEAD=[
+ {id:1789994319576,grp:"g_contact",name:"Контакт с клиентом",pl:"Kontakt z klientem",defMin:10,color:"#f59e0b"},
+ {id:"t_push",grp:"g_contact",name:"Push / дожим",pl:"Push / dożym",defMin:10,color:"#fbbf24"},
+ {id:"t_meet",grp:"g_contact",name:"Договориться о встрече",pl:"Umówić spotkanie",defMin:10,color:"#fb923c"},
+ {id:"t_qual",grp:"g_calc",name:"Квалификация",pl:"Kwalifikacja",defMin:40,color:"#34d399"},
+ {id:1789938740811,grp:"g_calc",name:"Просчёт / КП",pl:"Wycena / oferta",defMin:60,color:"#60a5fa"},
+ {id:"t_recalc",grp:"g_calc",name:"Пересчёт / правки КП",pl:"Korekta wyceny",defMin:30,color:"#38bdf8"},
+ {id:1789993963061,grp:"g_calc",name:"Схемы для клиента",pl:"Schematy dla klienta",defMin:45,color:"#a78bfa"},
+ {id:"t_visit",grp:"g_visit",name:"Визит в салоне",pl:"Wizyta w salonie",defMin:90,color:"#f472b6"},
+ {id:"t_vprep",grp:"g_visit",name:"Подготовка к визиту",pl:"Przygotowanie wizyty",defMin:20,color:"#e879f9"},
+ {id:"t_lother",grp:"g_lother",name:"Прочее",pl:"Inne",defMin:15,color:"#94a3b8"},
+];
+const TASK_CATS_ORDER=[
+ {id:"o_deposit",grp:"g_sale",name:"Договор и предоплата",pl:"Umowa i zaliczka",defMin:30,color:"#22c55e"},
+ {id:"o_pay",grp:"g_sale",name:"Оплата / доплата",pl:"Płatność / dopłata",defMin:15,color:"#4ade80"},
+ {id:"o_docs",grp:"g_sale",name:"Документы / фактура",pl:"Dokumenty / faktura",defMin:20,color:"#fbbf24"},
+ {id:"o_measure",grp:"g_proj",name:"Замер",pl:"Pomiar",defMin:90,color:"#38bdf8"},
+ {id:"o_project",grp:"g_proj",name:"Проект / правки проекта",pl:"Projekt / poprawki",defMin:120,color:"#a78bfa"},
+ {id:"o_factory",grp:"g_proj",name:"Отправка на фабрику / технолог",pl:"Fabryka / technolog",defMin:60,color:"#818cf8"},
+ {id:"o_material",grp:"g_prod",name:"Заказ материалов (столешница, полки)",pl:"Zamówienie materiałów (blat, półki)",defMin:30,color:"#fb923c"},
+ {id:"o_control",grp:"g_prod",name:"Контроль производства и доставки",pl:"Kontrola produkcji i dostawy",defMin:15,color:"#eab308"},
+ {id:"o_montage",grp:"g_mont",name:"Согласование монтажа",pl:"Uzgodnienie montażu",defMin:20,color:"#06b6d4"},
+ {id:"o_fixes",grp:"g_mont",name:"Доделки / рекламация",pl:"Poprawki / reklamacja",defMin:30,color:"#ef4444"},
+ {id:"o_other",grp:"g_oother",name:"Прочее",pl:"Inne",defMin:15,color:"#94a3b8"},
+];
+const TASK_CAT_ADMIN=["Danya","Dmytro"]; // кто меняет список категорий и минуты
+const TASK_CAT_DEF=new Map([...TASK_CATS_LEAD,...TASK_CATS_ORDER].map(x=>[x.id,x]));
+const TASK_GRP=new Map(TASK_GROUPS.map(g=>[g.id,g]));
+const ttN=tt=>{if(!tt)return "";const d=TASK_CAT_DEF.get(tt.id)||{};return (TT_LANG==="pl"&&(tt.pl||d.pl))||tt.name||d.name||"";};
+const ttMin=tt=>{if(!tt)return null;const v=tt.defMin!=null?+tt.defMin:(TASK_CAT_DEF.get(tt.id)||{}).defMin;return v>0?v:null;};
+const ttGrp=(tt,base)=>TASK_GRP.get((tt&&(tt.grp||(TASK_CAT_DEF.get(tt.id)||{}).grp))||(base==="order"?"g_oother":"g_lother"))||TASK_GROUPS[3];
+const TASK_CAT_ORD=new Map([...TASK_CATS_LEAD,...TASK_CATS_ORDER].map((x,i)=>[x.id,i]));
+const ttSort=(a,b)=>(TASK_CAT_ORD.has(a.id)?TASK_CAT_ORD.get(a.id):999)-(TASK_CAT_ORD.has(b.id)?TASK_CAT_ORD.get(b.id):999);
+const grpN=g=>g?(TT_LANG==="pl"?g.pl:g.name):"";
+const TT_KONTAKT=1789994319576,TT_WYCENA=1789938740811;
+// подкатегория задания (объект из списка) и её группа
+const taskCatOf=(t,types,otypes)=>t?(t.orderId?(otypes||[]).find(x=>x.id===t.orderTypeId)||(t.orderTypeId?TASK_CAT_DEF.get(t.orderTypeId):null):(types||[]).find(x=>x.id===t.typeId)||(t.typeId?TASK_CAT_DEF.get(t.typeId):null)):null;
+// этап заказа → подкатегория (авто-задания заказа и старые задания с orderStage)
+const ORDER_STAGE_CAT={deposit:"o_deposit",measure:"o_measure",project:"o_project",technolog:"o_factory",viyar:"o_factory",components:"o_material",blat:"o_material",logistics:"o_control",assembly:"o_control",delivery:"o_control",montage:"o_montage",prepay:"o_pay",finalpay:"o_pay",protocol:"o_docs",gift:"o_other",review:"o_other"};
+// категория, которая однозначно видна из самого задания (авто-задания CRM); иначе — ничего не ставим
+function taskAutoCat(t){if(!t)return t;
+  if(t.orderId){if(!t.orderTypeId){const c=t.montReq?"o_montage":ORDER_STAGE_CAT[t.orderStage];if(c)return taskKpi({...t,orderTypeId:c,updatedAt:Math.max(+t.updatedAt||0,Date.now())});}return taskKpi(t);}
+  if(!t.typeId){const ti=String(t.title||"");if(/^2 (контакт|kontakt) — /i.test(ti)||/(вернулся из дожима|wrócił z dożymu)/.test(ti))return taskKpi({...t,typeId:TT_KONTAKT,updatedAt:Math.max(+t.updatedAt||0,Date.now())});}
+  return taskKpi(t);}
+// Поля для офиса GARNO (дублируют рабочие поля CRM): type = подкатегория, manager = исполнитель, spentMin = время по таймеру.
+function taskKpi(t){if(!t)return t;const type=(t.orderId?t.orderTypeId:t.typeId)||null;const sm=(+t.spentMs||0)>0?Math.round(t.spentMs/60000):null;
+  return (t.type===type&&t.manager===(t.assignee||null)&&t.spentMin===sm)?t:{...t,type,manager:t.assignee||null,spentMin:sm};}
+// В список категорий в базе добавить недостающие по умолчанию (кроме удалённых владельцем) и дописать grp/pl/defMin старым.
+function ensureTaskCats(p){let ch=false;const fix=(list,defs,dead)=>{const have=new Map((list||[]).map(x=>[x.id,x]));const out=(list||[]).map(x=>{const d=TASK_CAT_DEF.get(x.id);if(!d)return x.grp?x:(ch=true,{...x,grp:defs===TASK_CATS_ORDER?"g_oother":"g_lother",updatedAt:Date.now()});
+    if(x.grp&&x.pl&&x.defMin!=null)return x;ch=true;return {...d,...x,grp:x.grp||d.grp,pl:x.pl||d.pl,defMin:x.defMin!=null?x.defMin:d.defMin,name:x.catV?x.name:d.name,catV:1,updatedAt:Date.now()};});
+    defs.forEach(d=>{if(!have.has(d.id)&&!(dead||[]).includes(d.id)){ch=true;out.push({...d,catV:1,updatedAt:Date.now()});}});return out;};
+  const taskTypes=fix(p.taskTypes,TASK_CATS_LEAD,p.deletedTaskTypeIds),orderTaskTypes=fix(p.orderTaskTypes,TASK_CATS_ORDER,p.deletedOrderTaskTypeIds);
+  return ch?{...p,taskTypes,orderTaskTypes}:p;}
 const TASK_TYPE_COLORS=["#60a5fa","#a78bfa","#f59e0b","#34d399","#f87171","#22d3ee","#fb923c","#e879f9"];
 // Новая задача из формы (единая точка для TasksPage и карточки лида)
 function buildNewTask(form,creator,tasks){
@@ -9149,7 +9263,7 @@ function buildNewTask(form,creator,tasks){
   const seed=creator?[creator]:(asg!=='—'?[asg]:[]);
   let t={...form,id:now+Math.floor(Math.random()*1000),status:form.status||'all',createdAt:new Date().toLocaleDateString('ru-RU'),createdBy:creator||null,updatedAt:now,order:maxOrd,from,seenBy:seed,spentMs:0,startedAt:null};
   if((t.status||'all')==='process')t.startedAt=now;
-  return t;
+  return taskAutoCat(t);
 }
 
 // Выпадающий список лидов с фильтром — сразу показывает список, не требует набора текста
@@ -9814,6 +9928,70 @@ function OrderCard({o,tpl,isAdmin,me,commit,tasks,leads,onOpenLead,onClose,onDel
 }
 
 
+// ─── ЗАДАНИЯ: стиль (тёмный сапфир + золото, Russo One) ───────────────────────
+const GT={gold:'#e3b860',goldHi:'#f6e0aa',ink:'#eef2ff',mute:'rgba(226,232,255,0.58)',dim:'rgba(226,232,255,0.34)',line:'rgba(227,184,96,0.16)',lineSoft:'rgba(255,255,255,0.08)',
+  panel:'linear-gradient(180deg,rgba(23,40,82,0.78),rgba(9,17,38,0.86))',card:'linear-gradient(155deg,rgba(255,255,255,0.065),rgba(255,255,255,0.018))',
+  goldBtn:'linear-gradient(135deg,#f6e0aa,#e3b860 50%,#c8923a)',h:"'Russo One','DM Sans',sans-serif"};
+const GT_CSS=`.gt-card{transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease}
+.gt-card:hover{transform:translateY(-2px);border-color:rgba(227,184,96,0.42)!important;box-shadow:0 12px 30px rgba(0,0,0,0.38)}
+.gt-chip{transition:all .15s ease}.gt-chip:hover{border-color:rgba(227,184,96,0.5)!important}
+.gt-pulse{animation:gtPulse 1.6s ease-in-out infinite}@keyframes gtPulse{0%,100%{opacity:1}50%{opacity:.42}}
+.gt-scroll::-webkit-scrollbar{width:6px}.gt-scroll::-webkit-scrollbar-thumb{background:rgba(227,184,96,0.22);border-radius:6px}
+.gt-in{animation:gtIn .22s ease both}@keyframes gtIn{from{opacity:0;transform:translateY(6px)}}`;
+const gtChip=(on,color,sm)=>({padding:sm?'5px 9px':'7px 12px',borderRadius:10,border:`1px solid ${on?color:'rgba(255,255,255,0.12)'}`,background:on?`linear-gradient(135deg,${color}33,${color}14)`:'rgba(255,255,255,0.035)',color:on?'#fff':GT.mute,fontSize:sm?11:12,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap',boxShadow:on?`0 0 0 3px ${color}1f`:'none'});
+const gtLbl=x=><div style={{fontSize:10,color:GT.dim,marginBottom:7,textTransform:'uppercase',letterSpacing:1.4,fontWeight:700}}>{x}</div>;
+const gtInitials=n=>String(n||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2).toUpperCase();
+
+// Выбор категории: группа → подкатегория. base: "lead" | "order"
+function CatPicker({base,value,onChange,types=[],otypes=[],lang,sm}){
+  const pl=lang==='pl';const list=(base==='order'?otypes:types)||[];
+  const cur=list.find(x=>x.id===value)||null;const groups=TASK_GROUPS.filter(g=>g.base===base);
+  const [g,setG]=useState(()=>cur?ttGrp(cur,base).id:null);
+  useEffect(()=>{if(cur)setG(ttGrp(cur,base).id);},[value,base]); // eslint-disable-line
+  const subs=g?list.filter(x=>ttGrp(x,base).id===g).sort(ttSort):[];const gg=TASK_GRP.get(g);
+  return <div style={{display:'flex',flexDirection:'column',gap:8}}>
+    <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
+      {groups.filter(x=>list.some(y=>ttGrp(y,base).id===x.id)).map(x=><button type="button" key={x.id} className="gt-chip" onClick={()=>{setG(x.id);const only=list.filter(y=>ttGrp(y,base).id===x.id);if(only.length===1)onChange(only[0].id);else if(cur&&ttGrp(cur,base).id!==x.id)onChange(null);}} style={gtChip(g===x.id,x.color,sm)}><span style={{marginRight:5}}>{x.ic}</span>{grpN(x)}</button>)}
+    </div>
+    {gg&&subs.length>1&&<div className="gt-in" style={{display:'flex',gap:6,flexWrap:'wrap',paddingLeft:10,borderLeft:`2px solid ${gg.color}55`}}>
+      {subs.map(tt=>{const on=value===tt.id;const m=ttMin(tt);return <button type="button" key={tt.id} className="gt-chip" onClick={()=>onChange(tt.id)} style={gtChip(on,tt.color||gg.color,sm)}>{ttN(tt)}{m?<span style={{marginLeft:6,fontSize:10,fontWeight:600,color:on?'rgba(255,255,255,0.7)':GT.dim}}>~{m}{pl?' min':' мин'}</span>:null}</button>;})}
+    </div>}
+  </div>;}
+
+// ◆ Категории: список групп и подкатегорий с минутами по умолчанию. Менять может TASK_CAT_ADMIN.
+function TaskCatsEditor({types=[],otypes=[],updateDb,lang,canEdit}){
+  const pl=lang==='pl';const L=(ru,p)=>pl?p:ru;const [base,setBase]=useState('lead');
+  const key=base==='order'?'orderTaskTypes':'taskTypes',dkey=base==='order'?'deletedOrderTaskTypeIds':'deletedTaskTypeIds';
+  const list=(base==='order'?otypes:types)||[];
+  const patch=(id,f)=>updateDb(p=>({...p,[key]:(p[key]||[]).map(x=>x.id===id?{...x,...f,catV:1,updatedAt:Date.now()}:x)}),true);
+  const del=id=>{if(!window.confirm(L('Удалить подкатегорию? У старых заданий она останется в истории.','Usunąć podkategorię?')))return;updateDb(p=>({...p,[key]:(p[key]||[]).filter(x=>x.id!==id),[dkey]:[...new Set([...(p[dkey]||[]),id])]}),true);};
+  const add=g=>{const name=window.prompt(L('Название подкатегории','Nazwa podkategorii'));if(!name||!name.trim())return;const gg=TASK_GRP.get(g);
+    updateDb(p=>({...p,[key]:[...(p[key]||[]),{id:`c_${Date.now().toString(36)}`,grp:g,name:name.trim(),pl:name.trim(),defMin:15,color:gg?gg.color:'#94a3b8',catV:1,updatedAt:Date.now()}]}),true);};
+  const inp={background:'rgba(255,255,255,0.05)',border:`1px solid ${GT.lineSoft}`,color:GT.ink,borderRadius:8,padding:'6px 9px',fontSize:12,outline:'none',fontFamily:'inherit'};
+  return <div className="gt-in" style={{background:GT.panel,border:`1px solid ${GT.line}`,borderRadius:18,padding:'16px 18px',display:'flex',flexDirection:'column',gap:14,flexShrink:0,maxHeight:'52vh',overflowY:'auto'}} >
+    <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
+      <div style={{fontFamily:GT.h,fontSize:15,color:GT.goldHi,letterSpacing:.4}}>◆ {L('Категории заданий','Kategorie zadań')}</div>
+      <div style={{display:'flex',gap:4,background:'rgba(0,0,0,0.25)',borderRadius:10,padding:3}}>
+        {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zamówienie')]].map(([v,l])=><button key={v} onClick={()=>setBase(v)} style={{padding:'5px 12px',borderRadius:8,border:'none',background:base===v?'rgba(227,184,96,0.18)':'transparent',color:base===v?GT.goldHi:GT.mute,fontSize:12,fontWeight:700,cursor:'pointer'}}>{l}</button>)}
+      </div>
+      <div style={{fontSize:11.5,color:GT.dim,flex:1,minWidth:200}}>{L('Минуты — сколько обычно занимает. Офис берёт их, пока по категории мало закрытых заданий.','Minuty — ile zwykle trwa. Biuro używa ich, dopóki jest mało zamkniętych zadań.')}{!canEdit&&<b style={{color:GT.mute}}> {L('Менять может владелец.','Zmienia właściciel.')}</b>}</div>
+    </div>
+    <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fill,minmax(300px,1fr))',gap:12}}>
+      {TASK_GROUPS.filter(g=>g.base===base).map(g=>{const subs=list.filter(x=>ttGrp(x,base).id===g.id).sort(ttSort);return <div key={g.id} style={{border:`1px solid ${GT.lineSoft}`,borderRadius:14,padding:'12px 12px 10px',background:'rgba(0,0,0,0.16)'}}>
+        <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:8}}><span style={{width:8,height:8,borderRadius:'50%',background:g.color,boxShadow:`0 0 10px ${g.color}`}}/><span style={{fontFamily:GT.h,fontSize:12.5,color:GT.ink,letterSpacing:.3}}>{g.ic} {grpN(g)}</span>
+          {canEdit&&<button onClick={()=>add(g.id)} style={{marginLeft:'auto',background:'transparent',border:`1px dashed ${GT.line}`,color:GT.gold,borderRadius:8,padding:'2px 8px',fontSize:11,cursor:'pointer'}}>＋</button>}</div>
+        {subs.map(tt=><div key={tt.id} style={{display:'flex',alignItems:'center',gap:6,padding:'4px 0'}}>
+          <span style={{width:6,height:6,borderRadius:'50%',background:tt.color||g.color,flexShrink:0}}/>
+          {canEdit?<input defaultValue={pl?(tt.pl||ttN(tt)):(tt.name||ttN(tt))} onBlur={e=>{const v=e.target.value.trim();if(v&&v!==(pl?tt.pl:tt.name))patch(tt.id,pl?{pl:v}:{name:v});}} style={{...inp,flex:1,minWidth:0}}/>:<span style={{flex:1,fontSize:12.5,color:GT.ink}}>{ttN(tt)}</span>}
+          {canEdit?<input type="number" min={1} defaultValue={ttMin(tt)||''} onBlur={e=>{const v=Math.max(1,Math.round(+e.target.value||0));if(v&&v!==ttMin(tt))patch(tt.id,{defMin:v});}} style={{...inp,width:58,textAlign:'right'}}/>:<span style={{fontSize:12,color:GT.mute}}>{ttMin(tt)||'—'}</span>}
+          <span style={{fontSize:10.5,color:GT.dim,width:24}}>{L('мин','min')}</span>
+          {canEdit&&<button onClick={()=>del(tt.id)} title={L('Удалить','Usuń')} style={{background:'transparent',border:'none',color:GT.dim,cursor:'pointer',fontSize:12}}>✕</button>}
+        </div>)}
+        {!subs.length&&<div style={{fontSize:11.5,color:GT.dim}}>—</div>}
+      </div>;})}
+    </div>
+  </div>;}
+
 function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,presetLead,lang,orders=[],orderTaskTypes=[]}){
   const [bind,setBind]=useState(task?.orderId?'order':'lead');
   const [form,setForm]=useState({
@@ -9823,92 +10001,65 @@ function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,preset
     orderId:task?.orderId||null,orderNum:task?.orderNum||null,orderTypeId:task?.orderTypeId||null,
     comment:task?.comment||'',
   });
-  const [leadQ,setLeadQ]=useState('');
-  const [newType,setNewType]=useState('');
   const set=(k,v)=>setForm(p=>({...p,[k]:v}));
-  const ins={background:'rgba(255,255,255,0.07)',border:'1px solid rgba(255,255,255,0.12)',color:'#fff',borderRadius:8,padding:'10px 14px',fontSize:13,width:'100%',outline:'none',boxSizing:'border-box'};
+  const ins={background:'rgba(255,255,255,0.045)',border:`1px solid ${GT.lineSoft}`,color:GT.ink,borderRadius:12,padding:'11px 14px',fontSize:13.5,width:'100%',outline:'none',boxSizing:'border-box',fontFamily:'inherit'};
   const PRIO=[['HIGH','#ef4444'],['MID','#f59e0b'],['LOW','#22c55e']];
-  const lbl=(x)=><div style={{fontSize:10,color:'rgba(255,255,255,0.4)',marginBottom:6,textTransform:'uppercase',letterSpacing:1}}>{x}</div>;
-  const ru=lang!=="pl";
-  const leadMatches=leadQ.trim().length>=2?(leads||[]).filter(l=>(l.name||'').toLowerCase().includes(leadQ.toLowerCase())||String(l.phone||'').includes(leadQ)).slice(0,8):[];
-  const qBtn=(label,iso,on)=><button onClick={()=>set('deadline',iso)} style={{padding:'7px 12px',borderRadius:8,border:on?'2px solid #f59e0b':'1px solid rgba(255,255,255,0.15)',background:on?'rgba(245,158,11,0.2)':'rgba(255,255,255,0.05)',color:on?'#fbbf24':'rgba(255,255,255,0.7)',fontWeight:700,fontSize:12,cursor:'pointer'}}>{label}</button>;
+  const ru=lang!=="pl";const L=(a,b)=>ru?a:b;
+  // обязательно: название, категория и привязка (лид или заказ) — по ним офис считает загрузку менеджеров
+  const miss=[!form.title.trim()&&L('название','nazwa'),!(bind==='order'?form.orderTypeId:form.typeId)&&L('категория','kategoria'),!(bind==='order'?form.orderId:form.leadId)&&(bind==='order'?L('заказ','zamówienie'):L('лид','lead'))].filter(Boolean);
+  const okSave=!miss.length;
+  const qBtn=(label,iso)=><button type="button" className="gt-chip" onClick={()=>set('deadline',iso)} style={gtChip(form.deadline===iso,'#e3b860')}>{label}</button>;
+  const sp=task?.id?taskSpentMs(task):0;const cat=taskCatOf({...form,orderId:bind==='order'?form.orderId||1:null},taskTypes,orderTaskTypes);
+  const sec={marginBottom:18};
   return(
-    <div style={{position:'fixed',inset:0,background:'rgba(0,0,0,0.85)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:2500}} onClick={onClose}>
-      <div onClick={e=>e.stopPropagation()} style={{background:'#0d1527',border:'1px solid rgba(255,255,255,0.1)',borderRadius:16,width:'min(560px,94vw)',maxHeight:'92vh',overflowY:'auto',padding:28,boxShadow:'0 24px 64px rgba(0,0,0,0.7)',fontFamily:"'DM Sans',sans-serif"}}>
-        <div style={{display:'flex',justifyContent:'space-between',alignItems:'center',marginBottom:20}}>
-          <div style={{fontSize:18,fontWeight:800,color:'#fff'}}>🖊 {t.task}</div>
-          <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();onClose();}} style={{background:'transparent',border:'none',color:'rgba(255,255,255,0.4)',fontSize:20,cursor:'pointer',lineHeight:1}}>✕</button>
+    <div style={{position:'fixed',inset:0,background:'rgba(3,8,20,0.78)',backdropFilter:'blur(6px)',display:'flex',alignItems:'center',justifyContent:'center',zIndex:2500}} onClick={onClose}>
+      <style>{GT_CSS}</style>
+      <div className="gt-in" onClick={e=>e.stopPropagation()} style={{background:'linear-gradient(170deg,#132650 0%,#0a1430 55%,#081028 100%)',border:`1px solid ${GT.line}`,borderRadius:22,width:'min(600px,95vw)',maxHeight:'92vh',overflowY:'auto',boxShadow:'0 30px 80px rgba(0,0,0,0.65), inset 0 1px 0 rgba(246,224,170,0.08)',fontFamily:"'DM Sans',sans-serif"}} >
+        <div style={{padding:'22px 26px 16px',borderBottom:`1px solid ${GT.lineSoft}`,display:'flex',alignItems:'center',gap:12}}>
+          <div style={{width:38,height:38,borderRadius:12,background:GT.goldBtn,display:'flex',alignItems:'center',justifyContent:'center',color:'#09153a',fontSize:18,boxShadow:'0 6px 18px rgba(227,184,96,0.3)'}}>☰</div>
+          <div style={{flex:1}}><div style={{fontFamily:GT.h,fontSize:19,color:GT.ink,letterSpacing:.4}}>{task?.id?L('Задание','Zadanie'):L('Новое задание','Nowe zadanie')}</div>
+            <div style={{fontSize:11.5,color:GT.dim,marginTop:2}}>{cat?<><span style={{color:cat.color}}>●</span> {grpN(ttGrp(cat,bind))} · {ttN(cat)}{ttMin(cat)?` · ~${ttMin(cat)} ${L('мин','min')}`:''}</>:L('Выбери, к чему задание и что нужно сделать','Wybierz powiązanie i kategorię')}{sp>0?` · ⏲ ${fmtDur(sp)}`:''}</div></div>
+          <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();onClose();}} style={{background:'rgba(255,255,255,0.05)',border:`1px solid ${GT.lineSoft}`,color:GT.mute,fontSize:15,cursor:'pointer',width:32,height:32,borderRadius:10}}>✕</button>
         </div>
-        <div style={{marginBottom:14}}>{lbl(t.name.toUpperCase())}<input value={form.title} onChange={e=>set('title',e.target.value)} autoFocus style={ins} placeholder={t.taskTitle}/></div>
-
-        {/* ТИП ЗАДАЧИ */}
-        {/* Привязка: к лиду или к заказу (у заказов свои типы задач) */}
-        <div style={{marginBottom:14}}>{lbl(ru?'ПРИВЯЗКА':'POWIĄZANIE')}
-          <div style={{display:'flex',gap:6}}>
-            {[['lead',ru?'◈ Лид':'◈ Lead'],['order',ru?'📦 Заказ':'📦 Zamówienie']].map(([v,l])=><button key={v} type="button" onClick={()=>{setBind(v);if(v==='lead')setForm(f=>({...f,orderId:null,orderNum:null,orderTypeId:null}));else setForm(f=>({...f,typeId:null}));}} style={{flex:1,padding:'8px',borderRadius:8,border:bind===v?'2px solid #bfa47e':'1px solid rgba(255,255,255,0.15)',background:bind===v?'rgba(191,164,126,0.18)':'transparent',color:bind===v?'#bfa47e':'rgba(255,255,255,0.7)',fontWeight:800,fontSize:12,cursor:'pointer'}}>{l}</button>)}
+        <div style={{padding:'20px 26px 6px'}}>
+          <div style={sec}><input value={form.title} onChange={e=>set('title',e.target.value)} autoFocus style={{...ins,fontSize:16,fontWeight:600,padding:'13px 16px'}} placeholder={t.taskTitle}/></div>
+          <div style={sec}>{gtLbl(L('1 · К чему задание','1 · Powiązanie'))}
+            <div style={{display:'flex',gap:8}}>
+              {[['lead',L('◈ Лид','◈ Lead'),L('продажа, клиент','sprzedaż, klient')],['order',L('📦 Заказ','📦 Zamówienie'),L('после продажи','po sprzedaży')]].map(([v,l,sub])=><button key={v} type="button" onClick={()=>{setBind(v);if(v==='lead')setForm(f=>({...f,orderId:null,orderNum:null,orderTypeId:null}));else setForm(f=>({...f,typeId:null}));}} style={{flex:1,textAlign:'left',padding:'11px 14px',borderRadius:14,border:`1px solid ${bind===v?GT.gold:GT.lineSoft}`,background:bind===v?'linear-gradient(135deg,rgba(227,184,96,0.2),rgba(227,184,96,0.06))':'rgba(255,255,255,0.03)',cursor:'pointer',boxShadow:bind===v?'0 0 0 3px rgba(227,184,96,0.12)':'none'}}><div style={{fontFamily:GT.h,fontSize:14,color:bind===v?GT.goldHi:GT.ink}}>{l}</div><div style={{fontSize:11,color:GT.dim,marginTop:2}}>{sub}</div></button>)}
+            </div>
+            <div style={{marginTop:10}}>{bind==='order'
+              ?<select value={form.orderId||''} onChange={e=>{const o=(orders||[]).find(x=>String(x.id)===e.target.value);setForm(f=>({...f,orderId:o?o.id:null,orderNum:o?o.num:null,leadId:o?o.leadId:f.leadId,leadName:o?o.client:f.leadName}));}} style={{...ins,colorScheme:'dark'}}>
+                <option value="">— {L('выбери заказ','wybierz zamówienie')} —</option>
+                {(orders||[]).filter(o=>o.status!=='done'||o.id===form.orderId).slice().sort(ordByNum).map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
+              </select>
+              :form.leadId
+                ?<div style={{display:'flex',alignItems:'center',gap:8,background:'rgba(227,184,96,0.1)',border:`1px solid ${GT.line}`,borderRadius:12,padding:'10px 14px'}}><span style={{color:GT.goldHi,fontWeight:700,fontSize:13}}>◈ {form.leadName}</span><button type="button" onClick={()=>{set('leadId',null);set('leadName',null);}} style={{marginLeft:'auto',background:'transparent',border:'none',color:GT.mute,cursor:'pointer'}}>✕</button></div>
+                :<LeadDropdown leads={leads} value={form.leadId} onChange={l=>{set('leadId',l?l.id:null);set('leadName',l?(l.name||l.phone):null);}} lang={lang} ins={ins}/>}</div>
           </div>
-        </div>
-        {bind==='order'&&<>
-          <div style={{marginBottom:14}}>{lbl(ru?'ЗАКАЗ':'ZAMÓWIENIE')}
-            <select value={form.orderId||''} onChange={e=>{const o=(orders||[]).find(x=>String(x.id)===e.target.value);setForm(f=>({...f,orderId:o?o.id:null,orderNum:o?o.num:null,leadId:o?o.leadId:f.leadId,leadName:o?o.client:f.leadName}));}} style={{...ins,colorScheme:'dark'}}>
-              <option value="">— {ru?'выбери заказ':'wybierz'} —</option>
-              {(orders||[]).filter(o=>o.status!=='done'||o.id===form.orderId).slice().sort(ordByNum).map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
-            </select>
+          <div style={sec}>{gtLbl(L('2 · Категория → что сделать','2 · Kategoria → co zrobić'))}
+            <CatPicker base={bind} value={bind==='order'?form.orderTypeId:form.typeId} onChange={v=>set(bind==='order'?'orderTypeId':'typeId',v)} types={taskTypes} otypes={orderTaskTypes} lang={lang}/>
           </div>
-          <div style={{marginBottom:14}}>{lbl(ru?'ТИП ЗАДАЧИ ЗАКАЗА':'TYP ZADANIA ZAMÓWIENIA')}
+          <div style={{...sec,display:'grid',gridTemplateColumns:'1fr 1fr',gap:16}}>
+            <div>{gtLbl(L('Срок','Termin'))}
+              <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8}}>{qBtn(L('Сегодня','Dziś'),dayPlus(0))}{qBtn(L('Завтра','Jutro'),dayPlus(1))}{qBtn(L('+ неделя','+ tydzień'),dayPlus(7))}</div>
+              <input type="date" value={form.deadline} onChange={e=>set('deadline',e.target.value)} style={{...ins,colorScheme:'dark',padding:'8px 12px'}}/></div>
+            <div>{gtLbl(t.priority)}
+              <div style={{display:'flex',gap:6}}>{PRIO.map(([p,c])=>{const a=form.priority===p;return <button type="button" key={p} className="gt-chip" onClick={()=>set('priority',p)} style={{...gtChip(a,c),flex:1,display:'flex',alignItems:'center',justifyContent:'center',gap:6}}><span style={{width:7,height:7,borderRadius:'50%',background:c,boxShadow:a?`0 0 8px ${c}`:'none'}}/>{p}</button>;})}</div></div>
+          </div>
+          <div style={sec}>{gtLbl(t.assignee)}
             <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-              <button type="button" onClick={()=>set('orderTypeId',null)} style={{padding:'6px 11px',borderRadius:8,border:!form.orderTypeId?'2px solid #a1a1aa':'1px solid rgba(255,255,255,0.15)',background:!form.orderTypeId?'rgba(161,161,170,0.2)':'transparent',color:'#fff',fontSize:12,cursor:'pointer'}}>{ru?'Другое':'Inne'}</button>
-              {(orderTaskTypes||[]).map(tt=>{const on=form.orderTypeId===tt.id;return <button type="button" key={tt.id} onClick={()=>set('orderTypeId',tt.id)} style={{padding:'6px 11px',borderRadius:8,border:on?`2px solid ${tt.color}`:'1px solid rgba(255,255,255,0.15)',background:on?`${tt.color}30`:'transparent',color:on?tt.color:'#fff',fontSize:12,fontWeight:700,cursor:'pointer'}}>{tt.name}</button>;})}
-              {(orderTaskTypes||[]).length===0&&<span style={{fontSize:11,color:'rgba(255,255,255,0.4)'}}>{ru?'Типы задач заказов — в ⚙ Настройки':'Typy — w Ustawieniach'}</span>}
+              {[...MANAGERS,'—'].map(m=>{const a=form.assignee===m;const mc=MGR_COLOR[m]||'#94a3b8';return(
+                <button type="button" key={m} className="gt-chip" onClick={()=>set('assignee',m)} style={{...gtChip(a,mc,true),display:'flex',alignItems:'center',gap:6,padding:'5px 10px 5px 5px'}}>{m!=='—'&&<span style={{width:20,height:20,borderRadius:'50%',background:`${mc}33`,border:`1px solid ${mc}`,color:'#fff',fontSize:9,fontWeight:800,display:'inline-flex',alignItems:'center',justifyContent:'center'}}>{gtInitials(m)}</span>}{m==='—'?t.nobody:m}</button>);})}
             </div>
           </div>
-        </>}
-        {bind==='lead'&&<>
-        <div style={{marginBottom:14}}>{lbl(ru?'ТИП ЗАДАЧИ':'TYP ZADANIA')}
-          <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8}}>
-            <button onClick={()=>set('typeId',null)} style={{padding:'6px 11px',borderRadius:8,border:!form.typeId?'2px solid #94a3b8':'1px solid rgba(255,255,255,0.15)',background:!form.typeId?'rgba(148,163,184,0.2)':'rgba(255,255,255,0.05)',color:'rgba(255,255,255,0.7)',fontSize:12,fontWeight:700,cursor:'pointer'}}>—</button>
-            {(taskTypes||[]).map(tt=>{const on=form.typeId===tt.id;return <button key={tt.id} onClick={()=>set('typeId',tt.id)} style={{padding:'6px 11px',borderRadius:8,border:on?`2px solid ${tt.color}`:'1px solid rgba(255,255,255,0.15)',background:on?`${tt.color}30`:'rgba(255,255,255,0.05)',color:on?tt.color:'rgba(255,255,255,0.7)',fontSize:12,fontWeight:700,cursor:'pointer'}}>{tt.name}</button>;})}
-          </div>
+          <div style={sec}>{gtLbl(L('Комментарий','Komentarz'))}<textarea value={form.comment||''} onChange={e=>set('comment',e.target.value)} rows={2} placeholder={L('Детали, что сделать, контекст…','Szczegóły…')} style={{...ins,resize:'vertical'}}/></div>
         </div>
-
-        {/* ЛИД */}
-        <div style={{marginBottom:14}}>{lbl(ru?'ЛИД (к кому применить)':'LEAD')}
-          {form.leadId
-            ? <div style={{display:'flex',alignItems:'center',gap:8,background:'rgba(191,164,126,0.12)',border:'1px solid rgba(191,164,126,0.4)',borderRadius:8,padding:'8px 12px'}}><span style={{color:'#bfa47e',fontWeight:700,fontSize:13}}>◈ {form.leadName}</span><button onClick={()=>{set('leadId',null);set('leadName',null);}} style={{marginLeft:'auto',background:'transparent',border:'none',color:'rgba(255,255,255,0.5)',cursor:'pointer'}}>✕</button></div>
-            : <LeadDropdown leads={leads} value={form.leadId} onChange={l=>{set('leadId',l?l.id:null);set('leadName',l?(l.name||l.phone):null);}} lang={lang} ins={ins}/>}
-        </div>
-
-        </>}
-        <div style={{marginBottom:14}}>{lbl(t.assignee.toUpperCase())}
-          <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
-            {[...MANAGERS,'—'].map(m=>{const active=form.assignee===m;return(
-              <button key={m} onClick={()=>set('assignee',m)} style={{flex:1,minWidth:60,padding:'9px 6px',borderRadius:8,border:active?'2px solid #ef4444':'1px solid rgba(255,255,255,0.15)',background:active?'rgba(239,68,68,0.2)':'rgba(255,255,255,0.05)',color:active?'#fff':'rgba(255,255,255,0.6)',fontWeight:active?700:500,fontSize:12,cursor:'pointer'}}>{m==='—'?t.nobody:`🧑 ${m}`}</button>);})}
-          </div>
-        </div>
-        <div style={{marginBottom:14}}>{lbl(t.priority.toUpperCase())}
-          <div style={{display:'flex',gap:6}}>
-            {PRIO.map(([p,c])=>{const active=form.priority===p;return(
-              <button key={p} onClick={()=>set('priority',p)} style={{flex:1,padding:'10px',borderRadius:8,border:active?`2px solid ${c}`:'1px solid rgba(255,255,255,0.15)',background:active?`${c}30`:'rgba(255,255,255,0.05)',color:active?c:'rgba(255,255,255,0.4)',fontWeight:700,fontSize:13,cursor:'pointer',display:'flex',alignItems:'center',justifyContent:'center',gap:6}}><span style={{width:8,height:8,borderRadius:'50%',background:c,flexShrink:0,display:'inline-block'}}/>{p}</button>);})}
-          </div>
-        </div>
-
-        {/* СРОК — быстрые кнопки + календарь */}
-        <div style={{marginBottom:14}}>{lbl(ru?'КОММЕНТАРИЙ':'KOMENTARZ')}<textarea value={form.comment||''} onChange={e=>set('comment',e.target.value)} rows={2} placeholder={ru?'Детали, что сделать, контекст…':'Szczegóły…'} style={{...ins,resize:'vertical',fontFamily:'inherit'}}/></div>
-        <div style={{marginBottom:22}}>{lbl(t.deadline.toUpperCase())}
-          <div style={{display:'flex',gap:6,flexWrap:'wrap',marginBottom:8}}>
-            {qBtn(ru?'Сегодня':'Dziś',dayPlus(0),form.deadline===dayPlus(0))}
-            {qBtn(ru?'Завтра':'Jutro',dayPlus(1),form.deadline===dayPlus(1))}
-            {qBtn(ru?'Послезавтра':'Pojutrze',dayPlus(2),form.deadline===dayPlus(2))}
-            {qBtn(ru?'+ неделя':'+ tydzień',dayPlus(7),form.deadline===dayPlus(7))}
-            {form.deadline&&<button onClick={()=>set('deadline','')} style={{padding:'7px 10px',borderRadius:8,border:'1px solid rgba(255,255,255,0.15)',background:'transparent',color:'rgba(255,255,255,0.5)',fontSize:12,cursor:'pointer'}}>✕</button>}
-          </div>
-          <input type="date" value={form.deadline} onChange={e=>set('deadline',e.target.value)} style={{...ins,colorScheme:'dark'}}/>
-        </div>
-        <div style={{display:'flex',gap:10,justifyContent:'space-between'}}>
-          {task?.id&&<button onClick={()=>onSave({...form,_delete:true})} style={{padding:'10px 16px',borderRadius:8,border:'1px solid rgba(239,68,68,0.3)',background:'rgba(239,68,68,0.1)',color:'#ef4444',fontWeight:600,cursor:'pointer',fontSize:13}}>🗑 {t.delete}</button>}
+        <div style={{padding:'14px 26px 22px',borderTop:`1px solid ${GT.lineSoft}`,display:'flex',gap:10,alignItems:'center'}}>
+          {task?.id&&<button type="button" onClick={()=>onSave({...form,_delete:true})} style={{padding:'10px 14px',borderRadius:12,border:'1px solid rgba(239,68,68,0.3)',background:'rgba(239,68,68,0.08)',color:'#f87171',fontWeight:600,cursor:'pointer',fontSize:12.5}}>🗑 {t.delete}</button>}
+          {!okSave&&<div style={{fontSize:11.5,color:'#fbbf24'}}>⚠ {L('Заполни','Uzupełnij')}: {miss.join(', ')}</div>}
           <div style={{display:'flex',gap:10,marginLeft:'auto'}}>
-            <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();onClose();}} style={{padding:'10px 24px',borderRadius:8,border:'1px solid rgba(255,255,255,0.2)',background:'transparent',color:'rgba(255,255,255,0.7)',fontWeight:600,cursor:'pointer',fontSize:13}}>{t.cancel}</button>
-            <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();if(!form.title.trim())return;try{onSave(form);}catch(err){console.error('task save',err);}onClose();}} style={{padding:'10px 24px',borderRadius:8,border:'none',background:'#ef4444',color:'#fff',fontWeight:700,cursor:'pointer',fontSize:13,opacity:form.title.trim()?1:0.5}}>{t.save}</button>
+            <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();onClose();}} style={{padding:'11px 20px',borderRadius:12,border:`1px solid ${GT.lineSoft}`,background:'transparent',color:GT.mute,fontWeight:600,cursor:'pointer',fontSize:13}}>{t.cancel}</button>
+            <button type="button" title={okSave?'':L('Не заполнено: ','Brakuje: ')+miss.join(', ')} onClick={e=>{e.preventDefault();e.stopPropagation();if(!okSave)return;try{onSave(form);}catch(err){console.error('task save',err);}onClose();}} style={{padding:'11px 26px',borderRadius:12,border:'none',background:GT.goldBtn,color:'#09153a',fontFamily:GT.h,cursor:okSave?'pointer':'not-allowed',fontSize:13.5,opacity:okSave?1:0.45,boxShadow:okSave?'0 8px 22px rgba(227,184,96,0.28)':'none'}}>{t.save}</button>
           </div>
         </div>
       </div>
@@ -9977,13 +10128,14 @@ function TaskCalendar({tasks,taskTypes,month,setMonth,lang,onOpen,visits=[],onOp
     </div>);
 }
 
-function TaskReport({tasks,taskTypes,lang,t}){
+function TaskReport({tasks,taskTypes,orderTaskTypes=[],lang,t}){
   const ru=lang!=='pl';
-  const typeOf=(id)=>(taskTypes||[]).find(x=>x.id===id);
+  const typeOf=(id)=>(taskTypes||[]).find(x=>x.id===id)||(orderTaskTypes||[]).find(x=>x.id===id);
+  const catOf=x=>x.orderId?x.orderTypeId:x.typeId;
   const all=tasks||[];
   const agg=(keyFn,labelFn)=>{const m={};all.forEach(x=>{const k=keyFn(x);if(!m[k])m[k]={key:k,label:labelFn(x,k),total:0,done:0,process:0,spent:0};m[k].total++;if((x.status||'all')==='done')m[k].done++;if((x.status||'all')==='process')m[k].process++;m[k].spent+=taskSpentMs(x);});return Object.values(m).sort((a,b)=>b.total-a.total);};
   const byMgr=agg(x=>x.assignee||'—',(x,k)=>k);
-  const byType=agg(x=>x.typeId||'none',(x,k)=>k==='none'?'—':(typeOf(x.typeId)?.name||'?'));
+  const byType=agg(x=>catOf(x)||'none',(x,k)=>k==='none'?'—':(ttN(typeOf(catOf(x)))||'?'));
   const totalSpent=all.reduce((a,x)=>a+taskSpentMs(x),0);
   const card=(title,rows,colorFn)=>(
     <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:14,flex:1,minWidth:280}}>
@@ -10001,13 +10153,13 @@ function TaskReport({tasks,taskTypes,lang,t}){
       </div>
       <div style={{display:'flex',gap:12,flexWrap:'wrap'}}>
         {card(ru?'По менеджерам':'Wg menedżerów',byMgr,r=>MGR_COLOR[r.key]||C.text)}
-        {card(ru?'По типам':'Wg typów',byType,r=>typeOf(all.find(x=>(x.typeId||'none')===r.key)?.typeId)?.color||C.text)}
+        {card(ru?'По типам':'Wg typów',byType,r=>typeOf(catOf(all.find(x=>(catOf(x)||'none')===r.key)||{}))?.color||C.text)}
       </div>
       <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:12,padding:14}}>
         <div style={{fontSize:11,color:C.muted,textTransform:'uppercase',letterSpacing:1,marginBottom:10,fontWeight:700}}>{ru?'По задачам (время)':'Wg zadań (czas)'}</div>
         <table style={{width:'100%',borderCollapse:'collapse',fontSize:12}}>
           <thead><tr>{[ru?'Задача':'Zadanie',ru?'Тип':'Typ',ru?'Менеджер':'Menedżer',ru?'Статус':'Status',ru?'Время':'Czas'].map((h,i)=><th key={i} style={{textAlign:'left',color:C.muted,fontWeight:600,fontSize:10,padding:'4px 6px',borderBottom:`1px solid ${C.border}`}}>{h}</th>)}</tr></thead>
-          <tbody>{[...all].sort((a,b)=>taskSpentMs(b)-taskSpentMs(a)).slice(0,60).map(x=>{const tt=typeOf(x.typeId);return(<tr key={x.id} style={{borderBottom:`1px solid ${C.border}`}}><td style={{padding:'6px',color:C.text}}>{x.title}{x.leadName?<span style={{color:'#bfa47e',fontSize:11}}> · ◈ {x.leadName}</span>:null}</td><td style={{padding:'6px',color:tt?tt.color:C.dim}}>{tt?tt.name:'—'}</td><td style={{padding:'6px',color:MGR_COLOR[x.assignee]||C.muted}}>{x.assignee||'—'}</td><td style={{padding:'6px',color:(x.status||'all')==='done'?'#22c55e':(x.status||'all')==='process'?'#fbbf24':C.muted,fontSize:11,textTransform:'uppercase'}}>{x.status||'all'}</td><td style={{padding:'6px',color:C.accent,fontWeight:700}}>{fmtDur(taskSpentMs(x))}</td></tr>);})}</tbody>
+          <tbody>{[...all].sort((a,b)=>taskSpentMs(b)-taskSpentMs(a)).slice(0,60).map(x=>{const tt=typeOf(catOf(x));return(<tr key={x.id} style={{borderBottom:`1px solid ${C.border}`}}><td style={{padding:'6px',color:C.text}}>{x.title}{x.leadName?<span style={{color:'#bfa47e',fontSize:11}}> · ◈ {x.leadName}</span>:null}</td><td style={{padding:'6px',color:tt?tt.color:C.dim}}>{tt?ttN(tt):'—'}</td><td style={{padding:'6px',color:MGR_COLOR[x.assignee]||C.muted}}>{x.assignee||'—'}</td><td style={{padding:'6px',color:(x.status||'all')==='done'?'#22c55e':(x.status||'all')==='process'?'#fbbf24':C.muted,fontSize:11,textTransform:'uppercase'}}>{x.status||'all'}</td><td style={{padding:'6px',color:C.accent,fontWeight:700}}>{fmtDur(taskSpentMs(x))}</td></tr>);})}</tbody>
         </table>
       </div>
     </div>);
@@ -12213,7 +12365,8 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
   const [quickDeadline,setQuickDeadline]=useState('');
   const [quickLead,setQuickLead]=useState(null);
   const [quickBind,setQuickBind]=useState('lead');const [quickOrder,setQuickOrder]=useState(null);const [quickOType,setQuickOType]=useState(null);
-  const resetQuick=()=>{setQuickAdd(null);setQuickTitle('');setQuickType(null);setQuickDeadline('');setQuickLead(null);setQuickBind('lead');setQuickOrder(null);setQuickOType(null);};
+  const [quickErr,setQuickErr]=useState('');
+  const resetQuick=()=>{setQuickErr('');setQuickAdd(null);setQuickTitle('');setQuickType(null);setQuickDeadline('');setQuickLead(null);setQuickBind('lead');setQuickOrder(null);setQuickOType(null);};
   // Pointer-drag state
   const [drag,setDrag]=useState(null);       // {id, w, offX, offY, x0, y0}
   const [over,setOver]=useState(null);        // {col, idx}
@@ -12235,12 +12388,12 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
   const filtered=(viewUser==='all'?tasks:tasks.filter(t=>t.assignee===viewUser)).filter(x=>fOrd==='all'||(fOrd==='orders'?!!x.orderId:fOrd==='leads'?!x.orderId:String(x.orderId)===fOrd));
   const byCol=(col)=>filtered.filter(t=>(t.status||'all')===col).sort((a,b)=>(a.order||0)-(b.order||0));
 
-  const saveTasks=(nt)=>updateDb(p=>({...p,tasks:nt}),true);
+  const saveTasks=(nt)=>updateDb(p=>({...p,tasks:taskTimerRules(nt)}),true); // правило: в работе одно задание на менеджера
   // Delete tasks WITH a tombstone so remote merge never brings them back.
   // Computed from prev (p) inside the updater to avoid stale-closure races.
   const deleteTasks=(ids)=>updateDb(p=>({
     ...p,
-    taskDoneLog:[...(p.taskDoneLog||[]),...(p.tasks||[]).filter(t=>ids.includes(t.id)&&(t.status||'all')==='done'&&t.doneAt).map(t=>({id:t.id,mgr:t.assignee||'',leadId:t.leadId||null,due:t.deadline||null,doneAt:t.doneAt}))],
+    taskDoneLog:[...(p.taskDoneLog||[]),...(p.tasks||[]).filter(t=>ids.includes(t.id)&&(t.status||'all')==='done'&&t.doneAt).map(t=>({id:t.id,mgr:t.assignee||'',leadId:t.leadId||null,due:t.deadline||null,doneAt:t.doneAt,typeId:t.typeId||null,orderTypeId:t.orderTypeId||null,orderId:t.orderId||null,spentMs:t.spentMs||0,startedAt:t.startedAt||null,createdAt:t.createdAt||null,title:String(t.title||'').slice(0,80),type:(t.orderId?t.orderTypeId:t.typeId)||null,manager:t.assignee||null,spentMin:(+t.spentMs||0)>0?Math.round(t.spentMs/60000):null,autoDone:t.autoDone?t.autoDone.why:null}))],
     tasks:(p.tasks||[]).filter(t=>!ids.includes(t.id)),
     deletedTaskIds:[...new Set([...(p.deletedTaskIds||[]),...ids])],
   }),true);
@@ -12272,6 +12425,9 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
   const quickCreate=(colId)=>{
     const title=quickTitle.trim();
     if(!title){resetQuick();return;}
+    // категория и привязка обязательны — без них не создаём, форма остаётся открытой
+    const qr=lang!=='pl';const qMiss=quickBind==='order'?[!quickOrder&&(qr?'заказ':'zamówienie'),!quickOType&&(qr?'категория':'kategoria')]:[!quickType&&(qr?'категория':'kategoria'),!quickLead&&(qr?'лид':'lead')];
+    if(qMiss.some(Boolean)){setQuickErr(qMiss.filter(Boolean).join(', '));return;}
     const cr=(currentUser&&currentUser!=='all')?currentUser:null;
     const asg=cr||(viewUser!=='all'?viewUser:'—'); // задача автоматом на того, кто её создаёт
     const qo=quickBind==='order'?(orders||[]).find(o=>o.id===quickOrder):null;
@@ -12373,175 +12529,170 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
 
   const draggedTask=drag?tasks.find(t=>t.id===drag.id):null;
 
+  const ru=lang!=='pl';const L=(a,b)=>ru?a:b;
+  const COLS={all:{ru:'Входящие',pl:'Przychodzące',c:'#8ea3c7',ic:'◌'},todo:{ru:'План',pl:'Plan',c:'#60a5fa',ic:'◔'},process:{ru:'В работе',pl:'W toku',c:'#e3b860',ic:'◑'},done:{ru:'Готово',pl:'Gotowe',c:'#22c55e',ic:'●'}};
+  const today=dayPlus(0);
+  const PAUSE_TXT={"21":L('пауза 21:00','pauza 21:00'),offline:L('пауза: CRM закрыта','pauza: CRM zamknięta'),second:L('пауза: взял другое','pauza: inne zadanie')};
+  const AUTO_TXT={c2:L('контакт отмечен','kontakt odnotowany'),calc:L('просчёт сохранён','wycena zapisana'),visit:L('визит проведён','wizyta odbyta'),stage:L('этап заказа пройден','etap zamówienia zaliczony')};
+
   const Card=({task,ghost})=>{
+    const st=task.status||'all';
     const pc=TASK_PRIO_COLORS[task.priority]||'#aaa';
     const isNew=task.assignee===currentUser&&!(task.seenBy||[]).includes(currentUser);
-    const fromOther=task.from&&task.from!==task.assignee; // задачу закинул другой менеджер
-    const hot=isNew&&fromOther; // «тебе только что закинули» — самая заметная подсветка
-    const overdue=task.deadline&&new Date(task.deadline)<new Date()&&(task.status||'all')!=='done';
+    const fromOther=task.from&&task.from!==task.assignee;
+    const hot=isNew&&fromOther;
+    const overdue=task.deadline&&task.deadline<today&&st!=='done';
+    const isToday=task.deadline===today&&st!=='done';
+    const cat=taskCatOf(task,taskTypes,orderTaskTypes);const grp=cat?ttGrp(cat,task.orderId?'order':'lead'):null;
+    const cc=cat?(cat.color||grp.color):'#64748b';
+    const sp=taskSpentMs(task);const mc=MGR_COLOR[task.assignee]||'#94a3b8';
+    const pill=(c,bg)=>({fontSize:10.5,fontWeight:700,color:c,background:bg||`${c}18`,border:`1px solid ${c}40`,borderRadius:8,padding:'2px 7px',whiteSpace:'nowrap'});
     return(
-      <div data-card={ghost?undefined:task.id}
+      <div data-card={ghost?undefined:task.id} className={ghost?undefined:'gt-card'}
         onPointerDown={ghost?undefined:e=>onPointerDown(e,task,e.currentTarget)}
-        style={{
-          background:hot?'rgba(245,158,11,0.12)':isNew?'rgba(239,68,68,0.08)':'rgba(255,255,255,0.04)',
-          border:`1px solid ${hot?'rgba(245,158,11,0.6)':isNew?'rgba(239,68,68,0.3)':'rgba(255,255,255,0.09)'}`,
-          borderLeft:`3px solid ${pc}`,borderRadius:8,padding:'10px 12px',
-          cursor:drag&&drag.id===task.id?'grabbing':'pointer',marginBottom:6,userSelect:'none',touchAction:'none',
-          width:ghost?drag.w:'auto',
-          boxShadow:ghost?'0 12px 32px rgba(0,0,0,0.5)':(hot?'0 0 0 3px rgba(245,158,11,0.15)':'none'),
-          transform:ghost?'rotate(2deg)':'none',
-          pointerEvents:ghost?'none':'auto',
-        }}>
-        <div style={{display:'flex',gap:6}}>
-          <div style={{fontSize:13,fontWeight:600,color:'#fff',flex:1,lineHeight:1.4}}>{task.title}{task.comment&&<div style={{fontSize:11,fontWeight:400,color:'rgba(255,255,255,0.55)',marginTop:3,whiteSpace:'pre-wrap'}}>💬 {task.comment}</div>}</div>
-          {isNew&&<span style={{background:hot?'#f59e0b':'#ef4444',color:'#fff',borderRadius:8,fontSize:9,fontWeight:800,padding:'1px 5px',flexShrink:0,height:'fit-content'}}>NEW</span>}
+        style={{position:'relative',overflow:'hidden',
+          background:hot?'linear-gradient(155deg,rgba(245,158,11,0.16),rgba(245,158,11,0.04))':GT.card,
+          border:`1px solid ${hot?'rgba(245,158,11,0.6)':overdue?'rgba(239,68,68,0.38)':isNew?'rgba(227,184,96,0.35)':GT.lineSoft}`,
+          borderRadius:14,padding:'11px 12px 10px 16px',marginBottom:8,
+          cursor:drag&&drag.id===task.id?'grabbing':'pointer',userSelect:'none',touchAction:'none',
+          width:ghost?drag.w:'auto',opacity:st==='done'?0.72:1,
+          boxShadow:ghost?'0 18px 40px rgba(0,0,0,0.55)':(hot?'0 0 0 3px rgba(245,158,11,0.14)':'none'),
+          transform:ghost?'rotate(2deg) scale(1.02)':undefined,pointerEvents:ghost?'none':'auto'}}>
+        <span style={{position:'absolute',left:0,top:9,bottom:9,width:3,borderRadius:3,background:cc,boxShadow:`0 0 10px ${cc}88`}}/>
+        <div style={{display:'flex',alignItems:'center',gap:6,marginBottom:5}}>
+          {cat?<span style={{fontSize:9.5,fontWeight:800,letterSpacing:.9,textTransform:'uppercase',color:cc,whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{grp.ic} {ttN(cat)}</span>
+              :<span style={{fontSize:9.5,fontWeight:800,letterSpacing:.9,textTransform:'uppercase',color:'#fbbf24'}}>⚠ {L('без категории','bez kategorii')}</span>}
+          <span style={{marginLeft:'auto',display:'flex',alignItems:'center',gap:5,flexShrink:0}}>
+            {isNew&&<span style={{background:hot?'#f59e0b':GT.goldBtn,color:'#09153a',borderRadius:6,fontSize:8.5,fontWeight:900,padding:'1px 5px',letterSpacing:.5}}>NEW</span>}
+            <span title={task.priority} style={{width:7,height:7,borderRadius:'50%',background:pc,boxShadow:task.priority==='HIGH'?`0 0 8px ${pc}`:'none'}}/>
+          </span>
         </div>
-        <div style={{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap',marginTop:6}}>
-          <span style={{fontSize:10,fontWeight:700,color:pc,background:`${pc}20`,border:`1px solid ${pc}40`,borderRadius:10,padding:'1px 8px'}}>{task.priority}</span>
-          {task.assignee&&task.assignee!=='—'&&<span style={{fontSize:10,color:'rgba(255,255,255,0.45)',background:'rgba(255,255,255,0.07)',borderRadius:10,padding:'1px 8px'}}>{task.assignee}</span>}
-          {task.adm&&<span title={lang==='pl'?'Zadanie od admina · 30 pkt za spóźnienie':'Задание от админа · 30 баллов за просрочку'} style={{fontSize:10,fontWeight:800,color:'#fecaca',background:'rgba(239,68,68,0.16)',border:'1px solid rgba(239,68,68,0.5)',borderRadius:10,padding:'1px 8px'}}>📌 {admDueTxt(task.admDue,lang==='pl')}</span>}
-          {fromOther&&<span title={`${t.taskFrom} ${task.from}`} style={{fontSize:10,fontWeight:700,color:'#f59e0b',background:'rgba(245,158,11,0.12)',border:'1px solid rgba(245,158,11,0.4)',borderRadius:10,padding:'1px 8px'}}>← {t.taskFrom} {task.from}</span>}
-          {task.deadline&&<span style={{fontSize:10,color:overdue?'#ef4444':'rgba(255,255,255,0.3)',marginLeft:'auto'}}>{overdue?'⚠️':'📅'} {task.deadline.split('-').reverse().join('.')}</span>}
+        <div style={{fontSize:13.5,fontWeight:600,color:GT.ink,lineHeight:1.38,textDecoration:st==='done'?'line-through':'none',textDecorationColor:'rgba(255,255,255,0.3)'}}>{task.title}</div>
+        {task.comment&&<div style={{fontSize:11.5,color:GT.mute,marginTop:4,lineHeight:1.4,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}}>{task.comment}</div>}
+        <div style={{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap',marginTop:9}}>
+          {task.orderId?<span style={pill('#f0c040')}>📦 №{task.orderNum}</span>
+            :task.leadId?<span onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const l=(leads||[]).find(x=>x.id===task.leadId);if(l&&onOpenLead)onOpenLead(l);}} title={L('Открыть лида','Otwórz leada')} style={{...pill(GT.gold),cursor:'pointer',maxWidth:130,overflow:'hidden',textOverflow:'ellipsis'}}>◈ {task.leadName||'lead'}</span>:null}
+          {task.adm&&<span title={L('Задание от админа · 30 баллов за просрочку','Zadanie od admina · 30 pkt za spóźnienie')} style={pill('#fca5a5','rgba(239,68,68,0.14)')}>📌 {admDueTxt(task.admDue,!ru)}</span>}
+          {fromOther&&<span title={`${t.taskFrom} ${task.from}`} style={pill('#f59e0b')}>← {task.from}</span>}
+          {task.deadline&&<span style={pill(overdue?'#f87171':isToday?'#fbbf24':GT.mute,overdue?'rgba(239,68,68,0.12)':isToday?'rgba(251,191,36,0.1)':'rgba(255,255,255,0.04)')}>{overdue?'⚠':'◷'} {isToday?L('сегодня','dziś'):task.deadline.split('-').reverse().slice(0,2).join('.')}</span>}
+          {st==='process'&&<span className="gt-pulse" style={pill(GT.goldHi,'rgba(227,184,96,0.16)')}>⏱ {fmtDur(sp)}</span>}
+          {st!=='process'&&sp>0&&<span style={pill(GT.dim,'transparent')}>⏲ {fmtDur(sp)}</span>}
+          {task.autoPause&&st==='todo'&&<span title={L('Таймер остановлен автоматически','Timer zatrzymany automatycznie')} style={pill('#93c5fd')}>⏸ {PAUSE_TXT[task.autoPause.why]||''}</span>}
+          {task.autoDone&&st==='done'&&<span title={L('Закрыто само — действием в CRM','Zamknięte automatycznie')} style={pill('#4ade80')}>✓ {AUTO_TXT[task.autoDone.why]||L('авто','auto')}</span>}
+          {task.assignee&&task.assignee!=='—'&&<span title={task.assignee} style={{marginLeft:'auto',width:22,height:22,borderRadius:'50%',background:`${mc}30`,border:`1px solid ${mc}aa`,color:'#fff',fontSize:9,fontWeight:800,display:'inline-flex',alignItems:'center',justifyContent:'center',flexShrink:0}}>{gtInitials(task.assignee)}</span>}
         </div>
-        {(task.typeId||task.leadId||taskSpentMs(task)>0||(task.status||'all')==='process')&&(
-          <div style={{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap',marginTop:5}}>
-            {(()=>{const tt=typeOf(task.typeId);return tt?<span style={{fontSize:10,fontWeight:700,color:tt.color,background:`${tt.color}20`,border:`1px solid ${tt.color}50`,borderRadius:10,padding:'1px 8px'}}>◆ {tt.name}</span>:null;})()}
-            {task.orderId&&<span title={lang==='pl'?'Zamówienie':'Заказ'} style={{fontSize:10,fontWeight:800,color:'#f0c040',background:'rgba(240,192,64,0.14)',border:'1px solid rgba(240,192,64,0.45)',borderRadius:10,padding:'1px 7px'}}>📦 №{task.orderNum}{task.orderTypeId&&(orderTaskTypes||[]).find(x=>x.id===task.orderTypeId)?' · '+(orderTaskTypes||[]).find(x=>x.id===task.orderTypeId).name:''}</span>}
-            {task.leadId&&!task.orderId&&<span onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const l=(leads||[]).find(x=>x.id===task.leadId);if(l&&onOpenLead)onOpenLead(l);}} title={lang==='pl'?'Otwórz leada':'Открыть лида'} style={{fontSize:10,fontWeight:700,color:'#bfa47e',background:'rgba(191,164,126,0.12)',border:'1px solid rgba(191,164,126,0.4)',borderRadius:10,padding:'1px 8px',cursor:'pointer'}}>◈ {task.leadName||'lead'}</span>}
-            {((task.status||'all')==='process'||taskSpentMs(task)>0)&&<span style={{fontSize:10,fontWeight:700,color:(task.status||'all')==='process'?'#fbbf24':'rgba(255,255,255,0.45)',marginLeft:'auto'}}>{(task.status||'all')==='process'?'⏱':'⏲'} {fmtDur(taskSpentMs(task))}</span>}
-          </div>)}
       </div>
     );
   };
 
-  // placeholder gap that opens where the card will drop
-  const Placeholder=()=><div style={{height:drag?drag.h:60,marginBottom:6,borderRadius:8,border:'2px dashed rgba(96,165,250,0.5)',background:'rgba(96,165,250,0.08)'}}/>;
+  const Placeholder=()=><div style={{height:drag?drag.h:60,marginBottom:8,borderRadius:14,border:'1.5px dashed rgba(227,184,96,0.5)',background:'rgba(227,184,96,0.06)'}}/>;
 
   const QuickForm=({colId})=>{
-    const ru=lang!=='pl';
-    const inp={width:'100%',boxSizing:'border-box',background:'rgba(255,255,255,0.06)',border:'1px solid rgba(239,68,68,0.4)',color:'#fff',borderRadius:8,padding:'8px 10px',fontSize:12,outline:'none'};
-    const chip=(on,color)=>({padding:'5px 9px',borderRadius:8,border:on?`2px solid ${color}`:'1px solid rgba(255,255,255,0.15)',background:on?`${color}26`:'transparent',color:on?color:'rgba(255,255,255,0.7)',fontSize:11,fontWeight:700,cursor:'pointer',whiteSpace:'nowrap'});
-    const dl=(v)=>chip(quickDeadline===v,'#38bdf8');
+    const inp={width:'100%',boxSizing:'border-box',background:'rgba(255,255,255,0.05)',border:`1px solid ${GT.line}`,color:GT.ink,borderRadius:10,padding:'9px 11px',fontSize:12.5,outline:'none',fontFamily:'inherit'};
     return(
-    <div style={{marginTop:6,background:'rgba(0,0,0,0.25)',border:'1px solid rgba(239,68,68,0.35)',borderRadius:10,padding:8,display:'flex',flexDirection:'column',gap:7}}>
+    <div className="gt-in" style={{marginTop:6,background:'rgba(0,0,0,0.28)',border:`1px solid ${GT.line}`,borderRadius:14,padding:10,display:'flex',flexDirection:'column',gap:9}}>
       <input autoFocus value={quickTitle} onChange={e=>setQuickTitle(e.target.value)}
         onKeyDown={e=>{if(e.key==='Enter')quickCreate(colId);if(e.key==='Escape')resetQuick();}}
         placeholder={t.taskTitle} style={inp}/>
       <div style={{display:'flex',gap:5}}>
-        {[['lead',ru?'◈ Лид':'◈ Lead'],['order',ru?'📦 Заказ':'📦 Zamówienie']].map(([v,l])=><button type="button" key={v} onClick={()=>setQuickBind(v)} style={{...chip(quickBind===v,'#bfa47e'),flex:1}}>{l}</button>)}
+        {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zamówienie')]].map(([v,l])=><button type="button" key={v} className="gt-chip" onClick={()=>{setQuickBind(v);setQuickType(null);setQuickOType(null);}} style={{...gtChip(quickBind===v,GT.gold,true),flex:1}}>{l}</button>)}
       </div>
-      {quickBind==='order'&&<>
-        <select value={quickOrder||''} onChange={e=>setQuickOrder(e.target.value?Number(e.target.value):null)} style={{...inp,colorScheme:'dark'}}>
-          <option value="">— {ru?'заказ':'zamówienie'} —</option>
+      {quickBind==='order'
+        ?<select value={quickOrder||''} onChange={e=>setQuickOrder(e.target.value?Number(e.target.value):null)} style={{...inp,colorScheme:'dark'}}>
+          <option value="">— {L('заказ','zamówienie')} —</option>
           {(orders||[]).filter(o=>o.status!=='done').slice().sort(ordByNum).map(o=><option key={o.id} value={o.id}>№{o.num} · {o.client||'—'}</option>)}
         </select>
-        <div style={{display:'flex',gap:5,flexWrap:'wrap',alignItems:'center'}}>
-          <span style={{fontSize:9,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:0.8,marginRight:2}}>{ru?'Тип':'Typ'}</span>
-          <button type="button" onClick={()=>setQuickOType(null)} style={chip(!quickOType,'#a1a1aa')}>{ru?'Другое':'Inne'}</button>
-          {(orderTaskTypes||[]).map(tt=><button type="button" key={tt.id} onClick={()=>setQuickOType(tt.id)} style={chip(quickOType===tt.id,tt.color||'#bfa47e')}>{tt.name}</button>)}
-        </div>
-      </>}
-      {quickBind==='lead'&&<div style={{display:'flex',gap:5,flexWrap:'wrap',alignItems:'center'}}>
-        <span style={{fontSize:9,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:0.8,marginRight:2}}>{ru?'Тип':'Typ'}</span>
-        <button onClick={()=>{setQuickType(null);setQuickLead(null);}} style={chip(!quickType,'#a1a1aa')}>{ru?'Другое':'Inne'}</button>
-        {(taskTypes||[]).map(tt=><button key={tt.id} onClick={()=>setQuickType(tt.id)} style={chip(quickType===tt.id,tt.color||'#bfa47e')}>{tt.name}</button>)}
-      </div>}
+        :<LeadDropdown leads={leads} value={quickLead?quickLead.id:null} onChange={setQuickLead} lang={lang} ins={inp}/>}
+      <CatPicker sm base={quickBind} value={quickBind==='order'?quickOType:quickType} onChange={v=>quickBind==='order'?setQuickOType(v):setQuickType(v)} types={taskTypes} otypes={orderTaskTypes} lang={lang}/>
       <div style={{display:'flex',gap:5,flexWrap:'wrap',alignItems:'center'}}>
-        <span style={{fontSize:9,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:0.8,marginRight:2}}>{ru?'Срок':'Termin'}</span>
-        <button onClick={()=>setQuickDeadline(dayPlus(0))} style={dl(dayPlus(0))}>{ru?'Сегодня':'Dziś'}</button>
-        <button onClick={()=>setQuickDeadline(dayPlus(1))} style={dl(dayPlus(1))}>{ru?'Завтра':'Jutro'}</button>
+        <button type="button" className="gt-chip" onClick={()=>setQuickDeadline(dayPlus(0))} style={gtChip(quickDeadline===dayPlus(0),GT.gold,true)}>{L('Сегодня','Dziś')}</button>
+        <button type="button" className="gt-chip" onClick={()=>setQuickDeadline(dayPlus(1))} style={gtChip(quickDeadline===dayPlus(1),GT.gold,true)}>{L('Завтра','Jutro')}</button>
         <input type="date" value={quickDeadline} onChange={e=>setQuickDeadline(e.target.value)} style={{...inp,width:'auto',padding:'4px 8px',colorScheme:'dark'}}/>
-        {quickDeadline&&<button onClick={()=>setQuickDeadline('')} style={chip(false,'#aaa')}>✕</button>}
       </div>
-      {quickBind==='lead'&&quickType&&<div>
-        <div style={{fontSize:9,color:'rgba(255,255,255,0.4)',textTransform:'uppercase',letterSpacing:0.8,marginBottom:4}}>◈ {ru?'Лид':'Lead'}</div>
-        <LeadDropdown leads={leads} value={quickLead?quickLead.id:null} onChange={setQuickLead} lang={lang} ins={inp}/>
-      </div>}
+      {quickErr&&<div style={{fontSize:11,color:'#fbbf24'}}>⚠ {L('Заполни','Uzupełnij')}: {quickErr}</div>}
       <div style={{display:'flex',gap:6,alignItems:'center'}}>
-        <span style={{fontSize:10,color:'rgba(255,255,255,0.45)'}}>→ {currentUser&&currentUser!=='all'?currentUser:'—'}</span>
-        <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();quickCreate(colId);}} style={{marginLeft:'auto',background:'#7f1d1d',border:'1px solid rgba(239,68,68,0.4)',color:'#fff',borderRadius:8,padding:'7px 14px',fontSize:12,fontWeight:800,cursor:'pointer'}}>＋ {ru?'Создать':'Utwórz'}</button>
-        <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();resetQuick();}} style={{background:'rgba(255,255,255,0.05)',border:'1px solid rgba(255,255,255,0.15)',color:'rgba(255,255,255,0.6)',borderRadius:8,padding:'7px 10px',fontSize:12,cursor:'pointer'}}>✕</button>
+        <span style={{fontSize:10.5,color:GT.dim}}>→ {currentUser&&currentUser!=='all'?currentUser:'—'}</span>
+        <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();quickCreate(colId);}} style={{marginLeft:'auto',background:GT.goldBtn,border:'none',color:'#09153a',borderRadius:10,padding:'7px 14px',fontSize:12,fontFamily:GT.h,cursor:'pointer'}}>＋ {L('Создать','Utwórz')}</button>
+        <button type="button" onClick={e=>{e.preventDefault();e.stopPropagation();resetQuick();}} style={{background:'transparent',border:`1px solid ${GT.lineSoft}`,color:GT.mute,borderRadius:10,padding:'7px 10px',fontSize:12,cursor:'pointer'}}>✕</button>
       </div>
     </div>
     );
   };
 
   const AddBtn=({colId})=>(
-    <button onClick={()=>{setQuickAdd(colId);setQuickTitle('');}}
-      style={{marginTop:6,background:'transparent',border:'1px dashed rgba(255,255,255,0.12)',color:'rgba(255,255,255,0.3)',borderRadius:7,padding:'8px',fontSize:11,cursor:'pointer',width:'100%'}}
-      onMouseEnter={e=>{e.currentTarget.style.borderColor='rgba(255,255,255,0.35)';e.currentTarget.style.color='rgba(255,255,255,0.6)';}}
-      onMouseLeave={e=>{e.currentTarget.style.borderColor='rgba(255,255,255,0.12)';e.currentTarget.style.color='rgba(255,255,255,0.3)';}}>
+    <button onClick={()=>{setQuickAdd(colId);setQuickTitle('');}} className="gt-chip"
+      style={{marginTop:6,background:'transparent',border:`1px dashed ${GT.lineSoft}`,color:GT.dim,borderRadius:12,padding:'9px',fontSize:11.5,cursor:'pointer',width:'100%'}}>
       {t.addCard}
     </button>
   );
 
   const totalCount=filtered.length;
+  const act=filtered.filter(x=>(x.status||'all')!=='done');
+  const stats=[[L('в работе','w toku'),act.filter(x=>x.status==='process').length,GT.goldHi],[L('на сегодня','na dziś'),act.filter(x=>x.deadline===today).length,'#fbbf24'],[L('просрочено','po terminie'),act.filter(x=>x.deadline&&x.deadline<today).length,'#f87171'],[L('без категории','bez kategorii'),act.filter(x=>!taskCatOf(x,taskTypes,orderTaskTypes)).length,'#94a3b8']];
+  const sel={background:'rgba(255,255,255,0.04)',border:`1px solid ${GT.lineSoft}`,color:GT.ink,borderRadius:10,padding:'7px 10px',fontSize:12,cursor:'pointer',colorScheme:'dark',outline:'none'};
 
   return(
-    <div style={{padding:'18px 20px',height:'100%',overflow:'hidden',fontFamily:"'DM Sans',sans-serif",display:'flex',flexDirection:'column',gap:12}}>
+    <div style={{padding:'20px 22px',height:'100%',overflow:'hidden',fontFamily:"'DM Sans',sans-serif",display:'flex',flexDirection:'column',gap:14}}>
+      <style>{GT_CSS}</style>
       {confetti&&<Confetti onDone={()=>setConfetti(false)}/>}
-
-      {/* Floating drag ghost */}
       {draggedTask&&(
         <div ref={ghostRef} style={{position:'fixed',left:drag.x0,top:drag.y0,zIndex:9998,width:drag.w,pointerEvents:'none'}}>
           {Card({task:draggedTask,ghost:true})}
         </div>
       )}
 
-      <div style={{display:'flex',alignItems:'center',justifyContent:'space-between',flexWrap:'wrap',gap:8,flexShrink:0}}>
-        <div style={{display:'flex',alignItems:'center',gap:10}}>
-          <div style={{fontSize:17,fontWeight:800,color:C.text}}>☰ {t.tasks}</div>
-          <select value={fOrd} onChange={e=>setFOrd(e.target.value)} style={{background:fOrd!=='all'?'rgba(191,164,126,0.15)':C.card,border:`1px solid ${fOrd!=='all'?C.accentBorder:C.border}`,color:fOrd!=='all'?C.accent:C.text,borderRadius:8,padding:'5px 10px',fontSize:12,cursor:'pointer',colorScheme:'dark'}}>
-            <option value="all">📦 {lang==='pl'?'Wszystkie':'Все задачи'}</option><option value="orders">📦 {lang==='pl'?'Tylko zamówienia':'Только заказы'}</option><option value="leads">◈ {lang==='pl'?'Bez zamówień':'Без заказов'}</option>
+      <div style={{display:'flex',alignItems:'flex-end',justifyContent:'space-between',flexWrap:'wrap',gap:12,flexShrink:0}}>
+        <div>
+          <div style={{fontFamily:GT.h,fontSize:26,letterSpacing:.6,background:'linear-gradient(90deg,#f6e0aa,#e3b860 45%,#fff)',WebkitBackgroundClip:'text',WebkitTextFillColor:'transparent',lineHeight:1.1}}>{L('Задания','Zadania')}</div>
+          <div style={{display:'flex',gap:14,marginTop:6,flexWrap:'wrap'}}>
+            {stats.map(([lb,n,c])=><span key={lb} style={{fontSize:12,color:GT.mute}}><b style={{color:n?c:GT.dim,fontFamily:GT.h,fontSize:14,fontWeight:400,marginRight:4}}>{n}</b>{lb}</span>)}
+            <span style={{fontSize:12,color:GT.dim}}>· {L('всего','razem')} {totalCount}</span>
+          </div>
+        </div>
+        <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+          <select value={viewUser} onChange={e=>setViewUser(e.target.value)} style={sel}>
+            <option value="all">👥 {t.allManagers}</option>
+            {MANAGERS.map(m=><option key={m} value={m}>{m}</option>)}
+          </select>
+          <select value={fOrd} onChange={e=>setFOrd(e.target.value)} style={{...sel,borderColor:fOrd!=='all'?GT.gold:GT.lineSoft,color:fOrd!=='all'?GT.goldHi:GT.ink}}>
+            <option value="all">{L('Лиды и заказы','Leady i zamówienia')}</option><option value="leads">◈ {L('Только лиды','Tylko leady')}</option><option value="orders">📦 {L('Только заказы','Tylko zamówienia')}</option>
             {(orders||[]).filter(o=>o.status!=='done').map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
           </select>
-          <select value={viewUser} onChange={e=>setViewUser(e.target.value)} style={{background:C.card,border:`1px solid ${C.border}`,color:C.text,borderRadius:8,padding:'5px 10px',fontSize:12,cursor:'pointer'}}>
-            <option value="all">👥 {t.allManagers}</option>
-            {MANAGERS.map(m=><option key={m} value={m}>🧑 {m}</option>)}
-          </select>
-          <span style={{fontSize:12,color:C.muted}}>({totalCount})</span>
-        </div>
-        <div style={{display:'flex',gap:6,alignItems:'center',flexWrap:'wrap'}}>
-          <div style={{display:'flex',background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:3,gap:2}}>
-            {[['board','☰',lang==='pl'?'Tablica':'Доска'],['calendar','◷',lang==='pl'?'Kalendarz':'Календарь'],['report','◎',lang==='pl'?'Raport':'Отчёт'],['notes','✎',lang==='pl'?'Notatki':'Заметки']].map(([k,ic,lb])=>(
-              <button key={k} onClick={()=>setView(k)} style={{padding:'5px 11px',borderRadius:6,border:'none',background:view===k?C.accentDim:'transparent',color:view===k?C.accent:C.muted,fontSize:12,fontWeight:700,cursor:'pointer'}}>{ic} {lb}</button>))}
+          <div style={{display:'flex',background:'rgba(255,255,255,0.04)',border:`1px solid ${GT.lineSoft}`,borderRadius:12,padding:3,gap:2}}>
+            {[['board','☰',L('Доска','Tablica')],['calendar','◷',L('Календарь','Kalendarz')],['report','◎',L('Отчёт','Raport')],['notes','✎',L('Заметки','Notatki')]].map(([k,ic,lb])=>(
+              <button key={k} onClick={()=>setView(k)} style={{padding:'6px 12px',borderRadius:9,border:'none',background:view===k?'linear-gradient(135deg,rgba(227,184,96,0.26),rgba(227,184,96,0.1))':'transparent',color:view===k?GT.goldHi:GT.mute,fontSize:12,fontWeight:700,cursor:'pointer'}}>{ic} {lb}</button>))}
           </div>
-          <button onClick={()=>setTypesOpen(v=>!v)} style={{background:typesOpen?C.accentDim:'transparent',border:`1px solid ${C.border}`,color:typesOpen?C.accent:C.muted,borderRadius:8,padding:'7px 12px',fontSize:12,fontWeight:700,cursor:'pointer'}}>◆ {lang==='pl'?'Typy':'Типы'} ({(taskTypes||[]).length})</button>
-          <button onClick={()=>setModal({task:{status:'all'}})} style={{background:C.accentDim,border:`1px solid ${C.accentBorder}`,color:C.accent,borderRadius:8,padding:'7px 14px',fontSize:12,fontWeight:700,cursor:'pointer'}}>+ {t.task}</button>
+          <button onClick={()=>setTypesOpen(v=>!v)} style={{...sel,fontWeight:700,borderColor:typesOpen?GT.gold:GT.lineSoft,color:typesOpen?GT.goldHi:GT.mute}}>◆ {L('Категории','Kategorie')}</button>
+          <button onClick={()=>setModal({task:{status:'all',assignee:creator||'—',deadline:today}})} style={{background:GT.goldBtn,border:'none',color:'#09153a',borderRadius:12,padding:'9px 18px',fontSize:13,fontFamily:GT.h,cursor:'pointer',boxShadow:'0 8px 22px rgba(227,184,96,0.25)'}}>＋ {L('Задание','Zadanie')}</button>
         </div>
       </div>
 
-      {/* ── Панель типов задач ── */}
-      {typesOpen&&(
-        <div style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:10,padding:'10px 14px',display:'flex',gap:8,alignItems:'center',flexWrap:'wrap',flexShrink:0}}>
-          <span style={{fontSize:11,color:C.muted,fontWeight:700}}>◆ {lang==='pl'?'Typy zadań':'Типы задач'}:</span>
-          {(taskTypes||[]).map(tt=><span key={tt.id} style={{display:'inline-flex',alignItems:'center',gap:5,fontSize:11,fontWeight:700,color:tt.color,background:`${tt.color}18`,border:`1px solid ${tt.color}55`,borderRadius:10,padding:'3px 9px'}}>{tt.name}<button onClick={()=>delType(tt.id)} style={{background:'transparent',border:'none',color:C.dim,cursor:'pointer',fontSize:11,padding:0}}>✕</button></span>)}
-        </div>)}
+      {typesOpen&&<TaskCatsEditor types={taskTypes} otypes={orderTaskTypes} updateDb={updateDb} lang={lang} canEdit={TASK_CAT_ADMIN.includes(currentUser)}/>}
 
-      {/* ── ОТЧЁТ ── */}
-      {view==='report'&&<TaskReport tasks={tasks} taskTypes={taskTypes} lang={lang} t={t}/>}
+      {view==='report'&&<TaskReport tasks={tasks} taskTypes={taskTypes} orderTaskTypes={orderTaskTypes} lang={lang} t={t}/>}
       {view==='notes'&&<TaskNotes notes={notes} updateDb={updateDb} me={currentUser} lang={lang}/>}
-
-      {/* ── КАЛЕНДАРЬ ── */}
       {view==='calendar'&&<TaskCalendar tasks={filtered} taskTypes={taskTypes} month={calMonth} setMonth={setCalMonth} lang={lang} onOpen={(task)=>{markSeen(task.id);setModal({task});}} visits={leadsWithVisits(leads||[]).filter(l=>viewUser==='all'||l.manager===viewUser)} onOpenLead={onOpenLead}/>}
 
-      <div ref={boardRef} style={{display:view==='board'?'grid':'none',gridTemplateColumns:'repeat(4,1fr)',gap:12,flex:1,minHeight:0,overflow:'hidden'}}>
+      <div ref={boardRef} style={{display:view==='board'?'grid':'none',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:14,flex:1,minHeight:0,overflow:'hidden'}}>
         {TASK_COLS_CFG.map(col=>{
+          const cf=COLS[col.id]||{ru:col.label,pl:col.label,c:col.color,ic:'•'};
           const ct=byCol(col.id);
           const isOver=over&&over.col===col.id;
-          // Cards without the dragged one
           const visible=drag?ct.filter(t=>t.id!==drag.id):ct;
+          const late=col.id!=='done'?ct.filter(x=>x.deadline&&x.deadline<today).length:0;
           return(
             <div key={col.id} data-col={col.id}
               onDoubleClick={e=>{if(!e.target.closest('[data-card]')){setQuickAdd(col.id);setQuickTitle('');}}}
-              style={{background:C.card,border:`1px solid ${isOver?`${col.color}70`:C.border}`,borderRadius:12,padding:12,display:'flex',flexDirection:'column',overflow:'hidden',transition:'border-color .15s'}}>
-              <div style={{display:'flex',alignItems:'center',gap:7,marginBottom:8,flexShrink:0}}>
-                <span style={{width:7,height:7,borderRadius:'50%',background:col.color}}/>
-                <span style={{fontSize:10,fontWeight:700,color:col.color,textTransform:'uppercase',letterSpacing:1}}>{col.label}</span>
-                <span style={{marginLeft:'auto',background:`${col.color}20`,color:col.color,borderRadius:20,padding:'1px 8px',fontSize:10,fontWeight:700}}>{ct.length}</span>
-                {col.id==='done'&&ct.length>0&&<button onClick={clearDone} style={{background:'#22c55e',border:'none',color:'#000',borderRadius:6,padding:'2px 8px',fontSize:9,fontWeight:800,cursor:'pointer',whiteSpace:'nowrap'}}>✓ {t.done}</button>}
+              style={{position:'relative',background:GT.panel,border:`1px solid ${isOver?`${cf.c}99`:GT.line}`,borderRadius:18,padding:'14px 12px 12px',display:'flex',flexDirection:'column',overflow:'hidden',transition:'border-color .15s, box-shadow .15s',boxShadow:isOver?`0 0 0 3px ${cf.c}22`:'inset 0 1px 0 rgba(246,224,170,0.05)'}}>
+              <span style={{position:'absolute',left:18,right:18,top:0,height:2,borderRadius:2,background:`linear-gradient(90deg,transparent,${cf.c},transparent)`,opacity:.8}}/>
+              <div style={{display:'flex',alignItems:'center',gap:8,marginBottom:12,flexShrink:0,padding:'0 4px'}}>
+                <span style={{width:8,height:8,borderRadius:'50%',background:cf.c,boxShadow:`0 0 10px ${cf.c}`}}/>
+                <span style={{fontFamily:GT.h,fontSize:13,color:GT.ink,letterSpacing:.8,textTransform:'uppercase'}}>{ru?cf.ru:cf.pl}</span>
+                <span style={{fontSize:11,fontWeight:800,color:cf.c,background:`${cf.c}1c`,border:`1px solid ${cf.c}40`,borderRadius:20,padding:'1px 9px'}}>{ct.length}</span>
+                {late>0&&<span title={L('просрочено','po terminie')} style={{fontSize:10.5,fontWeight:800,color:'#f87171'}}>⚠ {late}</span>}
+                {col.id==='done'&&ct.length>0&&<button onClick={clearDone} style={{marginLeft:'auto',background:'linear-gradient(135deg,#4ade80,#16a34a)',border:'none',color:'#04140a',borderRadius:8,padding:'3px 9px',fontSize:10,fontWeight:900,cursor:'pointer',whiteSpace:'nowrap'}}>✓ {t.done}</button>}
               </div>
-              <div style={{overflowY:'auto',flex:1,minHeight:60}}>
+              <div className="gt-scroll" style={{overflowY:'auto',flex:1,minHeight:60,paddingRight:2}}>
                 {visible.map((task,i)=>(
                   <div key={task.id}>
                     {isOver&&over.idx===i&&Placeholder()}
@@ -12549,7 +12700,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
                   </div>
                 ))}
                 {isOver&&over.idx>=visible.length&&Placeholder()}
-                {visible.length===0&&!isOver&&<div style={{minHeight:60,display:'flex',alignItems:'center',justifyContent:'center',color:'rgba(255,255,255,0.15)',fontSize:11}}>{t.dblClickCreate}</div>}
+                {visible.length===0&&!isOver&&<div style={{minHeight:90,display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:6,color:GT.dim,fontSize:11.5,border:`1px dashed ${GT.lineSoft}`,borderRadius:14}}><span style={{fontSize:18,opacity:.5}}>{cf.ic}</span>{t.dblClickCreate}</div>}
               </div>
               {quickAdd===col.id?QuickForm({colId:col.id}):AddBtn({colId:col.id})}
             </div>
@@ -13130,7 +13281,7 @@ function GarnoCRM(){
   useEffect(()=>{if(isMobile)setCollapsed(true);},[isMobile,page]); // телефон: после выбора раздела шторка закрывается
   const [taskPreset,setTaskPreset]=useState(null);
   const [selLead,setSelLead]=useState(null);
-  const [lang,setLang]=useState("ru");
+  const [lang,setLang]=useState("ru");TT_LANG=lang==="pl"?"pl":"ru";
   const [mgr,setMgr]=useState("all");
   const [search,setSearch]=useState("");
   const [collapsed,setCollapsed]=useState(()=>typeof window!=="undefined"&&window.innerWidth<700); // телефон: меню свёрнуто, больше места под таблицы
@@ -13159,6 +13310,14 @@ function GarnoCRM(){
   // 🤖 Автопросчёт Dawid — только во вкладке Дани: по одному лиду, блокировка 10 мин, не больше 3 попыток на лид
   const dwAuto=useRef(false);const [dwTick,setDwTick]=useState(0);
   useEffect(()=>{const t=setInterval(()=>setDwTick(x=>x+1),60000);return()=>clearInterval(t);},[]);
+  // ☰ Задания: категории в базе, поля для офиса, авто-закрытие делом в CRM, правила таймера, отметка «CRM открыта» у исполнителя
+  const tkBusy=useRef(0);
+  useEffect(()=>{if(!db||!currentUser||currentUser==="all"||Date.now()-tkBusy.current<45000)return;const now=Date.now();
+    const need=p=>{const c=ensureTaskCats(p);let ts=(p.tasks||[]).map(taskAutoCat);ts=taskAutoClose(ts,p.leads,p.orders,p.orderTemplate,now);ts=taskTimerRules(ts,now);
+      ts=ts.map(t=>t&&(t.status||"all")==="process"&&t.assignee===currentUser&&now-Math.max(+t.startedAt||0,+t.hbAt||0)>TASK_HB_MS?{...t,hbAt:now,updatedAt:now}:t);
+      const same=ts.length===(p.tasks||[]).length&&ts.every((t,i)=>t===(p.tasks||[])[i]);return (c===p&&same)?null:{...c,tasks:ts};};
+    if(!need(db))return;tkBusy.current=now;updateDb(p=>need(p)||p,true);
+  },[db,dwTick,currentUser]); // eslint-disable-line
   useEffect(()=>{if(!CALC_ON||!dbAll||!Array.isArray(dbAll.leads)||!currentUser||dwAuto.current)return;
     if(!DAWID_CALC_USERS.includes(currentUser))return; // другие аккаунты автопросчёт не запускают
     const now=Date.now();
@@ -13332,7 +13491,7 @@ function GarnoCRM(){
     if(!add.length&&!fix.size)return;
     updateDb(p=>{let ts=(p.tasks||[]).map(t=>fix.has(t.id)?{...t,...fix.get(t.id),updatedAt:Date.now()}:t);
       add.forEach(({o,miss})=>{if(ts.some(t=>t.montReq===String(o.num)&&(t.status||"all")!=="done"))return;
-        ts=[...ts,{...buildNewTask({title:`🔥 №${o.num} · заполнить раздел «Монтаж»`,comment:`Бот монтажей ждёт данные для сборщиков: ${miss.join(", ")}`,status:"all",priority:"HIGH",assignee:currentUser,deadline:today,orderId:o.id,orderNum:o.num,leadId:o.leadId,leadName:o.client},null,ts),montReq:String(o.num)}];});
+        ts=[...ts,{...buildNewTask({orderTypeId:"o_montage",title:`🔥 №${o.num} · заполнить раздел «Монтаж»`,comment:`Бот монтажей ждёт данные для сборщиков: ${miss.join(", ")}`,status:"all",priority:"HIGH",assignee:currentUser,deadline:today,orderId:o.id,orderNum:o.num,leadId:o.leadId,leadName:o.client},null,ts),montReq:String(o.num)}];});
       return {...p,tasks:ts};},true);
   },[db&&db.orders,db&&db.tasks,currentUser]);
   if(status==="loading") return(
@@ -13528,7 +13687,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.12 · копия Dawid-лида — полностью от Danya</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.13 · задания: категории, авто-закрытие, таймер, новый вид</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
