@@ -1965,7 +1965,7 @@ function KPEditToggle({lang}){const [on,setOn]=useState(false);const pl=lang==="
   const flip=()=>{const d=document.getElementById("kp-doc");if(!d)return;const v=!on;d.contentEditable=v?"true":"false";d.style.outline=v?"3px dashed #e3b860":"";d.style.outlineOffset=v?"6px":"";setOn(v);};
   return <button onClick={flip} title={pl?"Kliknij w tekst i popraw":"Нажмите на текст и исправьте"} style={{background:on?"#e3b860":"#fff",color:"#00132f",border:"none",borderRadius:10,padding:"10px 16px",fontWeight:800,fontSize:13,cursor:"pointer",boxShadow:"0 6px 18px rgba(0,0,0,.35)"}}>{on?"✓ ":"✏️ "}{pl?(on?"Gotowe":"Edytuj"):(on?"Готово":"Редактировать")}</button>;}
 function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true,calc=null,onSaveFile=null}){
-  const [kpSave,setKpSave]=useState("");
+  const [kpSave,setKpSave]=useState("");const [kpDl,setKpDl]=useState("");
   // 💰 своя итоговая цена: вписал — КП пересчитывается под неё (нетто/VAT, скидка, рассрочка); пусто — цена из просчёта
   const [manAmt,setManAmt]=useState("");const manN=parseFloat(String(manAmt).replace(/\s/g,"").replace(",","."));const amount=manN>0?Math.round(manN):amount0;
   // 📐 План и развёртка кухни из просчёта — отдельная страница КП (точь-в-точь как в конструкторе просчёта)
@@ -2036,19 +2036,22 @@ function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,pr
           {manN>0&&<button onClick={()=>setManAmt("")} title="Вернуть цену из просчёта" style={{background:"transparent",border:"none",color:"#888",cursor:"pointer",fontSize:15,padding:"0 4px"}}>↺</button>}</div>
         <KPEditToggle lang={kpLang}/>
         {onSaveFile&&<button disabled={kpSave==="busy"} onClick={async()=>{const doc=document.getElementById("kp-doc");if(!doc)return;setKpSave("busy");
-          try{await onSaveFile(await kpDocToPdf(doc),amount,amount!==amount0);setKpSave("ok");setTimeout(()=>setKpSave(""),3000);}catch(e){console.warn("KP PDF",e);setKpSave("");alert(kpLang==="pl"?"Nie udało się zapisać PDF — użyj «PDF / Drukuj».":"Не удалось сохранить PDF — используйте «PDF / Drukuj».");}}}
+          try{await onSaveFile(await kpDocToPdf(doc),amount,amount!==amount0);setKpSave("ok");setTimeout(()=>setKpSave(""),3000);}catch(e){console.warn("KP PDF",e);setKpSave("");alert(kpLang==="pl"?"Nie udało się zapisać PDF — użyj «⬇ PDF».":"Не удалось сохранить PDF — используйте «⬇ PDF».");}}}
           style={{background:kpSave==="ok"?"#22c55e":"rgba(255,255,255,0.12)",color:"#fff",border:"1px solid rgba(255,255,255,0.3)",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer"}}>
           {kpSave==="busy"?"⏳ …":kpSave==="ok"?(kpLang==="pl"?"✓ Zapisano w karcie":"✓ Сохранено в карточку"):(kpLang==="pl"?"📎 Do karty leada":"📎 В карточку лида")}</button>}
-        <button onClick={()=>{
-          const doc=document.getElementById("kp-doc");
-          if(!doc)return;
-          const w=window.open("","_blank","width=900,height=800");
-          if(!w){alert(kpLang==="pl"?"Zezwól na wyskakujące okna dla tej strony":"Разрешите всплывающие окна для этого сайта");return;}
-          const safeHtml=doc.outerHTML.replace(/<script[\s\S]*?<\/script>/gi,"");
-          w.document.write("<!DOCTYPE html><html><head><meta charset=utf-8><style>"+KP_PRINT_CSS+"</style></head><body>"+doc.outerHTML+"</body></html>");
-          w.document.close();
-          setTimeout(()=>{w.focus();w.print();},800);
-        }} style={{background:"#bfa47e",color:"#00132f",border:"none",borderRadius:8,padding:"9px 18px",fontSize:13,fontWeight:800,cursor:"pointer"}}>🖨 PDF / Drukuj</button>
+        <button disabled={kpDl==="busy"} onClick={async()=>{const doc=document.getElementById("kp-doc");if(!doc)return;setKpDl("busy");
+          // PDF собирается прямо на странице и скачивается — без всплывающего окна (его режут браузер и блокировщики → белый лист)
+          try{const pdf=await kpDocToPdf(doc);const url=URL.createObjectURL(pdf);const a=document.createElement("a");a.href=url;a.download=kpFileName(lead,amount);document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);}
+          catch(e){console.warn("KP PDF",e);alert(kpLang==="pl"?"Nie udało się zrobić PDF — użyj «Drukuj».":"Не удалось сделать PDF — нажмите «Печать».");}
+          setKpDl("");
+        }} style={{background:"#bfa47e",color:"#00132f",border:"none",borderRadius:8,padding:"9px 18px",fontSize:13,fontWeight:800,cursor:"pointer"}}>{kpDl==="busy"?"⏳ …":"⬇ PDF"}</button>
+        <button onClick={()=>{const doc=document.getElementById("kp-doc");if(!doc)return;
+          // печать через скрытый iframe на этой же странице
+          const f=document.createElement("iframe");f.style.cssText="position:fixed;right:0;bottom:0;width:0;height:0;border:0;";document.body.appendChild(f);
+          const d=f.contentWindow.document;d.open();d.write("<!DOCTYPE html><html><head><meta charset=utf-8><style>"+KP_PRINT_CSS+"</style></head><body>"+doc.outerHTML.replace(/<script[\s\S]*?<\/script>/gi,"")+"</body></html>");d.close();
+          const go=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){console.warn(e);}setTimeout(()=>f.remove(),60000);};
+          const imgs=[...d.images];Promise.all(imgs.map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r;}))).then(()=>setTimeout(go,300));
+        }} style={{background:"rgba(255,255,255,0.12)",color:"#fff",border:"1px solid rgba(255,255,255,0.3)",borderRadius:8,padding:"9px 14px",fontSize:13,fontWeight:700,cursor:"pointer"}}>🖨 {kpLang==="pl"?"Drukuj":"Печать"}</button>
         <button onClick={onClose} style={{background:"rgba(255,255,255,0.1)",color:"#fff",border:"1px solid rgba(255,255,255,0.2)",borderRadius:8,padding:"9px 14px",cursor:"pointer"}}>✕</button>
       </div>
 
@@ -13687,7 +13690,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.13 · задания: категории, авто-закрытие, таймер, новый вид</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.14 · КП: «⬇ PDF» скачивается сразу, без всплывающего окна</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
