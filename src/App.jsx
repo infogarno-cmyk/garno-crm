@@ -789,16 +789,16 @@ const _leadFileUrls=new Map();
 const erkTxt=s=>String(s==null?"":s).replace(/\bDawid(em|a|owi|u|zie)?\b/g,"Erika").replace(/[Дд]авид[а-яёіїє]*/g,"Эрика")
   .replace(/\b(w|na)\s+Telegrami?e\b/gi,"na czacie").replace(/(^|[^A-Za-zА-яЁёІіЇїЄє])[вуВУ]\s+Telegram[еі]?(?![A-Za-zА-яЁёІіЇїЄє])/g,"$1в чате")
   .replace(/Telegram[-\s]?(бот[а-яёіїє]*|bot[a-z]*)/gi,"чат").replace(/Telegram[a-zа-яёіїє]*/gi,"чат");
-function TgChatBox({chat,pl,mask}){
+function TgChatBox({chat,pl,mask,wa=false}){
   const [st,setSt]=useState(null);const [err,setErr]=useState("");const [busy,setBusy]=useState(false);const [open,setOpen]=useState(true);
-  const load=async()=>{setBusy(true);setErr("");try{const r=await sbFetch(`${SB_URL}/storage/v1/object/authenticated/${LEAD_BUCKET}/_dawid/tg/${encodeURIComponent(String(chat))}.json`,{headers:{apikey:SB_KEY,Authorization:SB_HDR.Authorization},cache:"no-store"});
+  const load=async()=>{setBusy(true);setErr("");try{const r=await sbFetch(`${SB_URL}/storage/v1/object/authenticated/${LEAD_BUCKET}/_dawid/${wa?"wa":"tg"}/${encodeURIComponent(String(chat))}.json`,{headers:{apikey:SB_KEY,Authorization:SB_HDR.Authorization},cache:"no-store"});
     if(r.status===400||r.status===404){setSt({history:[]});return;}if(!r.ok)throw new Error("HTTP "+r.status);setSt(await r.json());}catch(e){setErr(String(e.message||e));}finally{setBusy(false);}};
   useEffect(()=>{if(chat)load();},[chat]);
   const hs=((st&&st.history)||[]).filter(h=>h&&(h.text||h.files)&&!/^\(клиент открыл бота/.test(h.text||""));
   const who=h=>h.role==="client"?(pl?"Klient":"Клиент"):h.role==="manager"?(pl?"Menedżer":"Менеджер"):mask?"Erika":"Dawid";
   return <div style={{marginTop:12,border:`1px solid ${C.borderMd}`,borderRadius:12,padding:"10px 12px",background:C===DARK?"rgba(2,10,30,.35)":C.surface}}>
     <div style={{display:"flex",alignItems:"center",gap:8}}>
-      <span onClick={()=>setOpen(o=>!o)} style={{cursor:"pointer",fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,flex:1}}>💬 {mask?(pl?"Rozmowa na stronie":"Переписка на сайте"):(pl?"Rozmowa w Telegram":"Переписка в Telegram")}{st?` (${hs.length})`:""} {open?"▾":"▸"}</span>
+      <span onClick={()=>setOpen(o=>!o)} style={{cursor:"pointer",fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,flex:1}}>💬 {mask?(pl?"Rozmowa na stronie":"Переписка на сайте"):wa?(pl?"Rozmowa w WhatsApp":"Переписка в WhatsApp"):(pl?"Rozmowa w Telegram":"Переписка в Telegram")}{st?` (${hs.length})`:""} {open?"▾":"▸"}</span>
       <button onClick={load} disabled={busy} title={pl?"Odśwież":"Обновить"} style={{background:"transparent",border:`1px solid ${C.borderMd}`,color:C.accent,borderRadius:8,padding:"3px 9px",fontSize:11,cursor:"pointer"}}>{busy?"…":"⟳"}</button>
     </div>
     {open&&<div style={{marginTop:8,maxHeight:380,overflowY:"auto",display:"flex",flexDirection:"column",gap:6}}>
@@ -6014,7 +6014,7 @@ function dwHandoffCopy0(l,nextNum,id){const now=Date.now();
     quoteReadyBy:dwBy(l.quoteReadyBy),updatedAt:now,history:H.some(h=>h&&new RegExp(`Менеджер: .*→ ${l.manager}$`).test(String(h.action||"")))?H:[...H,{date:nowStr(),action:`Менеджер: ${DW_AS} → ${l.manager}`,by:DW_AS}]};}
 // Глубокая чистка копии: все строки и поля «by» — без Dawid (имена → Danya, служебные поля dawid* и calc.dawid убираем).
 // Пути/ссылки файлов не трогаем. dwDirty — остались ли следы (по нему копии дочищаются автоматически).
-const DW_KEEP=new Set(["path","url","src","thumb","dwTg","dwFrom"]);
+const DW_KEEP=new Set(["path","url","src","thumb","dwTg","dwWa","dwFrom"]);
 const dwText=v=>{let s=String(v);const talk=/(^|\n)\s*(Klient|Клиент|Клієнт|Client)\s*:/i.test(s);
   s=s.replace(/🤖\s*/g,"").replace(/«Dawid · ([^»]*)»/g,(m,a)=>"«"+a.charAt(0).toUpperCase()+a.slice(1)+"»")
    .replace(/—\s*DAWID\s*·\s*/g,"— ").replace(/ROZMOWA Z DAWIDEM(\s*\([^)]*\))?/gi,"ROZMOWA Z ERIKĄ (strona)").replace(/Dawid\s*·\s*/g,"")
@@ -7877,6 +7877,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
                   {dirty?<button onClick={saveN} style={{background:C.accent,border:"none",color:"#00132f",borderRadius:8,padding:"5px 12px",fontSize:11,fontWeight:700,cursor:"pointer"}}>✓ {t.save}</button>:<span style={{fontSize:10.5,color:C.dim}}>{pl?"zapisuje się samo po wyjściu z pola · Ctrl+B — pogrubienie":"сохраняется само, когда выходишь из поля · Ctrl+B — выделить жирным"}</span>}</div></div>;})()
               :<div style={{fontSize:12,color:form.notes?C.text:C.dim,lineHeight:1.6,whiteSpace:"pre-wrap",wordBreak:"break-word"}}>{form.notes?<NoteRich text={visNotes(form.notes,currentUser)}/>:"—"}</div>}
             {lead.dwTg&&lead.dwTg.chat&&<TgChatBox chat={lead.dwTg.chat} pl={lang==="pl"} mask={!dawidOK(currentUser)}/>}
+            {dawidOK(currentUser)&&lead.dwWa&&lead.dwWa.phone&&<TgChatBox wa chat={lead.dwWa.phone} pl={lang==="pl"}/>}
           </div>
           <div className="ld-sec">
             <div style={{fontSize:10,color:C.accent,textTransform:"uppercase",letterSpacing:1,marginBottom:8}}>◷ {t.history}</div>
