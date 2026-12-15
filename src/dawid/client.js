@@ -22,6 +22,8 @@ function linkFiles(lead) {
     if (Array.isArray(v)) return v.forEach(walk);
     if (typeof v === "object") { const u = v.url || v.href || v.src || v.link || v.publicUrl; if (u) add(u, v.name || v.filename, v.at); } };
   PHOTO_FIELDS.forEach(f => walk(lead && lead[f]));
+  // фото с сайта (калькулятор 3D) приходят ссылками в заметках: «Zdjęcia od klienta: 1. https://…/lead-photos/…»
+  (String((lead && lead.notes) || "").match(/https?:\/\/[^\s"'<>)]+\/storage\/v1\/object\/public\/lead-photos\/[^\s"'<>)]+/g) || []).forEach(u => add(u));
   return out;
 }
 export function pickLeadFiles(lead) {
