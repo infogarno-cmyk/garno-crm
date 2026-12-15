@@ -107,7 +107,50 @@ export function lastExamRes(state) {
   const e = state.exams[0];
   return e ? Object.fromEntries((e.res || []).map(r => [r.id, r])) : {};
 }
-export const addExam = (state, exam) => ({ ...state, exams: [exam, ...state.exams].slice(0, EXAM_KEEP) });
+// Состав просчёта коротко: строки, доп. позиции, свои строки — чтобы сравнить с менеджером по строкам.
+export function slimCalc(calc) {
+  if (!calc) return null;
+  const extras = Object.fromEntries(Object.entries(calc.extras || {}).filter(([, v]) => v != null && v !== "" && v !== 0 && v !== false && !(typeof v === "object" && !Object.keys(v).length)));
+  return { name: calc.name || "", by: calc.by || "", cat: calc.cat ?? null,
+    items: (calc.items || []).map(x => ({ code: x.code, zone: x.zone, w: x.w, qty: x.qty || 1, price: x.price })),
+    extras, custom: (calc.custom || []).map(x => ({ name: x.name || x.label || "", sum: x.sum })),
+    nonstd: (calc.nonstd || []).map(x => ({ name: x.name || "", mat: x.mat, qty: x.qty || 1 })),
+    discount: calc.discount || "", total: calcTotal(calc), notes: String(calc.notes || "").slice(0, 600) };
+}
+export function slimParams(calc) {
+  const d = calc && calc.dawid; if (!d) return null;
+  const P = d.params || {};
+  return { shape: P.shape, walls: P.walls, island: P.island || null, summary: d.summary, assumptions: d.assumptions, flags: d.flags, questions: d.questions, confidence: d.confidence };
+}
+// Разбор экзамена: по каждой кухне — что посчитал Dawid и что посчитал менеджер (просчёт из CRM).
+export function examReport(state, exam, leads) {
+  const byLead = new Map((leads || []).map(l => [String(l.id), l]));
+  const cases = new Map(state.cases.map(c => [c.id, c]));
+  return { at: exam.at, stats: { n: exam.n, done: exam.done, in10: exam.in10, in20: exam.in20, medAbs: exam.medAbs, medSigned: exam.medSigned },
+    kitchens: (exam.res || []).map(r => {
+      const c = cases.get(r.id) || {}; const fl = c.fromLead; const l = fl ? byLead.get(String(fl.id)) : null;
+      const mc = l ? ((l.calcs || []).find(x => x.name === fl.calcName && calcTotal(x) === (c.target && c.target.price)) ||
+        (l.calcs || []).filter(x => !isDawidCalc(x) && calcTotal(x)).sort((a, b) => (+(b.updatedAt || b.at) || 0) - (+(a.updatedAt || a.at) || 0))[0]) : null;
+      return { name: r.name, target: r.target, dawidTotal: r.total, diff: r.diff, form: r.form, want: r.want, err: r.err || null,
+        notes: c.notes || "", files: (c.files || []).length, dawid: r.calc || null, read: r.read || null,
+        manager: mc ? slimCalc(mc) : null, managerCalcs: l ? (l.calcs || []).filter(x => !isDawidCalc(x)).map(x => ({ name: x.name || "", by: x.by || "", total: calcTotal(x) })) : [] };
+    }) };
+}
+// Сравнение по группам: низ / пеналы / верх / доп. позиции / свои строки / нестандарт — как считает CRM.
+const num = v => { const n = parseFloat(String(v ?? "").replace(",", ".")); return Number.isFinite(n) ? n : 0; };
+export function calcGroups(sc, X) {
+  if (!sc) return null;
+  const z = { low: 0, tall: 0, top: 0 };
+  for (const it of sc.items || []) z[it.zone in z ? it.zone : "low"] += (it.price || 0) * (it.qty || 1);
+  const extras = (X.extras || []).map(e => ({ name: e.ru, unit: e.uRu || "", v: (sc.extras || {})[e.k], sum: Math.round(X.exSum(e, (sc.extras || {})[e.k])) })).filter(e => e.sum);
+  const custom = (sc.custom || []).map(x => ({ name: x.name, sum: Math.round(num(x.sum)) })).filter(x => x.sum);
+  const nonstd = (sc.nonstd || []).map(x => ({ name: x.name || "нестандарт", sum: Math.round(X.nsPrice(x.mat) * (num(x.qty) || 1)) }));
+  const items = Object.values((sc.items || []).reduce((a, it) => { const k = it.code + "|" + it.zone; a[k] = a[k] || { code: it.code, zone: it.zone, qty: 0, sum: 0 }; a[k].qty += it.qty || 1; a[k].sum += (it.price || 0) * (it.qty || 1); return a; }, {}));
+  const g = { low: Math.round(z.low), tall: Math.round(z.tall), top: Math.round(z.top), ex: extras.reduce((a, x) => a + x.sum, 0), cus: custom.reduce((a, x) => a + x.sum, 0), ns: nonstd.reduce((a, x) => a + x.sum, 0) };
+  return { g, items, extras, custom, nonstd, disc: num(sc.discount), total: sc.total };
+}
+// Состав просчётов храним только у последнего экзамена — строка не разрастается.
+export const addExam = (state, exam) => ({ ...state, exams: [exam, ...state.exams.map(e => ({ ...e, res: (e.res || []).map(({ calc, read, ...r }) => r) }))].slice(0, EXAM_KEEP) });
 export const upsertCase = (state, c) => state.cases.some(x => x.id === c.id)
   ? { ...state, cases: state.cases.map(x => x.id === c.id ? c : x) }
   : { ...state, cases: [c, ...state.cases] };

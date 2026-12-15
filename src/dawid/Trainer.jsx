@@ -3,9 +3,9 @@
 // Dawid предлагает общее правило (принять → «✍️ Правки Dawid», действует на все кухни) →
 // «Экзамен» пересчитывает все кухни с правильной ценой и копит историю точности.
 // Всё, что знает CRM (хранилище, база, расчёт, окна), приходит пропом deps из App.jsx (DwTrainTab).
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { TRAIN_ROW, trainNorm, newCase, priceNum, calcTotal, stripCalc, diffPct, diffLevel, examStats, examCases,
-  lastExamRes, addExam, upsertCase, patchCase, removeCase, addProposal, setProposal, pseudoLead, examCost, tid, crmCandidates, caseFromLead,
+  lastExamRes, addExam, slimCalc, slimParams, examReport, calcGroups, upsertCase, patchCase, removeCase, addProposal, setProposal, pseudoLead, examCost, tid, crmCandidates, caseFromLead,
   SHAPES, formOf, formNorm, formSame, formOk, calcParams } from "./trainer-core.js";
 
 const LVL = { ok: "#4ade80", warn: "#f6c453", bad: "#f87171", none: "#94a3b8" };
@@ -366,11 +366,67 @@ function CaseView({ c, deps, S, L, commit, autoRun, onAutoDone, onDeleted }) {
   </>;
 }
 
+const ZONE_RU = { low: "низ", tall: "пенал", top: "верх" };
+function Compare({ k, deps, L }) {
+  const { T, fmtM } = deps;
+  const X = { extras: deps.extrasList || [], exSum: deps.exSum || (() => 0), nsPrice: deps.nsPrice || (() => 0) };
+  const side = sc => { const G = calcGroups(sc, X); if (G && deps.totals) { const t = deps.totals(sc); G.g.ex = t.ex; G.g.cus = t.cus; G.g.ns = t.ns; } return G; };
+  const M = side(k.manager), D = side(k.dawid);
+  const cell = { padding: "3px 8px", fontSize: 12.5, color: T.text, borderTop: `1px solid ${T.border}` };
+  const money = v => v ? fmtM(v) : "—";
+  const rows = [["Низ", "low"], ["Пеналы", "tall"], ["Верх", "top"], ["Доп. позиции", "ex"], ["Свои строки (столешница, техника…)", "cus"], ["Нестандарт", "ns"]];
+  const vExtra = v => v && typeof v === "object" ? (v.qty != null && v.qty !== "" ? `${v.qty} ×` : "") : v === true ? "" : String(v ?? "");
+  const list = (G, title) => <div style={{ flex: 1, minWidth: 260, display: "flex", flexDirection: "column", gap: 2 }}>
+    <div style={{ fontSize: 12, fontWeight: 700, color: T.muted, marginBottom: 2 }}>{title}</div>
+    {!G ? <div style={{ fontSize: 12, color: T.muted }}>—</div> : <>
+      {G.items.map((x, i) => <div key={"i" + i} style={{ fontSize: 12, color: T.text }}>{x.code} <span style={{ color: T.muted }}>({ZONE_RU[x.zone] || x.zone})</span>{x.qty > 1 ? ` ×${x.qty}` : ""} — {fmtM(x.sum)}</div>)}
+      {G.extras.map((x, i) => <div key={"e" + i} style={{ fontSize: 12, color: T.text }}>➕ {x.name} {vExtra(x.v)} — {fmtM(x.sum)}</div>)}
+      {G.custom.map((x, i) => <div key={"c" + i} style={{ fontSize: 12, color: "#93c5fd" }}>✎ {x.name || "строка"} — {fmtM(x.sum)}</div>)}
+      {G.nonstd.map((x, i) => <div key={"n" + i} style={{ fontSize: 12, color: T.text }}>◻ {x.name} — {fmtM(x.sum)}</div>)}
+      {G.disc ? <div style={{ fontSize: 12, color: LVL.warn }}>скидка {G.disc}%</div> : null}
+    </>}
+  </div>;
+  const big = (a, b) => Math.abs((a || 0) - (b || 0)) >= 1000;
+  const R = k.read || {};
+  return <div style={{ display: "flex", flexDirection: "column", gap: 10, padding: "8px 4px 12px" }}>
+    {!k.manager && <div style={{ fontSize: 12.5, color: LVL.warn }}>Просчёт менеджера в CRM не найден.</div>}
+    {!k.dawid && <div style={{ fontSize: 12.5, color: LVL.warn }}>Состав просчёта Dawid не сохранён — запустите экзамен заново.</div>}
+    <table style={{ borderCollapse: "collapse", maxWidth: 620 }}>
+      <thead><tr><th style={{ ...cell, color: T.muted, textAlign: "left" }}>Группа</th><th style={{ ...cell, color: T.muted, textAlign: "right" }}>Менеджер</th><th style={{ ...cell, color: T.muted, textAlign: "right" }}>Dawid</th><th style={{ ...cell, color: T.muted, textAlign: "right" }}>Разница</th></tr></thead>
+      <tbody>{rows.map(([n, key]) => { const a = M && M.g[key], b = D && D.g[key]; return <tr key={key}>
+        <td style={cell}>{n}</td><td style={{ ...cell, textAlign: "right" }}>{money(a)}</td><td style={{ ...cell, textAlign: "right" }}>{money(b)}</td>
+        <td style={{ ...cell, textAlign: "right", fontWeight: big(a, b) ? 700 : 400, color: big(a, b) ? ((b || 0) < (a || 0) ? LVL.bad : LVL.warn) : T.muted }}>{M && D ? ((b || 0) - (a || 0) > 0 ? "+" : "") + fmtM((b || 0) - (a || 0)) : "—"}</td></tr>; })}
+        <tr><td style={{ ...cell, fontWeight: 700 }}>Итог</td><td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(k.target)}</td><td style={{ ...cell, textAlign: "right", fontWeight: 700 }}>{money(k.dawidTotal)}</td><td style={{ ...cell, textAlign: "right" }}>{k.diff != null ? <Badge d={k.diff} /> : "—"}</td></tr>
+      </tbody>
+    </table>
+    <div style={{ display: "flex", gap: 18, flexWrap: "wrap" }}>
+      {list(M, `Менеджер${k.manager ? ` · ${k.manager.by || ""} · ${k.manager.name || ""}` : ""}`)}
+      {list(D, "Dawid")}
+    </div>
+    {k.read && <div style={{ fontSize: 12, color: T.text, lineHeight: 1.5 }}>
+      <b>Как прочитал Dawid:</b> {R.shape || "—"}{(R.walls || []).length ? " · стены " + R.walls.map(w => Math.round(w.len || 0) + (w.kind && w.kind !== "wall" ? ` (${w.kind})` : "")).join(" × ") : ""}{R.island ? " · остров" : ""}
+      {(R.assumptions || []).length ? <div style={{ color: T.muted }}>Допущения: {R.assumptions.slice(0, 6).join(" · ")}</div> : null}
+    </div>}
+    {k.managerCalcs && k.managerCalcs.length > 1 && <div style={{ fontSize: 12, color: T.muted }}>Все просчёты менеджеров в лиде: {k.managerCalcs.map(x => `${x.name || "без названия"} (${x.by || "—"}) ${x.total ? fmtM(x.total) : "—"}`).join(" · ")}</div>}
+    {k.notes && <div style={{ fontSize: 12, color: T.muted, whiteSpace: "pre-wrap" }}>Заметки: {k.notes.slice(0, 400)}</div>}
+  </div>;
+}
+function saveReport(rep) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(rep, null, 1)], { type: "application/json" }));
+  a.download = `dawid-razbor-${new Date(rep.at || Date.now()).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
+  document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
 function ExamPanel({ data, deps, S, L, commit, onClose }) {
   const { T, pl, fmtM } = deps;
   const [cases] = useState(() => examCases(data)); const [prev] = useState(() => lastExamRes(data));
   const [st, setSt] = useState({ stage: "ask", i: 0, cur: "", step: "", res: [], ex: null, err: "" });
   const stop = useRef(false);
+  const [openK, setOpenK] = useState(null);
+  const rep = useMemo(() => st.stage === "done" && st.ex ? examReport(data, st.ex, deps.leads) : null, [st.stage, st.ex, data, deps.leads]);
+  const repK = id => { if (!rep) return null; const i = st.res.findIndex(r => r.id === id); return i >= 0 ? rep.kitchens[i] : null; };
+  const lastEx = data.exams[0];
+  const prevOf = st.view ? Object.fromEntries(((data.exams[1] || {}).res || []).map(r => [r.id, r])) : prev;
   const go = async () => {
     stop.current = false; const res = [];
     setSt({ stage: "run", i: 0, cur: "", step: "", res: [], ex: null, err: "" });
@@ -381,7 +437,7 @@ function ExamPanel({ data, deps, S, L, commit, onClose }) {
       try {
         const calc = await deps.calcRun(pseudoLead(c), x => setSt(s => ({ ...s, step: x })));
         const total = calcTotal(calc), tg = c.target ? c.target.price : null, f = formOf(calcParams(calc));
-        res.push({ id: c.id, name: c.name, total, target: tg, diff: diffPct(total, tg), form: f, want: formNorm(c.form), formOk: formOk(calcParams(calc), c.form) });
+        res.push({ id: c.id, name: c.name, total, target: tg, diff: diffPct(total, tg), form: f, want: formNorm(c.form), formOk: formOk(calcParams(calc), c.form), calc: slimCalc(calc), read: slimParams(calc) });
       } catch (e) { res.push({ id: c.id, name: c.name, total: null, target: c.target ? c.target.price : null, diff: null, want: formNorm(c.form), formOk: formNorm(c.form) ? false : null, err: String(e.message || e).slice(0, 140) }); }
       setSt(s => ({ ...s, res: [...res] }));
     }
@@ -392,7 +448,7 @@ function ExamPanel({ data, deps, S, L, commit, onClose }) {
   };
   const running = st.stage === "run";
   const trend = r => {
-    const p = prev[r.id]; if (!p || p.diff == null || r.diff == null) return null;
+    const p = prevOf[r.id]; if (!p || p.diff == null || r.diff == null) return null;
     const a = Math.abs(r.diff), b = Math.abs(p.diff);
     return a < b - 0.05 ? <span style={{ color: LVL.ok }}>▲ {L("ближе", "bliżej")}</span> : a > b + 0.05 ? <span style={{ color: LVL.bad }}>▼ {L("дальше", "dalej")}</span> : <span style={{ color: T.muted }}>= {L("так же", "tak samo")}</span>;
   };
@@ -416,7 +472,8 @@ function ExamPanel({ data, deps, S, L, commit, onClose }) {
       {st.stage === "ask" && (cases.length
         ? <><div style={{ fontSize: 13, color: T.text, lineHeight: 1.55 }}>{L(`Пересчитаю заново ${cases.length} кух. с правильной ценой или формой — свежее чтение по текущим правилам. Займёт примерно ${cases.length}–${cases.length * 2} мин и ≈ $${examCost(cases.length)}.`, `Przeliczę od nowa ${cases.length} kuch. z właściwą ceną lub kształtem — świeże czytanie wg obecnych zasad. Potrwa ok. ${cases.length}–${cases.length * 2} min i ≈ $${examCost(cases.length)}.`)}</div>
           <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{L("Каждая кухня читается заново и без правок, которые давали именно к ней: так видно, научился ли Dawid сам — через принятые правила. Поэтому цифра экзамена может отличаться от цифры в кухне после правок.", "Każda kuchnia jest czytana od nowa i bez poprawek dawanych właśnie do niej: tak widać, czy Dawid nauczył się sam — przez przyjęte zasady. Dlatego wynik egzaminu może różnić się od wyniku kuchni po poprawkach.")}</div>
-          <div style={{ display: "flex", gap: 8 }}><button onClick={go} style={S.btn(true)}>▶ {L("Начать экзамен", "Rozpocznij egzamin")}</button></div></>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}><button onClick={go} style={S.btn(true)}>▶ {L("Начать экзамен", "Rozpocznij egzamin")}</button>
+            {lastEx && (lastEx.res || []).length > 0 && <button onClick={() => setSt({ stage: "done", i: 0, cur: "", step: "", res: lastEx.res, ex: lastEx, err: "", view: true })} style={S.btn(false)}>📊 {L("Последний экзамен: сравнить с менеджерами", "Ostatni egzamin: porównaj z handlowcami")}</button>}</div></>
         : <div style={{ fontSize: 13, color: T.muted }}>{L("Нет кухонь с правильной ценой или формой — отметьте их в учебных кухнях, и экзамен сможет их проверить.", "Brak kuchni z właściwą ceną — wpisz cenę w kuchniach treningowych.")}</div>)}
       {running && <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <div style={{ fontSize: 13, color: T.text }}>{L("Кухня", "Kuchnia")} {st.i + 1} {L("из", "z")} {cases.length}: <b>{st.cur}</b> <span style={{ color: T.muted }}>· {st.step || "…"}</span></div>
@@ -428,17 +485,21 @@ function ExamPanel({ data, deps, S, L, commit, onClose }) {
         {st.ex.formN ? <> · {L("форма верна", "kształt trafiony")} <b style={{ color: st.ex.formOk === st.ex.formN ? LVL.ok : LVL.warn }}>{st.ex.formOk} {L("из", "z")} {st.ex.formN}</b></> : null}
         {st.ex.medSigned != null ? <span style={{ color: T.muted, fontSize: 12 }}> ({st.ex.medSigned < 0 ? L("Dawid в среднем дешевле", "Dawid średnio taniej") : st.ex.medSigned > 0 ? L("Dawid в среднем дороже", "Dawid średnio drożej") : ""})</span> : null}
         <div style={{ fontSize: 11.5, color: T.muted, marginTop: 4 }}>{L("Чтение заново, без правок к кухням — проверка того, что Dawid умеет сам.", "Czytanie od nowa, bez poprawek do kuchni — sprawdzian tego, co Dawid umie sam.")}</div>
+        <div style={{ fontSize: 12, color: T.accent, marginTop: 4 }}>👇 {L("Нажмите на кухню — откроется сравнение с просчётом менеджера по строкам.", "Kliknij kuchnię — porównanie z wyceną handlowca.")}</div>
       </div>}
       {st.err && <div style={{ fontSize: 12, color: T.red || LVL.bad }}>{st.err}</div>}
+      {!running && (st.ex || data.exams[0]) && <div>
+        <button onClick={() => saveReport(examReport(data, st.ex || data.exams[0], deps.leads))} style={S.btn(false)}>⬇ {L("Скачать разбор (Dawid и менеджер по строкам)", "Pobierz analizę (Dawid i handlowiec)")}</button>
+      </div>}
       {st.res.length > 0 && <table style={{ width: "100%", borderCollapse: "collapse" }}>
         <thead><tr><th style={th}>{L("Кухня", "Kuchnia")}</th><th style={th}>{L("Правильно", "Właściwie")}</th><th style={th}>{L("Было", "Było")}</th><th style={th}>{L("Стало", "Jest")}</th><th style={th}>{L("Разница", "Różnica")}</th><th style={th}>{L("Форма", "Kształt")}</th><th style={th}></th></tr></thead>
-        <tbody>{st.res.map(r => { const p = prev[r.id]; return <tr key={r.id}>
-          <td style={td}>{r.name}</td><td style={td}>{r.target ? fmtM(r.target) : "—"}</td>
+        <tbody>{st.res.map(r => { const p = prevOf[r.id]; const k = openK === r.id ? repK(r.id) : null; return <Fragment key={r.id}><tr onClick={() => { if (!running) setOpenK(openK === r.id ? null : r.id); }} style={{ cursor: running ? "default" : "pointer", background: openK === r.id ? "rgba(120,170,255,.08)" : undefined }}>
+          <td style={td}>{!running && <span style={{ color: T.muted }}>{openK === r.id ? "▾ " : "▸ "}</span>}{r.name}</td><td style={td}>{r.target ? fmtM(r.target) : "—"}</td>
           <td style={{ ...td, color: T.muted }}>{p && p.total ? `${fmtM(p.total)} (${pct(p.diff)})` : "—"}</td>
           <td style={td}>{r.total ? fmtM(r.total) : <span style={{ color: LVL.bad }}>⚠ {r.err || "—"}</span>}</td>
           <td style={td}>{r.diff != null ? <Badge d={r.diff} /> : "—"}</td>
           <td style={{ ...td, color: r.formOk === false ? LVL.bad : r.formOk ? LVL.ok : T.muted }}>{r.formOk == null ? (r.form ? formName(r.form, L) : "—") : r.formOk ? "✓ " + formName(r.form, L) : `✕ ${formName(r.form, L)} → ${formName(r.want, L)}`}</td><td style={td}>{trend(r)}</td>
-        </tr>; })}</tbody>
+        </tr>{k && <tr><td colSpan={7} style={{ borderTop: `1px solid ${T.border}` }}><Compare k={k} deps={deps} L={L} /></td></tr>}</Fragment>; })}</tbody>
       </table>}
       {!running && hist}
     </div>
