@@ -9327,6 +9327,37 @@ function LeadDropdown({leads,value,onChange,lang,ins}){
   );
 }
 
+// Поиск заказа: вводишь номер (или клиента / телефон) — сразу находит. Закрытые заказы показываются только по поиску.
+function OrderDropdown({orders,value,onChange,lang,ins}){
+  const ru=lang!=="pl";const [q,setQ]=useState("");
+  const qq=q.trim().toLowerCase().replace(/^№\s*|^#/,"");
+  const all=(orders||[]).filter(Boolean);const sel=all.find(o=>o.id===value)||null;
+  const hit=o=>{if(!qq)return o.status!=="done";const n=String(o.num??"");return n===qq||n.startsWith(qq)||String(o.client||"").toLowerCase().includes(qq)||String(o.phone||"").replace(/\s/g,"").includes(qq.replace(/\s/g,""));};
+  const list=all.filter(hit).sort((a,b)=>{if(qq){const ea=String(a.num)===qq?0:1,eb=String(b.num)===qq?0:1;if(ea!==eb)return ea-eb;}return ordByNum(a,b);}).slice(0,40);
+  const base=ins||{background:'rgba(255,255,255,0.06)',border:'1px solid rgba(255,255,255,0.15)',color:'#fff',borderRadius:8,padding:'8px 10px',fontSize:12,outline:'none',width:'100%',boxSizing:'border-box'};
+  return(
+    <div style={{display:'flex',flexDirection:'column',gap:6}}>
+      {sel&&<div style={{display:'flex',alignItems:'center',gap:8,background:'rgba(240,192,64,0.12)',border:'1px solid rgba(240,192,64,0.5)',borderRadius:9,padding:'7px 10px'}}>
+        <span style={{fontSize:14}}>📦</span>
+        <div style={{flex:1,minWidth:0}}><div style={{fontSize:12.5,fontWeight:800,color:'#fff',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>№{sel.num} · {sel.client||'—'}</div>{sel.phone&&<div style={{fontSize:10,color:'rgba(255,255,255,0.5)'}}>{sel.phone}</div>}</div>
+        <button type="button" onClick={()=>onChange(null)} title={ru?'Убрать':'Usuń'} style={{background:'transparent',border:'none',color:'rgba(255,255,255,0.5)',fontSize:14,cursor:'pointer'}}>✕</button>
+      </div>}
+      <input value={q} onChange={e=>setQ(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();if(list[0])onChange(list[0]);}}} inputMode="search" placeholder={ru?'🔍 № заказа, клиент или телефон…':'🔍 Nr zamówienia, klient lub telefon…'} style={base}/>
+      <div style={{maxHeight:170,overflowY:'auto',borderRadius:9,border:'1px solid rgba(191,164,126,0.18)',background:'rgba(0,0,0,0.18)'}}>
+        {list.map(o=>{const on=sel?.id===o.id;return(
+          <div key={o.id} onClick={()=>onChange(on?null:o)} style={{padding:'7px 12px',cursor:'pointer',background:on?'rgba(240,192,64,0.16)':'transparent',borderBottom:'1px solid rgba(255,255,255,0.05)',display:'flex',alignItems:'center',gap:10}}
+            onMouseEnter={e=>{if(!on)e.currentTarget.style.background='rgba(255,255,255,0.05)';}} onMouseLeave={e=>{if(!on)e.currentTarget.style.background='transparent';}}>
+            <span style={{fontFamily:"'Russo One',monospace",fontSize:13,color:'#f0c040',minWidth:48}}>№{o.num}</span>
+            <div style={{flex:1,minWidth:0}}><div style={{fontSize:12,fontWeight:600,color:'#fff',whiteSpace:'nowrap',overflow:'hidden',textOverflow:'ellipsis'}}>{o.client||'—'}</div>
+              {(o.phone||o.status==='done')&&<div style={{fontSize:10,color:'rgba(255,255,255,0.4)'}}>{o.phone||''}{o.status==='done'?(ru?' · ✓ закрыт':' · ✓ zamknięte'):''}</div>}</div>
+            {on&&<span style={{color:'#f0c040',fontSize:14}}>✓</span>}
+          </div>);})}
+        {!list.length&&<div style={{padding:12,color:'rgba(255,255,255,0.3)',fontSize:12,textAlign:'center'}}>{ru?'Не найдено':'Nie znaleziono'}</div>}
+      </div>
+    </div>
+  );
+}
+
 // ─── ЗАКАЗЫ: постпродажный процесс ───────────────────────────────────────────
 // 15 последовательных этапов. Пункты чек-листов — шаблон (редактируется в «Шаблон этапов»)
 // + свои пункты конкретного заказа. Этап нельзя начать, пока не закрыты предыдущие —
@@ -10056,10 +10087,7 @@ function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,preset
               {[['lead',L('◈ Лид','◈ Lead'),L('продажа, клиент','sprzedaż, klient')],['order',L('📦 Заказ','📦 Zamówienie'),L('после продажи','po sprzedaży')]].map(([v,l,sub])=><button key={v} type="button" onClick={()=>{setBind(v);if(v==='lead')setForm(f=>({...f,orderId:null,orderNum:null,orderTypeId:null}));else setForm(f=>({...f,typeId:null}));}} style={{flex:1,textAlign:'left',padding:'11px 14px',borderRadius:14,border:`1px solid ${bind===v?GT.gold:GT.lineSoft}`,background:bind===v?'linear-gradient(135deg,rgba(227,184,96,0.2),rgba(227,184,96,0.06))':'rgba(255,255,255,0.03)',cursor:'pointer',boxShadow:bind===v?'0 0 0 3px rgba(227,184,96,0.12)':'none'}}><div style={{fontFamily:GT.h,fontSize:14,color:bind===v?GT.goldHi:GT.ink}}>{l}</div><div style={{fontSize:11,color:GT.dim,marginTop:2}}>{sub}</div></button>)}
             </div>
             <div style={{marginTop:10}}>{bind==='order'
-              ?<select value={form.orderId||''} onChange={e=>{const o=(orders||[]).find(x=>String(x.id)===e.target.value);setForm(f=>({...f,orderId:o?o.id:null,orderNum:o?o.num:null,leadId:o?o.leadId:f.leadId,leadName:o?o.client:f.leadName}));}} style={{...ins,colorScheme:'dark'}}>
-                <option value="">— {L('выбери заказ','wybierz zamówienie')} —</option>
-                {(orders||[]).filter(o=>o.status!=='done'||o.id===form.orderId).slice().sort(ordByNum).map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
-              </select>
+              ?<OrderDropdown orders={orders} value={form.orderId} onChange={o=>setForm(f=>({...f,orderId:o?o.id:null,orderNum:o?o.num:null,leadId:o?(o.leadId||f.leadId):f.leadId,leadName:o?(o.client||f.leadName):f.leadName}))} lang={lang} ins={ins}/>
               :form.leadId
                 ?<div style={{display:'flex',alignItems:'center',gap:8,background:'rgba(227,184,96,0.1)',border:`1px solid ${GT.line}`,borderRadius:12,padding:'10px 14px'}}><span style={{color:GT.goldHi,fontWeight:700,fontSize:13}}>◈ {form.leadName}</span><button type="button" onClick={()=>{set('leadId',null);set('leadName',null);}} style={{marginLeft:'auto',background:'transparent',border:'none',color:GT.mute,cursor:'pointer'}}>✕</button></div>
                 :<LeadDropdown leads={leads} value={form.leadId} onChange={l=>{set('leadId',l?l.id:null);set('leadName',l?(l.name||l.phone):null);}} lang={lang} ins={ins}/>}</div>
@@ -12413,7 +12441,11 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
         ?{...t,seenBy:[...(t.seenBy||[]),currentUser]}:t)}),true);
   };
 
-  const filtered=(viewUser==='all'?tasks:tasks.filter(t=>t.assignee===viewUser)).filter(x=>fOrd==='all'||(fOrd==='orders'?!!x.orderId:fOrd==='leads'?!x.orderId:String(x.orderId)===fOrd));
+  const [tq,setTq]=useState('');
+  const filtered=(viewUser==='all'?tasks:tasks.filter(t=>t.assignee===viewUser)).filter(x=>fOrd==='all'||(fOrd==='orders'?!!x.orderId:fOrd==='leads'?!x.orderId:String(x.orderId)===fOrd))
+    .filter(x=>{const q=tq.trim().toLowerCase().replace(/^№\s*|^#/,"");if(!q)return true;if(x.orderNum!=null&&String(x.orderNum)===q)return true;
+      if(/^\d+$/.test(q))return String(x.orderNum??"").startsWith(q)||new RegExp("(^|\\D)"+q+"(\\D|$)").test(String(x.title||""));
+      return [x.title,x.leadName,x.comment,x.assignee].some(v=>String(v||"").toLowerCase().includes(q));});
   const byCol=(col)=>filtered.filter(t=>(t.status||'all')===col).sort((a,b)=>(a.order||0)-(b.order||0));
 
   const saveTasks=(nt)=>updateDb(p=>({...p,tasks:taskTimerRules(nt)}),true); // правило: в работе одно задание на менеджера
@@ -12626,10 +12658,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
         {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zamówienie')]].map(([v,l])=><button type="button" key={v} className="gt-chip" onClick={()=>{setQuickBind(v);setQuickType(null);setQuickOType(null);}} style={{...gtChip(quickBind===v,GT.gold,true),flex:1}}>{l}</button>)}
       </div>
       {quickBind==='order'
-        ?<select value={quickOrder||''} onChange={e=>setQuickOrder(e.target.value?Number(e.target.value):null)} style={{...inp,colorScheme:'dark'}}>
-          <option value="">— {L('заказ','zamówienie')} —</option>
-          {(orders||[]).filter(o=>o.status!=='done').slice().sort(ordByNum).map(o=><option key={o.id} value={o.id}>№{o.num} · {o.client||'—'}</option>)}
-        </select>
+        ?<OrderDropdown orders={orders} value={quickOrder} onChange={o=>setQuickOrder(o?o.id:null)} lang={lang} ins={inp}/>
         :<LeadDropdown leads={leads} value={quickLead?quickLead.id:null} onChange={setQuickLead} lang={lang} ins={inp}/>}
       <CatPicker sm base={quickBind} value={quickBind==='order'?quickOType:quickType} onChange={v=>quickBind==='order'?setQuickOType(v):setQuickType(v)} types={taskTypes} otypes={orderTaskTypes} lang={lang}/>
       <div style={{display:'flex',gap:5,flexWrap:'wrap',alignItems:'center'}}>
@@ -12678,6 +12707,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
           </div>
         </div>
         <div style={{display:'flex',gap:8,alignItems:'center',flexWrap:'wrap'}}>
+          <div style={{position:'relative'}}><input value={tq} onChange={e=>setTq(e.target.value)} placeholder={L('🔍 № заказа, клиент, текст…','🔍 Nr zamówienia, klient, tekst…')} style={{...sel,cursor:'text',width:210,paddingRight:tq?26:10,borderColor:tq?GT.gold:GT.lineSoft}}/>{tq&&<button onClick={()=>setTq('')} style={{position:'absolute',right:6,top:'50%',transform:'translateY(-50%)',background:'transparent',border:'none',color:GT.mute,cursor:'pointer'}}>✕</button>}</div>
           <select value={viewUser} onChange={e=>setViewUser(e.target.value)} style={sel}>
             <option value="all">👥 {t.allManagers}</option>
             {MANAGERS.map(m=><option key={m} value={m}>{m}</option>)}
@@ -13719,7 +13749,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.17 · объявления менеджерам (📢)</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.18 · задания: поиск по № заказа</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
