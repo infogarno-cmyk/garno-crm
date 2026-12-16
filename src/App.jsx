@@ -9227,6 +9227,7 @@ const TASK_GROUPS=[
  {id:"g_prod",base:"order",ic:"🏭",name:"Производство и доставка",pl:"Produkcja i dostawa",color:"#f97316"},
  {id:"g_mont",base:"order",ic:"🔧",name:"Монтаж и сервис",pl:"Montaż i serwis",color:"#06b6d4"},
  {id:"g_oother",base:"order",ic:"•",name:"Прочее",pl:"Inne",color:"#94a3b8"},
+ {id:"g_gen",base:"other",ic:"◇",name:"Общее",pl:"Ogólne",color:"#a3b1cc"},
 ];
 const TASK_CATS_LEAD=[
  {id:1789994319576,grp:"g_contact",name:"Контакт с клиентом",pl:"Kontakt z klientem",defMin:10,color:"#f59e0b"},
@@ -9239,6 +9240,14 @@ const TASK_CATS_LEAD=[
  {id:"t_visit",grp:"g_visit",name:"Визит в салоне",pl:"Wizyta w salonie",defMin:90,color:"#f472b6"},
  {id:"t_vprep",grp:"g_visit",name:"Подготовка к визиту",pl:"Przygotowanie wizyty",defMin:20,color:"#e879f9"},
  {id:"t_lother",grp:"g_lother",name:"Прочее",pl:"Inne",defMin:15,color:"#94a3b8"},
+];
+// без привязки к лиду или заказу (поле typeId, лежат в db.taskTypes)
+const TASK_CATS_OTHER=[
+ {id:"x_office",grp:"g_gen",name:"Офис / салон",pl:"Biuro / salon",defMin:15,color:"#a3b1cc"},
+ {id:"x_docs",grp:"g_gen",name:"Бухгалтерия / документы",pl:"Księgowość / dokumenty",defMin:20,color:"#fbbf24"},
+ {id:"x_suppl",grp:"g_gen",name:"Поставщики / закупка",pl:"Dostawcy / zakupy",defMin:30,color:"#fb923c"},
+ {id:"x_meet",grp:"g_gen",name:"Встреча / обучение",pl:"Spotkanie / szkolenie",defMin:60,color:"#60a5fa"},
+ {id:"x_other",grp:"g_gen",name:"Прочее",pl:"Inne",defMin:15,color:"#94a3b8"},
 ];
 const TASK_CATS_ORDER=[
  {id:"o_deposit",grp:"g_sale",name:"Договор и предоплата",pl:"Umowa i zaliczka",defMin:30,color:"#22c55e"},
@@ -9254,15 +9263,16 @@ const TASK_CATS_ORDER=[
  {id:"o_other",grp:"g_oother",name:"Прочее",pl:"Inne",defMin:15,color:"#94a3b8"},
 ];
 const TASK_CAT_ADMIN=["Danya","Dmytro"]; // кто меняет список категорий и минуты
-const TASK_CAT_DEF=new Map([...TASK_CATS_LEAD,...TASK_CATS_ORDER].map(x=>[x.id,x]));
+const TASK_CAT_DEF=new Map([...TASK_CATS_LEAD,...TASK_CATS_OTHER,...TASK_CATS_ORDER].map(x=>[x.id,x]));
 const TASK_GRP=new Map(TASK_GROUPS.map(g=>[g.id,g]));
 const ttN=tt=>{if(!tt)return "";const d=TASK_CAT_DEF.get(tt.id)||{};return (TT_LANG==="pl"&&(tt.pl||d.pl))||tt.name||d.name||"";};
 const ttMin=tt=>{if(!tt)return null;const v=tt.defMin!=null?+tt.defMin:(TASK_CAT_DEF.get(tt.id)||{}).defMin;return v>0?v:null;};
-const ttGrp=(tt,base)=>TASK_GRP.get((tt&&(tt.grp||(TASK_CAT_DEF.get(tt.id)||{}).grp))||(base==="order"?"g_oother":"g_lother"))||TASK_GROUPS[3];
-const TASK_CAT_ORD=new Map([...TASK_CATS_LEAD,...TASK_CATS_ORDER].map((x,i)=>[x.id,i]));
+const ttGrp=(tt,base)=>TASK_GRP.get((tt&&(tt.grp||(TASK_CAT_DEF.get(tt.id)||{}).grp))||(base==="order"?"g_oother":base==="other"?"g_gen":"g_lother"))||TASK_GROUPS[3];
+const TASK_CAT_ORD=new Map([...TASK_CATS_LEAD,...TASK_CATS_OTHER,...TASK_CATS_ORDER].map((x,i)=>[x.id,i]));
 const ttSort=(a,b)=>(TASK_CAT_ORD.has(a.id)?TASK_CAT_ORD.get(a.id):999)-(TASK_CAT_ORD.has(b.id)?TASK_CAT_ORD.get(b.id):999);
 const grpN=g=>g?(TT_LANG==="pl"?g.pl:g.name):"";
 const TT_KONTAKT=1789994319576,TT_WYCENA=1789938740811;
+const taskBase=t=>t&&t.orderId?"order":t&&t.leadId?"lead":(t&&TASK_GRP.get((TASK_CAT_DEF.get(t.typeId)||{}).grp)||{}).base==="other"||(t&&!t.typeId)?"other":"lead";
 // подкатегория задания (объект из списка) и её группа
 const taskCatOf=(t,types,otypes)=>t?(t.orderId?(otypes||[]).find(x=>x.id===t.orderTypeId)||(t.orderTypeId?TASK_CAT_DEF.get(t.orderTypeId):null):(types||[]).find(x=>x.id===t.typeId)||(t.typeId?TASK_CAT_DEF.get(t.typeId):null)):null;
 // этап заказа → подкатегория (авто-задания заказа и старые задания с orderStage)
@@ -9279,7 +9289,7 @@ function taskKpi(t){if(!t)return t;const type=(t.orderId?t.orderTypeId:t.typeId)
 function ensureTaskCats(p){let ch=false;const fix=(list,defs,dead)=>{const have=new Map((list||[]).map(x=>[x.id,x]));const out=(list||[]).map(x=>{const d=TASK_CAT_DEF.get(x.id);if(!d)return x.grp?x:(ch=true,{...x,grp:defs===TASK_CATS_ORDER?"g_oother":"g_lother",updatedAt:Date.now()});
     if(x.grp&&x.pl&&x.defMin!=null)return x;ch=true;return {...d,...x,grp:x.grp||d.grp,pl:x.pl||d.pl,defMin:x.defMin!=null?x.defMin:d.defMin,name:x.catV?x.name:d.name,catV:1,updatedAt:Date.now()};});
     defs.forEach(d=>{if(!have.has(d.id)&&!(dead||[]).includes(d.id)){ch=true;out.push({...d,catV:1,updatedAt:Date.now()});}});return out;};
-  const taskTypes=fix(p.taskTypes,TASK_CATS_LEAD,p.deletedTaskTypeIds),orderTaskTypes=fix(p.orderTaskTypes,TASK_CATS_ORDER,p.deletedOrderTaskTypeIds);
+  const taskTypes=fix(p.taskTypes,[...TASK_CATS_LEAD,...TASK_CATS_OTHER],p.deletedTaskTypeIds),orderTaskTypes=fix(p.orderTaskTypes,TASK_CATS_ORDER,p.deletedOrderTaskTypeIds);
   return ch?{...p,taskTypes,orderTaskTypes}:p;}
 const TASK_TYPE_COLORS=["#60a5fa","#a78bfa","#f59e0b","#34d399","#f87171","#22d3ee","#fb923c","#e879f9"];
 // Новая задача из формы (единая точка для TasksPage и карточки лида)
@@ -10005,14 +10015,15 @@ const gtInitials=n=>String(n||'?').split(/\s+/).map(w=>w[0]).join('').slice(0,2)
 function CatPicker({base,value,onChange,types=[],otypes=[],lang,sm}){
   const pl=lang==='pl';const list=(base==='order'?otypes:types)||[];
   const cur=list.find(x=>x.id===value)||null;const groups=TASK_GROUPS.filter(g=>g.base===base);
-  const [g,setG]=useState(()=>cur?ttGrp(cur,base).id:null);
-  useEffect(()=>{if(cur)setG(ttGrp(cur,base).id);},[value,base]); // eslint-disable-line
-  const subs=g?list.filter(x=>ttGrp(x,base).id===g).sort(ttSort):[];const gg=TASK_GRP.get(g);
+  const one=groups.length===1?groups[0].id:null;
+  const [g,setG]=useState(()=>cur?ttGrp(cur,base).id:one);
+  useEffect(()=>{if(cur)setG(ttGrp(cur,base).id);else if(one)setG(one);},[value,base]); // eslint-disable-line
+  const subs=g?list.filter(x=>ttGrp(x,base).id===g).sort(ttSort):[];const gg=TASK_GRP.get(g);const gBase=gg&&gg.base===base;
   return <div style={{display:'flex',flexDirection:'column',gap:8}}>
     <div style={{display:'flex',gap:6,flexWrap:'wrap'}}>
       {groups.filter(x=>list.some(y=>ttGrp(y,base).id===x.id)).map(x=><button type="button" key={x.id} className="gt-chip" onClick={()=>{setG(x.id);const only=list.filter(y=>ttGrp(y,base).id===x.id);if(only.length===1)onChange(only[0].id);else if(cur&&ttGrp(cur,base).id!==x.id)onChange(null);}} style={gtChip(g===x.id,x.color,sm)}><span style={{marginRight:5}}>{x.ic}</span>{grpN(x)}</button>)}
     </div>
-    {gg&&subs.length>1&&<div className="gt-in" style={{display:'flex',gap:6,flexWrap:'wrap',paddingLeft:10,borderLeft:`2px solid ${gg.color}55`}}>
+    {gBase&&(subs.length>1||one)&&<div className="gt-in" style={{display:'flex',gap:6,flexWrap:'wrap',paddingLeft:10,borderLeft:`2px solid ${gg.color}55`}}>
       {subs.map(tt=>{const on=value===tt.id;const m=ttMin(tt);return <button type="button" key={tt.id} className="gt-chip" onClick={()=>onChange(tt.id)} style={gtChip(on,tt.color||gg.color,sm)}>{ttN(tt)}{m?<span style={{marginLeft:6,fontSize:10,fontWeight:600,color:on?'rgba(255,255,255,0.7)':GT.dim}}>~{m}{pl?' min':' мин'}</span>:null}</button>;})}
     </div>}
   </div>;}
@@ -10031,7 +10042,7 @@ function TaskCatsEditor({types=[],otypes=[],updateDb,lang,canEdit}){
     <div style={{display:'flex',alignItems:'center',gap:10,flexWrap:'wrap'}}>
       <div style={{fontFamily:GT.h,fontSize:15,color:GT.goldHi,letterSpacing:.4}}>◆ {L('Категории заданий','Kategorie zadań')}</div>
       <div style={{display:'flex',gap:4,background:'rgba(0,0,0,0.25)',borderRadius:10,padding:3}}>
-        {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zamówienie')]].map(([v,l])=><button key={v} onClick={()=>setBase(v)} style={{padding:'5px 12px',borderRadius:8,border:'none',background:base===v?'rgba(227,184,96,0.18)':'transparent',color:base===v?GT.goldHi:GT.mute,fontSize:12,fontWeight:700,cursor:'pointer'}}>{l}</button>)}
+        {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zamówienie')],['other',L('◇ Прочее','◇ Inne')]].map(([v,l])=><button key={v} onClick={()=>setBase(v)} style={{padding:'5px 12px',borderRadius:8,border:'none',background:base===v?'rgba(227,184,96,0.18)':'transparent',color:base===v?GT.goldHi:GT.mute,fontSize:12,fontWeight:700,cursor:'pointer'}}>{l}</button>)}
       </div>
       <div style={{fontSize:11.5,color:GT.dim,flex:1,minWidth:200}}>{L('Минуты — сколько обычно занимает. Офис берёт их, пока по категории мало закрытых заданий.','Minuty — ile zwykle trwa. Biuro używa ich, dopóki jest mało zamkniętych zadań.')}{!canEdit&&<b style={{color:GT.mute}}> {L('Менять может владелец.','Zmienia właściciel.')}</b>}</div>
     </div>
@@ -10052,7 +10063,7 @@ function TaskCatsEditor({types=[],otypes=[],updateDb,lang,canEdit}){
   </div>;}
 
 function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,presetLead,lang,orders=[],orderTaskTypes=[]}){
-  const [bind,setBind]=useState(task?.orderId?'order':'lead');
+  const [bind,setBind]=useState(task?.orderId?'order':task?.leadId||presetLead?'lead':task?.id||(task?.typeId&&taskBase(task)==='other')?'other':'lead');
   const [form,setForm]=useState({
     title:task?.title||'',assignee:task?.assignee||'—',
     priority:task?.priority||'MID',deadline:task?.deadline||'',status:task?.status||'all',
@@ -10065,7 +10076,7 @@ function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,preset
   const PRIO=[['HIGH','#ef4444'],['MID','#f59e0b'],['LOW','#22c55e']];
   const ru=lang!=="pl";const L=(a,b)=>ru?a:b;
   // обязательно: название, категория и привязка (лид или заказ) — по ним офис считает загрузку менеджеров
-  const miss=[!form.title.trim()&&L('название','nazwa'),!(bind==='order'?form.orderTypeId:form.typeId)&&L('категория','kategoria'),!(bind==='order'?form.orderId:form.leadId)&&(bind==='order'?L('заказ','zamówienie'):L('лид','lead'))].filter(Boolean);
+  const miss=[!form.title.trim()&&L('название','nazwa'),!(bind==='order'?form.orderTypeId:form.typeId)&&L('категория','kategoria'),bind!=='other'&&!(bind==='order'?form.orderId:form.leadId)&&(bind==='order'?L('заказ','zamówienie'):L('лид','lead'))].filter(Boolean);
   const okSave=!miss.length;
   const qBtn=(label,iso)=><button type="button" className="gt-chip" onClick={()=>set('deadline',iso)} style={gtChip(form.deadline===iso,'#e3b860')}>{label}</button>;
   const sp=task?.id?taskSpentMs(task):0;const cat=taskCatOf({...form,orderId:bind==='order'?form.orderId||1:null},taskTypes,orderTaskTypes);
@@ -10084,13 +10095,13 @@ function TaskModal({task,onSave,onClose,t,taskTypes=[],leads=[],onAddType,preset
           <div style={sec}><input value={form.title} onChange={e=>set('title',e.target.value)} autoFocus style={{...ins,fontSize:16,fontWeight:600,padding:'13px 16px'}} placeholder={t.taskTitle}/></div>
           <div style={sec}>{gtLbl(L('1 · К чему задание','1 · Powiązanie'))}
             <div style={{display:'flex',gap:8}}>
-              {[['lead',L('◈ Лид','◈ Lead'),L('продажа, клиент','sprzedaż, klient')],['order',L('📦 Заказ','📦 Zamówienie'),L('после продажи','po sprzedaży')]].map(([v,l,sub])=><button key={v} type="button" onClick={()=>{setBind(v);if(v==='lead')setForm(f=>({...f,orderId:null,orderNum:null,orderTypeId:null}));else setForm(f=>({...f,typeId:null}));}} style={{flex:1,textAlign:'left',padding:'11px 14px',borderRadius:14,border:`1px solid ${bind===v?GT.gold:GT.lineSoft}`,background:bind===v?'linear-gradient(135deg,rgba(227,184,96,0.2),rgba(227,184,96,0.06))':'rgba(255,255,255,0.03)',cursor:'pointer',boxShadow:bind===v?'0 0 0 3px rgba(227,184,96,0.12)':'none'}}><div style={{fontFamily:GT.h,fontSize:14,color:bind===v?GT.goldHi:GT.ink}}>{l}</div><div style={{fontSize:11,color:GT.dim,marginTop:2}}>{sub}</div></button>)}
+              {[['lead',L('◈ Лид','◈ Lead'),L('продажа, клиент','sprzedaż, klient')],['order',L('📦 Заказ','📦 Zamówienie'),L('после продажи','po sprzedaży')],['other',L('◇ Прочее','◇ Inne'),L('без лида и заказа','bez leada i zamówienia')]].map(([v,l,sub])=><button key={v} type="button" onClick={()=>{setBind(v);if(v==='lead')setForm(f=>({...f,orderId:null,orderNum:null,orderTypeId:null,typeId:null}));else if(v==='other')setForm(f=>({...f,orderId:null,orderNum:null,orderTypeId:null,leadId:null,leadName:null,typeId:null}));else setForm(f=>({...f,typeId:null}));}} style={{flex:1,textAlign:'left',padding:'11px 14px',borderRadius:14,border:`1px solid ${bind===v?GT.gold:GT.lineSoft}`,background:bind===v?'linear-gradient(135deg,rgba(227,184,96,0.2),rgba(227,184,96,0.06))':'rgba(255,255,255,0.03)',cursor:'pointer',boxShadow:bind===v?'0 0 0 3px rgba(227,184,96,0.12)':'none'}}><div style={{fontFamily:GT.h,fontSize:14,color:bind===v?GT.goldHi:GT.ink}}>{l}</div><div style={{fontSize:11,color:GT.dim,marginTop:2}}>{sub}</div></button>)}
             </div>
-            <div style={{marginTop:10}}>{bind==='order'
+            {bind!=='other'&&<div style={{marginTop:10}}>{bind==='order'
               ?<OrderDropdown orders={orders} value={form.orderId} onChange={o=>setForm(f=>({...f,orderId:o?o.id:null,orderNum:o?o.num:null,leadId:o?(o.leadId||f.leadId):f.leadId,leadName:o?(o.client||f.leadName):f.leadName}))} lang={lang} ins={ins}/>
               :form.leadId
                 ?<div style={{display:'flex',alignItems:'center',gap:8,background:'rgba(227,184,96,0.1)',border:`1px solid ${GT.line}`,borderRadius:12,padding:'10px 14px'}}><span style={{color:GT.goldHi,fontWeight:700,fontSize:13}}>◈ {form.leadName}</span><button type="button" onClick={()=>{set('leadId',null);set('leadName',null);}} style={{marginLeft:'auto',background:'transparent',border:'none',color:GT.mute,cursor:'pointer'}}>✕</button></div>
-                :<LeadDropdown leads={leads} value={form.leadId} onChange={l=>{set('leadId',l?l.id:null);set('leadName',l?(l.name||l.phone):null);}} lang={lang} ins={ins}/>}</div>
+                :<LeadDropdown leads={leads} value={form.leadId} onChange={l=>{set('leadId',l?l.id:null);set('leadName',l?(l.name||l.phone):null);}} lang={lang} ins={ins}/>}</div>}
           </div>
           <div style={sec}>{gtLbl(L('2 · Категория → что сделать','2 · Kategoria → co zrobić'))}
             <CatPicker base={bind} value={bind==='order'?form.orderTypeId:form.typeId} onChange={v=>set(bind==='order'?'orderTypeId':'typeId',v)} types={taskTypes} otypes={orderTaskTypes} lang={lang}/>
@@ -12442,7 +12453,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
   };
 
   const [tq,setTq]=useState('');
-  const filtered=(viewUser==='all'?tasks:tasks.filter(t=>t.assignee===viewUser)).filter(x=>fOrd==='all'||(fOrd==='orders'?!!x.orderId:fOrd==='leads'?!x.orderId:String(x.orderId)===fOrd))
+  const filtered=(viewUser==='all'?tasks:tasks.filter(t=>t.assignee===viewUser)).filter(x=>fOrd==='all'||(fOrd==='orders'?!!x.orderId:fOrd==='leads'?(!x.orderId&&!!x.leadId):fOrd==='other'?(!x.orderId&&!x.leadId):String(x.orderId)===fOrd))
     .filter(x=>{const q=tq.trim().toLowerCase().replace(/^№\s*|^#/,"");if(!q)return true;if(x.orderNum!=null&&String(x.orderNum)===q)return true;
       if(/^\d+$/.test(q))return String(x.orderNum??"").startsWith(q)||new RegExp("(^|\\D)"+q+"(\\D|$)").test(String(x.title||""));
       return [x.title,x.leadName,x.comment,x.assignee].some(v=>String(v||"").toLowerCase().includes(q));});
@@ -12486,12 +12497,12 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
     const title=quickTitle.trim();
     if(!title){resetQuick();return;}
     // категория и привязка обязательны — без них не создаём, форма остаётся открытой
-    const qr=lang!=='pl';const qMiss=quickBind==='order'?[!quickOrder&&(qr?'заказ':'zamówienie'),!quickOType&&(qr?'категория':'kategoria')]:[!quickType&&(qr?'категория':'kategoria'),!quickLead&&(qr?'лид':'lead')];
+    const qr=lang!=='pl';const qMiss=quickBind==='order'?[!quickOrder&&(qr?'заказ':'zamówienie'),!quickOType&&(qr?'категория':'kategoria')]:quickBind==='other'?[!quickType&&(qr?'категория':'kategoria')]:[!quickType&&(qr?'категория':'kategoria'),!quickLead&&(qr?'лид':'lead')];
     if(qMiss.some(Boolean)){setQuickErr(qMiss.filter(Boolean).join(', '));return;}
     const cr=(currentUser&&currentUser!=='all')?currentUser:null;
     const asg=cr||(viewUser!=='all'?viewUser:'—'); // задача автоматом на того, кто её создаёт
     const qo=quickBind==='order'?(orders||[]).find(o=>o.id===quickOrder):null;
-    const snap={title,status:colId,priority:'MID',assignee:asg,deadline:quickDeadline||'',typeId:quickBind==='lead'?(quickType||null):null,leadId:qo?qo.leadId:(quickLead?quickLead.id:null),leadName:qo?qo.client:(quickLead?(quickLead.name||quickLead.phone):null),orderId:qo?qo.id:null,orderNum:qo?qo.num:null,orderTypeId:qo?(quickOType||null):null};
+    const snap={title,status:colId,priority:'MID',assignee:asg,deadline:quickDeadline||'',typeId:quickBind!=='order'?(quickType||null):null,leadId:qo?qo.leadId:(quickBind==='lead'&&quickLead?quickLead.id:null),leadName:qo?qo.client:(quickBind==='lead'&&quickLead?(quickLead.name||quickLead.phone):null),orderId:qo?qo.id:null,orderNum:qo?qo.num:null,orderTypeId:qo?(quickOType||null):null};
     resetQuick(); // закрываем форму сразу, независимо от сохранения
     try{ saveTasks([...tasks,buildNewTask(snap,cr,tasks)]); }catch(err){ console.error('quick task',err); }
   };
@@ -12603,7 +12614,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
     const hot=isNew&&fromOther;
     const overdue=task.deadline&&task.deadline<today&&st!=='done';
     const isToday=task.deadline===today&&st!=='done';
-    const cat=taskCatOf(task,taskTypes,orderTaskTypes);const grp=cat?ttGrp(cat,task.orderId?'order':'lead'):null;
+    const cat=taskCatOf(task,taskTypes,orderTaskTypes);const grp=cat?ttGrp(cat,taskBase(task)):null;
     const cc=cat?(cat.color||grp.color):'#64748b';
     const sp=taskSpentMs(task);const mc=MGR_COLOR[task.assignee]||'#94a3b8';
     const pill=(c,bg)=>({fontSize:10.5,fontWeight:700,color:c,background:bg||`${c}18`,border:`1px solid ${c}40`,borderRadius:8,padding:'2px 7px',whiteSpace:'nowrap'});
@@ -12631,6 +12642,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
         {task.comment&&<div style={{fontSize:11.5,color:GT.mute,marginTop:4,lineHeight:1.4,display:'-webkit-box',WebkitLineClamp:2,WebkitBoxOrient:'vertical',overflow:'hidden'}}>{task.comment}</div>}
         <div style={{display:'flex',gap:5,alignItems:'center',flexWrap:'wrap',marginTop:9}}>
           {task.orderId?<span style={pill('#f0c040')}>📦 №{task.orderNum}</span>
+            :!task.leadId?<span style={pill('#a3b1cc')}>◇ {L('без привязки','bez powiązania')}</span>
             :task.leadId?<span onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();const l=(leads||[]).find(x=>x.id===task.leadId);if(l&&onOpenLead)onOpenLead(l);}} title={L('Открыть лида','Otwórz leada')} style={{...pill(GT.gold),cursor:'pointer',maxWidth:130,overflow:'hidden',textOverflow:'ellipsis'}}>◈ {task.leadName||'lead'}</span>:null}
           {task.adm&&<span title={L('Задание от админа · 30 баллов за просрочку','Zadanie od admina · 30 pkt za spóźnienie')} style={pill('#fca5a5','rgba(239,68,68,0.14)')}>📌 {admDueTxt(task.admDue,!ru)}</span>}
           {fromOther&&<span title={`${t.taskFrom} ${task.from}`} style={pill('#f59e0b')}>← {task.from}</span>}
@@ -12655,11 +12667,11 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
         onKeyDown={e=>{if(e.key==='Enter')quickCreate(colId);if(e.key==='Escape')resetQuick();}}
         placeholder={t.taskTitle} style={inp}/>
       <div style={{display:'flex',gap:5}}>
-        {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zamówienie')]].map(([v,l])=><button type="button" key={v} className="gt-chip" onClick={()=>{setQuickBind(v);setQuickType(null);setQuickOType(null);}} style={{...gtChip(quickBind===v,GT.gold,true),flex:1}}>{l}</button>)}
+        {[['lead',L('◈ Лид','◈ Lead')],['order',L('📦 Заказ','📦 Zam.')],['other',L('◇ Прочее','◇ Inne')]].map(([v,l])=><button type="button" key={v} className="gt-chip" onClick={()=>{setQuickBind(v);setQuickType(null);setQuickOType(null);}} style={{...gtChip(quickBind===v,GT.gold,true),flex:1}}>{l}</button>)}
       </div>
       {quickBind==='order'
         ?<OrderDropdown orders={orders} value={quickOrder} onChange={o=>setQuickOrder(o?o.id:null)} lang={lang} ins={inp}/>
-        :<LeadDropdown leads={leads} value={quickLead?quickLead.id:null} onChange={setQuickLead} lang={lang} ins={inp}/>}
+        :quickBind==='lead'?<LeadDropdown leads={leads} value={quickLead?quickLead.id:null} onChange={setQuickLead} lang={lang} ins={inp}/>:null}
       <CatPicker sm base={quickBind} value={quickBind==='order'?quickOType:quickType} onChange={v=>quickBind==='order'?setQuickOType(v):setQuickType(v)} types={taskTypes} otypes={orderTaskTypes} lang={lang}/>
       <div style={{display:'flex',gap:5,flexWrap:'wrap',alignItems:'center'}}>
         <button type="button" className="gt-chip" onClick={()=>setQuickDeadline(dayPlus(0))} style={gtChip(quickDeadline===dayPlus(0),GT.gold,true)}>{L('Сегодня','Dziś')}</button>
@@ -12713,7 +12725,7 @@ function TasksPage({tasks,updateDb,currentUser,lang,t,leads=[],taskTypes=[],onOp
             {MANAGERS.map(m=><option key={m} value={m}>{m}</option>)}
           </select>
           <select value={fOrd} onChange={e=>setFOrd(e.target.value)} style={{...sel,borderColor:fOrd!=='all'?GT.gold:GT.lineSoft,color:fOrd!=='all'?GT.goldHi:GT.ink}}>
-            <option value="all">{L('Лиды и заказы','Leady i zamówienia')}</option><option value="leads">◈ {L('Только лиды','Tylko leady')}</option><option value="orders">📦 {L('Только заказы','Tylko zamówienia')}</option>
+            <option value="all">{L('Лиды и заказы','Leady i zamówienia')}</option><option value="leads">◈ {L('Только лиды','Tylko leady')}</option><option value="orders">📦 {L('Только заказы','Tylko zamówienia')}</option><option value="other">◇ {L('Без привязки','Bez powiązania')}</option>
             {(orders||[]).filter(o=>o.status!=='done').map(o=><option key={o.id} value={String(o.id)}>№{o.num} · {o.client||'—'}</option>)}
           </select>
           <div style={{display:'flex',background:'rgba(255,255,255,0.04)',border:`1px solid ${GT.lineSoft}`,borderRadius:12,padding:3,gap:2}}>
@@ -13749,7 +13761,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.18 · задания: поиск по № заказа</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.19 · задания: третья база «◇ Прочее» без привязки</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
