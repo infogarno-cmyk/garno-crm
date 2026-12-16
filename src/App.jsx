@@ -8386,7 +8386,7 @@ function FunnelPage({leads,sales,srcList,funnels=[],t,lang,onOpenLead,currentUse
   const curSales=filterByCustomRange(sales||[],dateFrom,dateTo).filter(x=>fm==="all"||x.manager===fm).filter(x=>{if(fLang==="all")return true;const l=(leads||[]).find(y=>y.leadId===x.leadId||y.id===x.leadId)||(leads||[]).find(y=>y.phone===x.phone);const cl=l&&l.clientLang;return fLang==="none"?!cl:cl===fLang;}).filter(x=>buyerMatch(x.source,fBuy));
   return(
     <div style={{padding:18,display:"flex",flexDirection:"column",gap:14}}>
-      {currentUser==="Danya"&&<FunnelAnalysis leads={leads} sales={sales} goals={goals} lang={lang}/>}
+      {/* Анализ продаж и прогноз цели переехали в Студию Арнольда (офис GARNO, arnold-studio.html). Функции модели (gfAll, gaTree и др.) остаются в коде: тот же расчёт использует офис. */}
       <div style={{display:"flex",alignItems:"center",gap:10,flexWrap:"wrap"}}>
         <div style={{fontSize:18,fontWeight:800,color:C.text}}>▼ {ru?"Воронка продаж":"Lejek sprzedaży"} <span style={{fontSize:12,color:C.muted}}>({cur.length})</span></div>
         <select value={fm} onChange={e=>setFm(e.target.value)} style={ss}><option value="all">{ru?"Все менеджеры":"Wszyscy"}</option>{MANAGERS.map(m=><option key={m} value={m}>{m}</option>)}</select>
