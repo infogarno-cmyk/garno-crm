@@ -746,6 +746,17 @@ function authKeepAlive(){
 // Запрос к базе с защитой от «чужого/устаревшего» токена (401: JWT не подходит — например, в Supabase
 // сменили ключи подписи). Один раз обновляем токен и повторяем; не вышло — сбрасываем вход и показываем
 // окно логина, а не «режим просмотра».
+// 👁 Присутствие для офиса GARNO: раз в минуту, при смене раздела и при открытии лида/просчёта/КП — отметка в crm_presence (функция базы crm_ping).
+// Офис по отметкам показывает «в сети / не в сети», чем занят сейчас и с какого по какое время был в CRM.
+const PRES={usr:null,page:"",lead:null,calc:false,kp:false,task:"",lastIn:Date.now(),t:0,sent:""};
+if(typeof window!=="undefined"){["mousemove","keydown","mousedown","touchstart","wheel"].forEach(ev=>window.addEventListener(ev,()=>{PRES.lastIn=Date.now();},{passive:true}));
+  document.addEventListener("visibilitychange",()=>presPoke(500));}
+function presAct(){if(PRES.kp)return "КП"+(PRES.lead?" · "+PRES.lead.name:"");if(PRES.calc)return "Просчёт"+(PRES.lead?" · "+PRES.lead.name:"");if(PRES.lead)return "Карточка лида · "+PRES.lead.name+(PRES.lead.score!=null&&PRES.lead.score!==""?" ("+PRES.lead.score+")":"");if(PRES.task)return "Задание · "+PRES.task;return "";}
+function presSend(force){if(!PRES.usr||PRES.usr==="all"||!SB_HDR.Authorization)return;const vis=typeof document==="undefined"||document.visibilityState==="visible";
+  const body={usr:PRES.usr,page:PRES.page,lead:PRES.lead?String(PRES.lead.id):"",act:presAct(),vis,idle:Math.round((Date.now()-PRES.lastIn)/1000)};
+  const key=JSON.stringify({...body,idle:body.idle>120});if(!force&&key===PRES.sent&&Date.now()-PRES.t<55000)return;PRES.sent=key;PRES.t=Date.now();
+  try{fetch(`${SB_URL}/rest/v1/rpc/crm_ping`,{method:"POST",headers:{...SB_HDR,"Content-Type":"application/json"},body:JSON.stringify({p:body}),keepalive:true}).catch(()=>{});}catch{}}
+function presPoke(ms=1500){clearTimeout(presPoke.h);presPoke.h=setTimeout(()=>presSend(false),ms);}
 function fetchT(url,opts={},ms=30000){if(!ms||typeof AbortController==="undefined")return fetch(url,opts);const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);
   return fetch(url,{...opts,signal:ac.signal}).catch(e=>{if(e&&e.name==="AbortError")throw new Error(`timeout ${Math.round(ms/1000)}s`);throw e;}).finally(()=>clearTimeout(t));}
 async function sbFetch(url,opts={}){
@@ -1972,6 +1983,7 @@ function KPEditToggle({lang}){const [on,setOn]=useState(false);const pl=lang==="
   const flip=()=>{const d=document.getElementById("kp-doc");if(!d)return;const v=!on;d.contentEditable=v?"true":"false";d.style.outline=v?"3px dashed #e3b860":"";d.style.outlineOffset=v?"6px":"";setOn(v);};
   return <button onClick={flip} title={pl?"Kliknij w tekst i popraw":"Нажмите на текст и исправьте"} style={{background:on?"#e3b860":"#fff",color:"#00132f",border:"none",borderRadius:10,padding:"10px 16px",fontWeight:800,fontSize:13,cursor:"pointer",boxShadow:"0 6px 18px rgba(0,0,0,.35)"}}>{on?"✓ ":"✏️ "}{pl?(on?"Gotowe":"Edytuj"):(on?"Готово":"Редактировать")}</button>;}
 function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,promoDate=null,vatOn=true,calc=null,onSaveFile=null}){
+  useEffect(()=>{PRES.kp=true;presPoke();return()=>{PRES.kp=false;presPoke();};},[]); // 👁 офис: готовит КП
   const [kpSave,setKpSave]=useState("");const [kpDl,setKpDl]=useState("");
   // 💰 своя итоговая цена: вписал — КП пересчитывается под неё (нетто/VAT, скидка, рассрочка); пусто — цена из просчёта
   const [manAmt,setManAmt]=useState("");const manN=parseFloat(String(manAmt).replace(/\s/g,"").replace(",","."));const amount=manN>0?Math.round(manN):amount0;
@@ -6607,6 +6619,7 @@ function WallElevation({items,wi,W,walls,sel,setSel,msel=[],onToggle,onDragStart
 }
 
 function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=false,noFix=false,saveLabel=null}){
+  useEffect(()=>{PRES.calc=true;if(!PRES.lead&&lead)PRES.lead={id:lead.id,name:String(lead.name||lead.phone||"лид").slice(0,40),score:lead.score};presPoke();return()=>{PRES.calc=false;presPoke();};},[]); // 👁 офис: делает просчёт
   const pl=lang==="pl";const dk=C===DARK;const champ=dk?"#f6e0aa":C.accent;
   const blank={id:Date.now(),name:`${pl?"Wariant":"Вариант"} ${((lead.calcs||[]).length)+1}`,items:[],extras:{},custom:[],nonstd:[],discount:"",notes:"",plan:null};
   const [c,setC]=useState(()=>calc?JSON.parse(JSON.stringify(calc)):blank);
@@ -7666,6 +7679,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
 // ─── LEAD DETAIL ──────────────────────────────────────────────────────────────
 function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,currentUser,taskTypes=[],tasks=[],orders=[],abTests=[],funnels=[],inline=false,autoEdit=false,saveRef=null,onCopy=null}){
   const notesRef=useRef(null);
+  useEffect(()=>{PRES.lead={id:lead.id,name:String(lead.name||lead.phone||"лид").slice(0,40),score:lead.score};presPoke();return()=>{if(PRES.lead&&PRES.lead.id===lead.id)PRES.lead=null;presPoke();};},[lead.id,lead.score]); // 👁 офис: открыт лид
   useEffect(()=>{
     unmarkFresh(lead.id);
     // «Принято» — общее для всех: пишем в базу, чтобы заявка погасла у остальных менеджеров
@@ -13347,6 +13361,7 @@ function GarnoCRM(){
   const [kiosk,setKiosk]=useState(()=>typeof location!=="undefined"&&location.hash==="#tabel");
   useEffect(()=>{const h=()=>setKiosk(location.hash==="#tabel");window.addEventListener("hashchange",h);return()=>window.removeEventListener("hashchange",h);},[]);
   const [page,setPage]=useState("dashboard");
+  useEffect(()=>{PRES.page=page;presPoke(800);},[page]); // 👁 офис: раздел CRM
   const isMobile=useIsMobile();useEffect(()=>{fixViewport();},[]);
   useEffect(()=>{if(isMobile)setCollapsed(true);},[isMobile,page]); // телефон: после выбора раздела шторка закрывается
   const [taskPreset,setTaskPreset]=useState(null);
@@ -13380,6 +13395,8 @@ function GarnoCRM(){
   // 🤖 Автопросчёт Dawid — только во вкладке Дани: по одному лиду, блокировка 10 мин, не больше 3 попыток на лид
   const dwAuto=useRef(false);const [dwTick,setDwTick]=useState(0);
   useEffect(()=>{const t=setInterval(()=>setDwTick(x=>x+1),60000);return()=>clearInterval(t);},[]);
+  // 👁 офис: кто в сети и чем занят — отметка раз в минуту (раньше, если что-то поменялось)
+  useEffect(()=>{PRES.usr=currentUser;const tk=((db&&db.tasks)||[]).find(x=>x&&(x.status||"all")==="process"&&x.assignee===currentUser);PRES.task=tk?String(tk.title||"").slice(0,60):"";presSend(true);},[currentUser,dwTick]); // eslint-disable-line
   // ☰ Задания: категории в базе, поля для офиса, авто-закрытие делом в CRM, правила таймера, отметка «CRM открыта» у исполнителя
   const tkBusy=useRef(0);
   useEffect(()=>{if(!db||!currentUser||currentUser==="all"||Date.now()-tkBusy.current<45000)return;const now=Date.now();
