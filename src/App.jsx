@@ -7823,7 +7823,10 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     // Оценка зависит ТОЛЬКО от текущих галочек: ветка пуста → исходная; ветка закрыта → итог дерева;
     // ветка открыта → итог дерева, но не ниже исходной (чтобы старый лид не падал, пока его дозаполняют)
     if((parseFloat(form.score)||0)<5){
-      const sc=ev.score===null?pre:(ev.done?ev.score:Math.max(ev.score,pre));
+      // «не ниже исходной» — только для старых лидов (до запуска дерева). У новых исходная — это оценка Эрики из чата,
+      // и она не должна держать оценку, пока менеджер перещёлкивает ветку (было: срок 4м+ → 4 вместо 2/2.5).
+      const oldLead=leadCreatedMsSafe(u)<TREE_START_MS;
+      const sc=ev.score===null?pre:(ev.done||!oldLead?ev.score:Math.max(ev.score,pre));
       u.score=sc;u.qualification=scoreToQual(sc);u.autoScored=true;u.scoreManual=false;
     }
     // Действие: авто-отмена и авто-просчёт снимаются, если ответ поменяли
@@ -13779,7 +13782,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.20 · разгрузка базы: сохранение без возврата всей строки, чистка старых напоминаний</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.21 · дерево: оценка Эрики не держит оценку при смене ветки</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
