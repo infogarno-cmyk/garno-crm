@@ -871,7 +871,8 @@ async function sbWriteCAS(data, ver){
     if(!r.ok)throw new Error(`HTTP ${r.status}`);
     return true;
   }
-  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.1&updated_at=eq.${encodeURIComponent(ver)}`,{
+  // ответ — только updated_at (раньше база отдавала обратно всю строку ~8 МБ на каждое сохранение)
+  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.1&updated_at=eq.${encodeURIComponent(ver)}&select=updated_at`,{
     method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},
     body:JSON.stringify({data,updated_at:now})
   });
@@ -1100,7 +1101,7 @@ function useDatabase(){
       purgedReminderKeys:pruneDatedKeys([...new Set([...(local.purgedReminderKeys||[]),...(remote.purgedReminderKeys||[])])]),
       // Ключи «напоминание уже отправлено» — ОБЪЕДИНЯЕМ с обеих сторон, иначе запись
       // одного менеджера затирает ключи другого и ассистент шлёт пуши повторно.
-      sentReminders:[...new Set([...(local.sentReminders||[]),...(remote.sentReminders||[])])],
+      sentReminders:pruneDatedKeys([...new Set([...(local.sentReminders||[]),...(remote.sentReminders||[])])],21),
       // domains are stored in row id=2, NOT here
       deletedTaskTypeIds:[...new Set([...(local.deletedTaskTypeIds||[]),...(remote?.deletedTaskTypeIds||[])])],
       funnels:(()=>{const dead=new Set([...(local.deletedFunnelIds||[]),...(remote?.deletedFunnelIds||[])]);const m=new Map();(remote?.funnels||[]).forEach(x=>m.set(x.id,x));(local.funnels||[]).forEach(x=>m.set(x.id,x));return [...m.values()].filter(x=>!dead.has(x.id));})(),
@@ -1549,15 +1550,15 @@ function reminderStale(m,db){
   return false;
 }
 // Ключи с датой старше 60 дней выкидываем, чтобы списки не росли бесконечно
-function pruneDatedKeys(keys){const cutoff=isoLocal(new Date(Date.now()-60*86400000));return (keys||[]).filter(k=>{const m=String(k).match(/(\d{4}-\d{2}-\d{2})/);return !m||m[1]>=cutoff;});}
+function pruneDatedKeys(keys,days=60){const cutoff=isoLocal(new Date(Date.now()-days*86400000));return (keys||[]).filter(k=>{const m=String(k).match(/(\d{4}-\d{2}-\d{2})/);return !m||m[1]>=cutoff;});}
 // Слияние ленты напоминаний: по ключу, без дублей; принятое (ackBy) с любой стороны сохраняется
 function mergeChat(lc,rc,purged){
-  const dead=new Set(purged||[]);const out=[];const idx=new Map();const old=Date.now()-45*86400000;
+  const dead=new Set(purged||[]);const out=[];const idx=new Map();const old=Date.now()-3*86400000; // принятые напоминания держим 3 дня (было 45 — 1.3 МБ мёртвого веса в строке)
   const add=(m)=>{
     if(!m)return;
     if(m.kind!=="reminder"||!m.key){out.push(m);return;}
     if(dead.has(m.key))return;
-    if(m.ackBy&&m.ackAt&&m.ackAt<old)return; // принятые старше 45 дней — в архив не тащим
+    if(m.ackBy&&(m.ackAt||0)<old)return; // принятые старше 3 дней (и без даты принятия) — не тащим
     const i=idx.get(m.key);
     if(i===undefined){idx.set(m.key,out.length);out.push(m);return;}
     const ex=out[i];
@@ -9212,7 +9213,7 @@ function taskAutoClose(tasks,leads,orders,tpl,now){now=now||Date.now();let ch=fa
     if(min&&!(+x.spentMs>0))x={...x,spentMs:min*60000};
     return taskKpi({...x,status:"done",doneAt:Math.min(at,now),autoDone:{why,at:now},autoPause:null,hbAt:null,updatedAt:now});});
   return ch?out:tasks;}
-const TASK_OFFLINE_MS=2*3600000,TASK_HB_MS=10*60000;
+const TASK_OFFLINE_MS=2*3600000,TASK_HB_MS=20*60000; // отметка «CRM открыта» раз в 20 мин — меньше записей в базу
 // Правила таймера: (1) у менеджера в работе только одно задание — остальные на паузу; (2) в 21:00 пауза;
 // (3) CRM у исполнителя закрыта дольше 2 ч (нет отметки hbAt) — пауза, засчитываем до последней отметки.
 function taskTimerRules(tasks,now){now=now||Date.now();let ch=false;
@@ -10297,7 +10298,7 @@ async function finWriteCAS(data,ver){const now=new Date().toISOString();
   if(!ver){ // строки ещё нет — создаём; если кто-то успел раньше, база вернёт 409 → перечитаем
     const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm`,{method:"POST",headers:{...SB_HDR,"Prefer":"return=minimal"},body:JSON.stringify({id:FIN_ROW,data,updated_at:now})});
     if(r.status===409)return false;if(!r.ok){const t=await r.text().catch(()=>"");throw new Error(`HTTP ${r.status} ${t.slice(0,120)}`);}return true;}
-  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${FIN_ROW}&updated_at=eq.${encodeURIComponent(ver)}`,{method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},body:JSON.stringify({data,updated_at:now})});
+  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${FIN_ROW}&updated_at=eq.${encodeURIComponent(ver)}&select=updated_at`,{method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},body:JSON.stringify({data,updated_at:now})});
   if(!r.ok){const t=await r.text().catch(()=>"");throw new Error(`HTTP ${r.status} ${t.slice(0,160)}`);}
   const j=await r.json().catch(()=>[]);return Array.isArray(j)&&j.length>0;
 }
@@ -11459,7 +11460,7 @@ async function rowRead(row){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id
   if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json();return j&&j.length?{data:j[0].data,ver:j[0].updated_at}:{data:null,ver:null};}
 async function rowWriteCAS(row,data,ver){const now=new Date().toISOString();
   if(!ver){const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm`,{method:"POST",headers:{...SB_HDR,"Prefer":"return=minimal"},body:JSON.stringify({id:row,data,updated_at:now})});if(r.status===409)return false;if(!r.ok)throw new Error(`HTTP ${r.status}`);return true;}
-  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&updated_at=eq.${encodeURIComponent(ver)}`,{method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},body:JSON.stringify({data,updated_at:now})});
+  const r=await sbFetch(`${SB_URL}/rest/v1/garnocrm?id=eq.${row}&updated_at=eq.${encodeURIComponent(ver)}&select=updated_at`,{method:"PATCH",headers:{...SB_HDR,"Prefer":"return=representation"},body:JSON.stringify({data,updated_at:now})});
   if(!r.ok)throw new Error(`HTTP ${r.status}`);const j=await r.json().catch(()=>[]);return Array.isArray(j)&&j.length>0;}
 function useCrewStore(enabled=true){
   const [base,setBase]=useState(null);const [pend,setPend]=useState([]);const [st,setSt]=useState("load");const pendRef=useRef([]);const busy=useRef(false);const cur=useRef(null);const ver=useRef(null);const fast=useRef(0);
@@ -13778,7 +13779,7 @@ function GarnoCRM(){
         <div className="m-drawer" style={{position:"fixed",top:0,bottom:0,left:0,zIndex:3000,display:"flex",transform:collapsed?"translateX(-112%)":"none",transition:"transform .28s cubic-bezier(.22,.9,.24,1)",paddingTop:"env(safe-area-inset-top)",paddingBottom:"env(safe-area-inset-bottom)"}}>
           <Sidebar page={page} setPage={setPage} lang={lang} collapsed={false} mgr={mgr} setMgr={setMgr} unreadTasks={unreadTasksCount} pushDue={pushDueTodayCount} aiUnread={aiUnreadCount} freshLeads={freshCount()} t={t} footer={<div style={{padding:"10px 12px 14px",borderTop:`1px solid ${C.border}`,display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
             {currentUser&&currentUser!=="all"&&<button onClick={()=>{setCollapsed(true);setShowToday(true);}} style={{background:"linear-gradient(135deg,#bfa47e,#d4b896)",border:"none",color:"#00132f",borderRadius:10,padding:"8px 12px",fontSize:12,fontWeight:800,cursor:"pointer"}}>☀ TODAY</button>}
-            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.19 · задания: третья база «◇ Прочее» без привязки</span>
+            <span style={{width:"100%",order:9,fontSize:10,color:C.dim,fontFamily:"monospace"}}>📱 версия v9.20 · разгрузка базы: сохранение без возврата всей строки, чистка старых напоминаний</span>
             <div style={{display:"flex",gap:2,background:C.card,borderRadius:8,padding:3,border:`1px solid ${C.border}`}}>{["ru","pl"].map(l=><button key={l} onClick={()=>setLang(l)} style={{padding:"7px 14px",borderRadius:6,border:"none",background:lang===l?C.accentDim:"transparent",color:lang===l?C.accent:C.muted,cursor:"pointer",fontSize:13,fontWeight:700}}>{l.toUpperCase()}</button>)}</div>
             <button onClick={toggleTheme} style={{background:C.card,border:`1px solid ${C.border}`,borderRadius:8,padding:"7px 12px",cursor:"pointer",fontSize:16,lineHeight:1,color:C.muted}}>{theme==="dark"?"☀️":"🌙"}</button>
           </div>}/>
