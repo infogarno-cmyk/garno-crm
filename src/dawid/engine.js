@@ -6,7 +6,9 @@
 // v7 (14.12): сборка как у менеджеров (86 просчётов CRM + переписки): под мойкой шкаф с ящиком См-60AiS, под духовкой — ящик С-60DiS,
 // шкафов с 3 ящиками ≈ 1 на 1,6 м низа (от 1 до 5), LED 1 полоса, по умолчанию встроенный холодильник и духовка в пенале.
 
-export const DAWID_VERSION = 10;  // v10 (15.12): как первый вариант менеджера — в итоге ламинат и обычная столешница; камень и МДФ/акрил — подсказкой «+N zł»; ручки 600
+export const DAWID_VERSION = 12;  // v12 (18.12): работы как в 22 бланках: столешница 380/м (+0,8 м угол), монтаж 3000/4500 по пеналам и длине, боки 500/250, большие кухни
+// v11:  // v11 (18.12): LED не в цене — вариантом, если клиент просит (менеджеры так считают)
+// v10:  // v10 (15.12): как первый вариант менеджера — в итоге ламинат и обычная столешница; камень и МДФ/акрил — подсказкой «+N zł»; ручки 600
 // v9: камень и K3 сразу в итоге — менеджеры так не делают (7 из 8 кухонь)
 // v8:   // v7 (14.12): сборка как у менеджеров — ящик под мойкой и духовкой, шкафы с ящиками по длине низа, LED, духовка в пенале по умолчанию
 // v6:   // v6 (13.12): стена колонн / полуостров / сторона угла, состав «слева направо» из чтения, сверка с клиентом, кухня без плиты не выходит
@@ -26,13 +28,21 @@ export const RULES = {
   secondRowPerM: null,                      // второй ряд верха (над верхними), zł за метр
   shelfDepthM: 0.25,                        // открытая полка: глубина для м² (цена — «Полка, скрытый монтаж» из CRM, 1700 zł/м²)
   shelfPerM2: 1700,                        // остров / барная стойка: боки + задняя стенка
-  bokTall: 600, bokLow: 200,              // владелец 30.11: бок пенала 600, конец ряда 200
+  bokTall: 600, bokLow: 200,              // владелец 30.11: бок пенала 600, конец ряда 200 (до v12)
+  // v12 (18.12) — работы как в 22 бланках менеджеров: новые ключи, чтобы старые настройки офиса их не перебили
+  bokSlup: 500, bokEnd: 250,                // бок пенала 500, открытый конец нижнего ряда 250
+  blatLamPerM: 380, blatCornerM: 0.8,       // столешница ламинат ≈ 380 zł за метр низа, угол +0,8 м
+  montazBase: 3000, montazBig: 4500,        // монтаж 3000; 4500 — если пеналов ≥ 2 или кухня ≥ 7,4 м (17 из 22)
+  montazBigTalls: 2, montazBigRunM: 7.4,
+  bigKitchenM: 10,                          // от 10 м: бленды 1100, цоколь 900, производство 1300
+  prodBigCab: 24000,                        // производство 1300, если шкафы от 24 000
   fridgeSidePanels: 2000,                   // отдельностоящий холодильник в нише
   blatPerM: 450,                            // оценка, проверить
   stonePerM: 1800, stoneMin: 4500,          // 15.12: каменная столешница (кварц/конгломерат/спек), как у менеджеров (avant 1004, «столешка камінь»)
   premiumCat: 3,                            // 15.12: МДФ / акрил / лак — доплата считается по K3 (подсказка менеджеру, в итог не входит)
   handles: 600,                             // 15.12: ручки — у менеджеров в 5 кухнях из 7 (0 — не добавлять)
-  led: 700,                                 // как у менеджеров: LED 1 полоса (0 — не считать, клиент просит — флаг)
+  led: 700,                                 // цена LED, 1 полоса
+  ledInBase: false,                         // 18.12: LED менеджеры в цену, как правило, не включают — только вариантом, если клиент просит
   kisMax: 5,                                // шкафов с 3 ящиками не больше 5 на кухню
   kisPerCm: 160,                            // как у менеджеров: 1 шкаф с 3 ящиками на 1,6 м низа (0 — ровно kisMax)
   sinkDrawer: 1,                            // как у менеджеров (75 из 86): под мойкой шкаф с ящиком См-60AiS (0 — дверка С-60)
@@ -253,10 +263,10 @@ function buildOne(P, ctx, meta, params) {
     [tallWall] = pick;
     tallX = pick[1] === "start" ? fs[tallWall] : fe[tallWall] - tallW;
     let x = tallX;
-    if (fsW) { reserve(tallWall, x, x + fsW, "fridge"); addCustom("Bok słupka (nisza lodówki)", RULES.bokTall); log.push(`Холодильник отдельностоящий → ниша ${fsW} см + боковины ${RULES.fridgeSidePanels} zł`); x += fsW; }
+    if (fsW) { reserve(tallWall, x, x + fsW, "fridge"); addCustom("Bok słupka (nisza lodówki)", RULES.bokSlup); log.push(`Холодильник отдельностоящий → ниша ${fsW} см + боковины ${RULES.fridgeSidePanels} zł`); x += fsW; }
     for (const [code, what] of tall) { add(code, tallWall, x, null); add(RULES.antresola, tallWall, x, null); x += 60; }
     if (tall.length) log.push(`Пеналы: ${tall.map(t => t[1]).join(", ")} + антресоли ${RULES.antresola.replace("Antresola ", "")}`);
-    addCustom("Bok słupka", RULES.bokTall);
+    addCustom("Bok słupka", RULES.bokSlup);
     if (tWall >= 0) {   // остаток стены колонн низом не заполняем: до 15 см бленда, больше — нестандартная колонна менеджером
       const rest = fe[tWall] - x;
       if (rest > 0.5) { reserve(tWall, x, fe[tWall], "rest"); if (rest > 15) flags.push(`Стена колонн: остаток ${Math.round(rest)} см — колонна нестандартной ширины (уточнить)`); }
@@ -435,22 +445,24 @@ function buildOne(P, ctx, meta, params) {
   const N = items.length;                                     // шкафы (посудомойка и боковины не считаются)
   const tallN = items.filter(x => x.zone === "tall" && x.g !== "ant").length;
   const blatRun = items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0) + (dw && sinkDone ? dw : 0);
-  const blat = r100(blatRun / 100 * RULES.blatPerM);
+  const nCorner = items.filter(x => x.zone === "low" && /^(Су|Сму|Cу|Cму|Сy|Смy)-/.test(x.code)).length;   // угловой шкаф: столешница идёт через угол
+  const blatM = blatRun / 100 + nCorner * RULES.blatCornerM;
+  const blat = Math.round(blatM * RULES.blatLamPerM / 50) * 50;
   if (P.countertop === "stone") {
     const stone = Math.max(RULES.stoneMin, r100(blatRun / 100 * RULES.stonePerM));
     upgrades.push({ name: "Столешница камень / кварц", plus: stone - blat });
     log.push(`Камень ≈ ${RULES.stonePerM} zł/м × ${(blatRun / 100).toFixed(1)} м (мин. ${RULES.stoneMin}) = ${stone} — вариантом, в итоге обычная ${blat}`);
     flags.push(`Клиент хочет камень / кварц — вариант 2: +${stone - blat} zł (≈ ${RULES.stonePerM} zł/м, цена по цвету); в итоге — обычная столешница, как первый вариант менеджера`);
   }
-  else { log.push(`Столешница ≈ ${RULES.blatPerM} zł/м × ${(blatRun / 100).toFixed(1)} м = ${blat}`); flags.push(`Столешница ${blat} zł — оценка (${RULES.blatPerM} zł/м), проверить`); }
+  else { log.push(`Столешница ≈ ${RULES.blatLamPerM} zł/м × ${blatM.toFixed(1)} м${nCorner ? ` (угол +${RULES.blatCornerM} м)` : ""} = ${blat}`); flags.push(`Столешница ${blat} zł — оценка (${RULES.blatLamPerM} zł/м), проверить`); }
   if (P.countertop === "wood") flags.push("Клиент хочет деревянную столешницу — цену поставить вручную");
   if (dw && sinkDone) addCustom(`Zmywarka ${dw} (zabudowa)`, RULES.zmywarka);
   if (RULES.handles > 0) { addCustom("Uchwyty", RULES.handles); log.push(`Ручки ${RULES.handles} (как у менеджеров)`); }
   // боковина на открытом конце нижнего ряда (если там не пенал)
   W.forEach((w, i) => {
     const lows = items.filter(x => x.wall === i && x.zone === "low"); if (!lows.length) return;
-    if (!w.c0 && !(tallWall === i && tallX <= fs[i] + 1) && Math.min(...lows.map(x => x.x)) <= 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
-    if (!w.c1 && !(tallWall === i && tallX + tallW >= fe[i] - 1) && Math.max(...lows.map(x => x.x + x.w)) >= w.len - 1) addCustom("Bok (koniec rzędu)", RULES.bokLow);
+    if (!w.c0 && !(tallWall === i && tallX <= fs[i] + 1) && Math.min(...lows.map(x => x.x)) <= 1) addCustom("Bok (koniec rzędu)", RULES.bokEnd);
+    if (!w.c1 && !(tallWall === i && tallX + tallW >= fe[i] - 1) && Math.max(...lows.map(x => x.x + x.w)) >= w.len - 1) addCustom("Bok (koniec rzędu)", RULES.bokEnd);
   });
   // v6.2: детали, которые клиент сказал/показал (выдвижной стол, барный вынос, подоконник, полки, второй ряд верха, ниши)
   const FT_RU = { pullout_table: "выдвижная столешница", bar_overhang: "барный вынос столешницы", sill_countertop: "столешница-подоконник", open_shelf: "открытая полка", second_upper_row: "второй ряд верха", appliance_niche: "ниша под технику", other: "другое" };
@@ -461,8 +473,8 @@ function buildOne(P, ctx, meta, params) {
       ((P.walls[i].windows || []).length || (P.walls[i].uppers === false && P.walls[i].kind === "wall" && L && Math.abs(L - w.len) <= 30)));
     if (sillDup) log.push(`${nm}: над нижними шкафами у окна — уже в столешнице ряда`);
     else if ((f.type === "bar_overhang" || f.type === "sill_countertop") && L) {
-      const sum = r100(L / 100 * RULES.blatPerM);
-      addCustom(f.type === "bar_overhang" ? `Blat: nadstawka barowa ${Math.round(L)} cm` : `Blat: parapet ${Math.round(L)} cm`, sum + (f.type === "bar_overhang" ? RULES.bokLow : 0));
+      const sum = Math.round(L / 100 * RULES.blatLamPerM / 50) * 50;
+      addCustom(f.type === "bar_overhang" ? `Blat: nadstawka barowa ${Math.round(L)} cm` : `Blat: parapet ${Math.round(L)} cm`, sum + (f.type === "bar_overhang" ? RULES.bokEnd : 0));
       log.push(`${nm}: ${Math.round(L)} см столешницы${f.type === "bar_overhang" ? " + боковина" : ""}`);
     } else if (f.type === "open_shelf" && L) {
       const m2 = Math.round(L / 100 * RULES.shelfDepthM * f.qty * 100) / 100;
@@ -475,18 +487,24 @@ function buildOne(P, ctx, meta, params) {
 
   // производство до 25к 1000 / выше 1300; бленды 900 + цоколь 700 (как у менеджеров);
   // монтаж по дням: до 24к — 2 дня 3000, 24–30к — 2,5 дня 3750, от 30к — 3 дня 4500; LED не считаем
-  const secSum = items.reduce((a, x) => a + (x.price || 0) * (x.qty || 1), 0) + custom.reduce((a, c) => a + (+c.sum || 0), 0);
-  const base = secSum + blat + RULES.led;
-  const produkcja = base > 25000 ? 1300 : 1000;
-  const kitchen = base + produkcja + 1600;
-  const montaz = kitchen < 24000 ? 3000 : kitchen < 30000 ? 3750 : 4500;
-  log.push(`Производство ${produkcja} (кухня ${base > 25000 ? "дороже" : "до"} 25 000); бленды 900 + цоколь 700`);
-  log.push(`Монтаж ${montaz}: ${montaz === 3000 ? "2 дня" : montaz === 3750 ? "2,5 дня" : "3 дня"} (кухня ≈ ${Math.round(kitchen)} zł)`);
-  if (RULES.led > 0) log.push(`LED ${RULES.led} — 1 полоса`); else log.push("LED не считаем (правило владельца)");
-  if (P.led && !(RULES.led > 0)) flags.push("Клиент сам просит подсветку — LED в просчёт не включён, добавьте вручную");
+  // v12: работы как в 22 бланках менеджеров
+  const cabSum = items.reduce((a, x) => a + (x.price || 0) * (x.qty || 1), 0);
+  const secSum = cabSum + custom.reduce((a, c) => a + (+c.sum || 0), 0);
+  const ledSum = RULES.ledInBase && RULES.led > 0 ? RULES.led : 0;
+  const base = secSum + blat + ledSum;
+  const tallRunCm = items.filter(x => x.zone === "tall" && x.g !== "ant").reduce((a, x) => a + x.w * (x.qty || 1), 0);
+  const kitM = blatM + tallRunCm / 100, big = kitM >= RULES.bigKitchenM;   // длина кухни: низ (+угол) + пеналы
+  const produkcja = cabSum >= RULES.prodBigCab || big ? 1300 : 1000;
+  const blendy = big ? 1100 : 900, cokol = big ? 900 : 700;
+  const kitchen = base + produkcja + blendy + cokol;
+  const montaz = tallN >= RULES.montazBigTalls || kitM >= RULES.montazBigRunM ? RULES.montazBig : RULES.montazBase;
+  log.push(`Производство ${produkcja} (шкафы ${Math.round(cabSum)}${big ? `, кухня от ${RULES.bigKitchenM} м` : ""}); бленды ${blendy} + цоколь ${cokol}`);
+  log.push(`Монтаж ${montaz}: ${montaz === RULES.montazBig ? (tallN >= RULES.montazBigTalls ? `пеналов ${tallN}` : `кухня ${kitM.toFixed(1)} м`) : `пеналов ${tallN}, кухня ${kitM.toFixed(1)} м`} — как в бланках менеджеров`);
+  if (ledSum) log.push(`LED ${ledSum} — 1 полоса`); else log.push("LED в цену не включаем — как менеджеры");
+  if (P.led && !ledSum && RULES.led > 0) { upgrades.push({ name: "LED подсветка", plus: RULES.led }); flags.push(`Клиент хочет подсветку — вариант 2: +${RULES.led} zł (LED); в итоге без неё, как первый вариант менеджера`); }
   const extras = {
     produkcja: { price: String(produkcja) }, montaz: { price: String(montaz) },
-    blat: { price: String(blat) }, blendy: { price: "900" }, cokol: { price: "700" }, led: { price: RULES.led > 0 ? String(RULES.led) : "" },
+    blat: { price: String(blat) }, blendy: { price: String(blendy) }, cokol: { price: String(cokol) }, led: { price: ledSum ? String(ledSum) : "" },
   };
   // «Amortyzacja» — +10% ко всему просчёту (временно, пока Dawid учится считать как менеджеры)
   const amort = r100((kitchen + montaz) * RULES.amortPct / 100);
