@@ -611,6 +611,26 @@ function dateStateColor(iso){
 function isoToDot(iso){return iso?String(iso).split("-").reverse().join("."):"—";}
 // Leads currently queued for a push
 function leadsToPush(leads){return (leads||[]).filter(l=>l.action==="push");}
+/* «Думает» — промежуточный статус: всегда с датой следующего шага (thinkNext). В этот день лид сам уходит в Push с задачей «звонок последнего шанса». */
+const THINK_DAYS=sc=>{const n=parseFloat(sc)||0;return n>=5.5?3:n>=5?4:n>=4?7:n===2.5?70:7;};
+const thinkDefault=sc=>isoLocal(new Date(Date.now()+THINK_DAYS(sc)*86400000));
+const thinkLeft=l=>{if(l.action!=="thinking"||!l.thinkNext)return null;const a=new Date(l.thinkNext+"T00:00").getTime(),b=new Date(getToday()+"T00:00").getTime();return Math.round((a-b)/86400000);};
+function ThinkChip({l,lang}){const d=thinkLeft(l);if(d==null)return l.action==="thinking"&&l.thinkLegacy?<span title={lang==="pl"?"Stary lead bez daty":"Старый лид без даты"} style={{marginLeft:4,fontSize:10,fontWeight:800,color:"#f87171"}}>{lang==="pl"?"bez daty":"без даты"}</span>:null;
+  const c=d<0?"#f87171":d===0?"#fbbf24":"#60a5fa";const txt=d<0?(lang==="pl"?`📞 zaległe ${-d} dn.`:`📞 просрочен ${-d} дн.`):d===0?(lang==="pl"?"📞 dziś":"📞 сегодня"):(lang==="pl"?`📞 za ${d} dn.`:`📞 через ${d} дн.`);
+  return <span title={(lang==="pl"?"Następny krok: ":"Следующий шаг: ")+isoToDot(l.thinkNext)} style={{marginLeft:4,fontSize:10,fontWeight:800,color:c,whiteSpace:"nowrap"}}>{txt}</span>;}
+function ThinkModal({lead,lang,onConfirm,onCancel}){const pl=lang==="pl";const [d,setD]=useState(thinkDefault(lead?.score));
+  const ins={background:C.card,border:`2px solid ${C.blue}66`,color:C.text,borderRadius:9,padding:"12px 16px",fontSize:16,fontWeight:700,width:"100%",boxSizing:"border-box",outline:"none",colorScheme:"dark"};
+  const quick=[[3,"+3"],[4,"+4"],[7,"+7"],[14,"+14"],[70,"+70"]];const days=THINK_DAYS(lead?.score);
+  return(<div style={{position:"fixed",inset:0,background:"rgba(0,0,0,0.87)",display:"flex",alignItems:"center",justifyContent:"center",zIndex:4000}}>
+    <div style={{background:C.surface,borderRadius:16,border:`2px solid ${C.blue}`,width:"min(440px,95vw)",padding:28}}>
+      <div style={{fontSize:20,fontWeight:800,color:C.blue,marginBottom:4}}>🤔 {pl?"Myśli — kiedy następny krok?":"Думает — когда следующий шаг?"}</div>
+      <div style={{fontSize:13,color:C.muted,marginBottom:14}}>{lead?.name||lead?.phone} · {pl?"ocena":"оценка"} {lead?.score??"—"}</div>
+      <div style={{fontSize:12.5,color:C.text,lineHeight:1.5,marginBottom:14,background:"rgba(96,165,250,.08)",border:`1px solid ${C.blue}44`,borderRadius:9,padding:"9px 11px"}}>{pl?`W tym dniu lead sam przejdzie do Push i dostaniesz zadanie: telefon „ostatniej szansy” — montaż gratis. Według standardu: za ${days} dn.`:`В этот день лид сам перейдёт в Push и у тебя появится задача: звонок «последнего шанса» — монтаж бесплатно. По стандарту: через ${days} дн.`}</div>
+      <input type="date" value={d} min={getToday()} onChange={e=>setD(e.target.value)} style={ins} autoFocus onKeyDown={e=>e.key==="Enter"&&d&&onConfirm(d)}/>
+      <div style={{display:"flex",gap:6,marginTop:8,flexWrap:"wrap"}}>{quick.map(([n,l])=><button key={n} onClick={()=>setD(isoLocal(new Date(Date.now()+n*86400000)))} style={{flex:1,minWidth:50,background:n===days?"rgba(96,165,250,.2)":"transparent",border:`1px solid ${C.blue}66`,color:C.blue,borderRadius:8,padding:"7px 0",fontSize:12.5,fontWeight:800,cursor:"pointer"}}>{l} {pl?"dn.":"дн."}</button>)}</div>
+      <div style={{display:"flex",gap:10,marginTop:18}}><Btn onClick={onCancel} variant="ghost">{pl?"Anuluj":"Отмена"}</Btn>
+        <button onClick={()=>d&&onConfirm(d)} disabled={!d} style={{flex:1,background:`linear-gradient(135deg,${C.blue},#93c5fd)`,color:"#00132f",border:"none",borderRadius:9,padding:"12px 0",fontSize:14,fontWeight:800,cursor:d?"pointer":"not-allowed",opacity:d?1:.5}}>✓ {pl?"Zapisz":"Сохранить"} · {d?isoToDot(d):""}</button></div>
+    </div></div>);}
 // How many pushes are due (today or overdue)
 function pushDueCount(leads,mgr){
   const td=getToday();
@@ -2802,7 +2822,8 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
     // Глобально уникальный id (время+рандом): при одновременном создании на разных
     // устройствах ключ слияния не может совпасть, поэтому лид не потеряется при merge.
     const shortId=Date.now()*1000+Math.floor(Math.random()*1000);
-    onAdd({...form,id:shortId,leadId:makeLeadId(nextNum,createdAt),score:0,qualification:"unqualified",createdAt,updatedAt:Date.now(),isDone:false,quoteAmt:null,clientLang:form.clientLang||"pl",
+    const th=form.action==="thinking"?{thinkNext:form.thinkNext||thinkDefault(0),thinkSince:Date.now()}:{thinkNext:null};
+    onAdd({...form,...th,id:shortId,leadId:makeLeadId(nextNum,createdAt),score:0,qualification:"unqualified",createdAt,updatedAt:Date.now(),isDone:false,quoteAmt:null,clientLang:form.clientLang||"pl",
       createdBy:currentUser||"Admin",history:[{date:nowStr(),action:lang==="ru"?"Лид добавлен":"Lead dodany",by:currentUser||"Admin"}]});
     onClose();
   };
@@ -2836,6 +2857,7 @@ function AddLeadModal({onClose,onAdd,srcList,t,lang,nextNum,currentUser}){
             <div><div style={{fontSize:10,color:C.muted,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{t.source}</div><select value={form.source} onChange={e=>set("source",e.target.value)} style={ins}>{allDomains.map(d=><option key={d.name||d} value={d.name||d}>{d.name||d}</option>)}</select></div>
             <div><div style={{fontSize:10,color:C.muted,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{t.action}</div><select value={form.action} onChange={e=>set("action",e.target.value)} style={{...ins,color:ACT_COLOR[form.action]||"#fff",borderColor:ACT_COLOR[form.action]||C.borderMd}}>{ACTIONS.map(a=><option key={a} value={a}>{t[a]||a}</option>)}</select></div>
           </div>
+          {form.action==="thinking"&&<div style={{background:"rgba(96,165,250,0.08)",border:`1px solid ${C.blue}55`,borderRadius:8,padding:"9px 11px"}}><div style={{fontSize:10,color:C.blue,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8,fontWeight:700}}>🤔 {lang==="pl"?"Następny krok (data)":"Следующий шаг (дата)"}</div><input type="date" value={form.thinkNext||thinkDefault(0)} onChange={e=>set("thinkNext",e.target.value)} style={{...ins,colorScheme:"dark"}}/></div>}
           {form.action==="push"&&<div style={{background:"rgba(249,115,22,0.08)",border:`1px solid ${PUSH_C}55`,borderRadius:8,padding:"9px 11px"}}><div style={{fontSize:10,color:PUSH_C,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8,fontWeight:700}}>🚀 {t.pushDate}</div><div style={{display:"flex",gap:8}}><input type="date" value={form.pushDate||""} onChange={e=>set("pushDate",e.target.value)} style={{...ins,colorScheme:"dark"}}/><input type="time" value={form.pushTime||"12:00"} onChange={e=>set("pushTime",e.target.value)} style={{...ins,colorScheme:"dark",maxWidth:110}}/></div></div>}
           <div><div style={{fontSize:10,color:C.muted,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{t.manager}</div><select value={form.manager} onChange={e=>set("manager",e.target.value)} style={ins}><option value="">{lang==="ru"?"— не назначен —":"— nieprzypisany —"}</option>{leadAssignees().map(m=><option key={m}>{m}</option>)}</select></div>
           <div><div style={{fontSize:10,color:C.muted,marginBottom:4,textTransform:"uppercase",letterSpacing:0.8}}>{t.period}</div><select value={form.budgetTimeline} onChange={e=>set("budgetTimeline",e.target.value)} style={{...ins,borderColor:BUD_COLOR[form.budgetTimeline]||C.borderMd}}>{BUDGETS.map(b=><option key={b} value={b}>{t[b]||b}</option>)}</select></div>
@@ -5983,7 +6005,7 @@ function DutyMode({leads,updateDb,t,mgr,currentUser,lang="ru",ldp={},onOpen,abTe
     switch(k){
       case"miss":go(()=>{const n=(l.dutyMiss||0)+1;const p={dutyMiss:n};if(!l.action||l.action==="undefined"||l.action==="inWork")p.action="missedCall";patch(l,p,pl?`Nieodebrane (#${n}) · tryb dyżurnego`:`Недозвон (#${n}) · режим дежурного`);toLater(l,pl?`✗ ${first(l)} nie odebrał — na później`:`✗ ${first(l)} не взял — перенесён на потом`);});return;
       case"open":if(onOpen)onOpen(l);return;
-      case"think":go(()=>{patch(l,{action:"thinking"},pl?`Akcja: ${t[l.action]||l.action||"—"} → ${t.thinking||"Myśli"} · tryb dyżurnego`:`Действие: ${t[l.action]||l.action||"—"} → ${t.thinking||"Думает"} · режим дежурного`);finish(l,pl?`💭 ${first(l)} — status „myśli”`:`💭 ${first(l)} — статус «Думает»`);});return;
+      case"think":go(()=>{patch(l,{action:"thinking",thinkNext:thinkDefault(l.score),thinkSince:Date.now(),thinkLegacy:false},pl?`Akcja: ${t[l.action]||l.action||"—"} → ${t.thinking||"Myśli"} · tryb dyżurnego`:`Действие: ${t[l.action]||l.action||"—"} → ${t.thinking||"Думает"} · режим дежурного`);finish(l,pl?`💭 ${first(l)} — status „myśli”`:`💭 ${first(l)} — статус «Думает»`);});return;
       case"task":setTaskFor(l);return;
       default:return;
     }};
@@ -7612,7 +7634,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
             <div className="m-chips" style={{display:"flex",alignItems:"center",gap:4,flexWrap:"wrap",marginTop:5}}>
               <span style={{fontSize:11.5,fontWeight:900,color:qc,background:`${qc}1f`,border:`1px solid ${qc}66`,borderRadius:7,padding:"0 7px",whiteSpace:"nowrap"}}>◈ {parseFloat(l.score)||0}{is4f(l)?"f":""}</span>
               {e.v!=null&&<span style={{fontSize:11,fontWeight:800,color:"#f472b6",whiteSpace:"nowrap"}}>Э {e.v}</span>}
-              <Badge label={t[l.action]} color={ACT_COLOR[l.action]} action={l.action} small/>
+              <Badge label={t[l.action]} color={ACT_COLOR[l.action]} action={l.action} small/><ThinkChip l={l} lang={lang}/>
               <span onClick={e=>e.stopPropagation()}><LeadTimerChip l={l} lang={lang} now={tmNow} onQuoteReady={x=>updateDb(p=>({...p,leads:(p.leads||[]).map(y=>y.id===x.id?quoteReadyPatch(y,currentUser||"—"):y)}),true)}/></span>
               {l.budgetTimeline&&<Badge label={(t[l.budgetTimeline]||"").slice(0,14)} color={BUD_COLOR[l.budgetTimeline]} small/>}
               <DzChip l={l} lang={lang}/>
@@ -7661,7 +7683,7 @@ function LeadsPage({leads,setLeads,setLeadsNow,updateDb,srcList,t,mgr,search,onO
                 <td style={{padding:"8px 10px"}}>{(()=>{const e=erikaEff(l);return e.v!=null?<div title={t.erikaScore} style={{fontSize:9,fontWeight:800,color:"#f472b6",lineHeight:"11px",marginBottom:1,whiteSpace:"nowrap",opacity:1}}>Э {e.v}</div>:null;})()}<ScoreBar score={l.score} far={is4f(l)}/></td>
                 <td style={{padding:"8px 10px"}}><Badge label={t[l.qualification]} color={QUAL_COLOR[l.qualification]} small/></td>
                 <td style={{padding:"8px 10px"}}><Badge label={(t[l.budgetTimeline]||"").slice(0,14)} color={BUD_COLOR[l.budgetTimeline]} small/></td>
-                <td style={{padding:"8px 10px"}}><Badge label={t[l.action]} color={ACT_COLOR[l.action]} action={l.action} small/><LeadTimerChip l={l} lang={lang} now={tmNow} onQuoteReady={x=>updateDb(p=>({...p,leads:(p.leads||[]).map(y=>y.id===x.id?quoteReadyPatch(y,currentUser||"—"):y)}),true)}/></td>
+                <td style={{padding:"8px 10px"}}><Badge label={t[l.action]} color={ACT_COLOR[l.action]} action={l.action} small/><ThinkChip l={l} lang={lang}/><LeadTimerChip l={l} lang={lang} now={tmNow} onQuoteReady={x=>updateDb(p=>({...p,leads:(p.leads||[]).map(y=>y.id===x.id?quoteReadyPatch(y,currentUser||"—"):y)}),true)}/></td>
                 <td style={{padding:"8px 10px"}}>{l.manager?<div style={{display:"flex",alignItems:"center",gap:5}}><Avatar name={l.manager} color={MGR_COLOR[l.manager]} size={18}/><span style={{color:MGR_COLOR[l.manager],fontSize:11}}>{l.manager}</span></div>:<span style={{color:C.dim,fontSize:11}}>—</span>}</td>
                 <td style={{padding:"8px 10px"}}><SrcBadge source={l.source}/></td>
                 <td className="g-ra" style={{padding:"8px 10px",display:"flex",gap:4,alignItems:"center"}}><button className={l.isFavorite?"g-fav on":"g-fav"} onClick={e=>{e.stopPropagation();toggleFav(l.id,e);}} style={{background:l.isFavorite?"rgba(251,191,36,0.2)":"transparent",border:`1px solid ${l.isFavorite?"#fbbf24":C.border}`,color:l.isFavorite?"#fbbf24":C.dim,borderRadius:6,padding:"3px 7px",fontSize:12,cursor:"pointer"}} title={t.favorite}>{l.isFavorite?"★":"☆"}</button><button onClick={e=>{e.stopPropagation();onOpen(l);}} style={{background:C.accentDim,border:`1px solid ${C.accentBorder}`,color:C.accent,borderRadius:6,padding:"3px 8px",fontSize:10,cursor:"pointer",fontWeight:700}}>→</button></td>
@@ -7708,6 +7730,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
   const [showSale,setShowSale]=useState(false);
   const [showVisit,setShowVisit]=useState(false);
   const [showPush,setShowPush]=useState(false);
+  const [showThink,setShowThink]=useState(false);
   const [showStickers,setShowStickers]=useState(false);
   const [calcOpen,setCalcOpen]=useState(null);const [calcKP,setCalcKP]=useState(null);const [invite,setInvite]=useState(false);
   // 🧪 отметка в A/B тесте: пишем в abLog, фиксируем группу, первое действие = первый контакт
@@ -7785,6 +7808,8 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     const u={...p,[k]:v};
     // Действие → Push: спрашиваем дату пуша (аналогично визиту)
     if(k==="action"&&v==="push"&&p.action!=="push"){prevAction.current=p.action||"undefined";setShowPush(true);}
+    if(k==="action"&&v==="thinking"&&p.action!=="thinking"){prevAction.current=p.action||"undefined";setShowThink(true);}
+    if(k==="action"&&v!=="thinking"&&p.action==="thinking"){u.thinkNext=null;}
     // Штамп начала «Просчёта» — от него считаем 24ч для напоминания
     if(k==="action"){
       if(v==="quote"&&p.action!=="quote")u.quoteSince=Date.now();
@@ -7875,6 +7900,13 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     setForm(updLead);
     updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?keepE(l,updLead):l)}),true);
     setShowPush(false);
+  };
+  const confirmThink=(d)=>{
+    const updLead={...form,action:"thinking",thinkNext:d,thinkSince:Date.now(),thinkLegacy:false,updatedAt:Date.now()};
+    updLead.history=[...(form.history||[]),...leadHistoryDiff(form,updLead,t,currentUser||"—"),{date:nowStr(),action:(lang==="pl"?"Następny krok (Myśli): ":"Следующий шаг («Думает»): ")+isoToDot(d),by:currentUser||"—"}];
+    setForm(updLead);
+    updateDb(p=>({...p,leads:(p.leads||[]).map(l=>l.id===lead.id?keepE(l,updLead):l)}),true);
+    setShowThink(false);
   };
   const confirmSale=(amt,saleDate,orderNum)=>{
     let createdAt=new Date().toLocaleDateString("ru-RU");
@@ -8070,6 +8102,7 @@ function LeadDetail({lead,setLeads,updateDb,srcList,t,lang,onClose,onAddSale,cur
     {showPush&&<PushModal lead={form} t={t} initDate={form.pushDate} initTime={form.pushTime}
       onConfirm={confirmPush}
       onCancel={()=>{setShowPush(false);setForm(p=>({...p,action:prevAction.current}));}}/>}
+    {showThink&&<ThinkModal lead={form} lang={lang} onConfirm={confirmThink} onCancel={()=>{setShowThink(false);setForm(p=>({...p,action:prevAction.current}));}}/>}
     {showSale&&<SaleModal lead={form} t={t} suggestNum={nextOrderNum(orders)} usedNums={(orders||[]).map(o=>String(o.num))} onConfirm={confirmSale} onCancel={()=>{setShowSale(false);setForm(p=>({...p,score:5,qualification:"salon"}));}}/>}
   </>);
 }
@@ -13446,6 +13479,22 @@ function GarnoCRM(){
     const t=setTimeout(run,20000+Math.random()*40000);const iv=setInterval(run,5*60000);return()=>{clearTimeout(t);clearInterval(iv);};},[currentUser]);
   const langRef=useRef(lang);  langRef.current=lang;
   const currentUserRef=useRef(currentUser); currentUserRef.current=currentUser;
+  // «Думает» → дата следующего шага; в этот день — Push + задача «звонок последнего шанса» (один раз, идемпотентно)
+  useEffect(()=>{if(!dbAll||!currentUser)return;const today=getToday();
+    const need=(dbAll.leads||[]).some(l=>l&&!l.deleted&&l.action==="thinking"&&((!l.thinkNext&&!l.thinkLegacy)||(l.thinkNext&&l.thinkNext<=today)));if(!need)return;
+    updateDb(p=>{const tasks=(p.tasks||[]).slice();let ch=false;const T0=new Date(today+"T00:00").getTime();
+      const sinceOf=l=>{const h=(l.history||[]).filter(x=>/→\s*(Думает|Myśli)/.test(String(x.action||"")));const raw=(h.length?h[h.length-1].date:l.createdAt)||"";const m=String(raw).match(/(\d{2})\.(\d{2})\.(\d{4})/);return m?new Date(`${m[3]}-${m[2]}-${m[1]}T00:00`).getTime():null;};
+      const leads=(p.leads||[]).map(l=>{if(!l||l.deleted||l.action!=="thinking")return l;let x=l;
+        if(!x.thinkNext&&!x.thinkLegacy){const s0=sinceOf(x);const nxt=s0==null?null:s0+THINK_DAYS(x.score)*86400000;
+          if(nxt==null||nxt<T0-7*86400000){x={...x,thinkLegacy:true};}
+          else x={...x,thinkNext:nxt<T0?today:isoLocal(new Date(nxt)),thinkSince:s0,history:[...(x.history||[]),{date:nowStr(),action:`Следующий шаг («Думает»): ${isoToDot(nxt<T0?today:isoLocal(new Date(nxt)))} · по стандарту`,by:"CRM"}]};
+          ch=true;}
+        if(x.thinkNext&&x.thinkNext<=today){const mgr=x.manager||"—";
+          tasks.push({...buildNewTask({title:`📞 Звонок последнего шанса — монтаж бесплатно · ${x.name||x.phone||""}`.trim(),assignee:mgr,deadline:today,leadId:x.id,leadName:x.name||x.phone,typeId:"t_push",priority:"high",status:"todo",comment:"Клиент «думает». Звоним с оффером: монтаж бесплатно (в первом КП он шёл отдельной платной строкой) — экономия для клиента. Цель — запись в салон."},"CRM",tasks),thinkTask:true});
+          x={...x,action:"push",pushDate:today,pushTime:x.pushTime||"12:00",thinkNext:null,thinkDoneAt:Date.now(),updatedAt:Date.now(),history:[...(x.history||[]),{date:nowStr(),action:`Действие: Думает → Push · наступил следующий шаг, задача «звонок последнего шанса» → ${mgr}`,by:"CRM"}]};ch=true;}
+        return x;});
+      return ch?{...p,leads,tasks}:p;},true);
+  },[dbAll,currentUser]);
   // 🚨 Тревога новых заявок: стробоскоп заголовка вкладки + переход в Лиды из пуша
   const [,freshTickMain]=useState(0);
   useEffect(()=>{
