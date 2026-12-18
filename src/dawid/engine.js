@@ -6,7 +6,8 @@
 // v7 (14.12): сборка как у менеджеров (86 просчётов CRM + переписки): под мойкой шкаф с ящиком См-60AiS, под духовкой — ящик С-60DiS,
 // шкафов с 3 ящиками ≈ 1 на 1,6 м низа (от 1 до 5), LED 1 полоса, по умолчанию встроенный холодильник и духовка в пенале.
 
-export const DAWID_VERSION = 12;  // v12 (18.12): работы как в 22 бланках: столешница 380/м (+0,8 м угол), монтаж 3000/4500 по пеналам и длине, боки 500/250, большие кухни
+export const DAWID_VERSION = 13;  // v13 (18.12): расстановка как в бланках — 1 шкаф с ящиками на ~4 м, плита на широком KIS, один угловой верх, угол со стойкой — угловой шкаф, антресоль по потолку
+// v12:  // v12 (18.12): работы как в 22 бланках: столешница 380/м (+0,8 м угол), монтаж 3000/4500 по пеналам и длине, боки 500/250, большие кухни
 // v11:  // v11 (18.12): LED не в цене — вариантом, если клиент просит (менеджеры так считают)
 // v10:  // v10 (15.12): как первый вариант менеджера — в итоге ламинат и обычная столешница; камень и МДФ/акрил — подсказкой «+N zł»; ручки 600
 // v9: камень и K3 сразу в итоге — менеджеры так не делают (7 из 8 кухонь)
@@ -44,7 +45,11 @@ export const RULES = {
   led: 700,                                 // цена LED, 1 полоса
   ledInBase: false,                         // 18.12: LED менеджеры в цену, как правило, не включают — только вариантом, если клиент просит
   kisMax: 5,                                // шкафов с 3 ящиками не больше 5 на кухню
-  kisPerCm: 160,                            // как у менеджеров: 1 шкаф с 3 ящиками на 1,6 м низа (0 — ровно kisMax)
+  kisPerCm: 160,                            // (до v13) 1 шкаф с 3 ящиками на 1,6 м низа
+  kisEveryCm: 400,                          // v13 (18.12, 22 бланка): медиана — ОДИН шкаф с 3 ящиками на кухню, ≈ 1 на 4 м низа (минимум 1)
+  hobWideKis: 1,                            // v13: плита на одном широком шкафу с ящиками С-90/80KIS (8 из 11 бланков), а не 60 + 45
+  cornerUpperMax: 1,                        // v13: угловой верхний HNу — не больше одного на кухню (в бланках ни разу двух)
+  tallTopCm: 215,                           // v13: верх пенала от пола — антресоль подбирается по зазору до потолка
   sinkDrawer: 1,                            // как у менеджеров (75 из 86): под мойкой шкаф с ящиком См-60AiS (0 — дверка С-60)
   ovenDrawer: 1,                            // духовка под плитой: шкаф с ящиком С-60DiS (0 — фальш-панель С-60Df)
   amortPct: 0,                              // v7: «Amortyzacja» была +10%, пока Dawid собирал беднее менеджеров; теперь собирает как они — 0 (иначе двойная надбавка)
@@ -216,9 +221,11 @@ function buildOne(P, ctx, meta, params) {
   const corners = [];
   for (let k = 0; k < n - 1; k++) {
     if (!(W[k].c1 && W[k + 1].c0)) { corners.push(null); continue; }
-    const odd = [k, k + 1].some(i => P.walls[i].kind === "tall" || P.walls[i].kind === "peninsula");
+    const odd = [k, k + 1].some(i => P.walls[i].kind === "tall");
     if (odd) { corners.push("dead"); continue; }
+    // v13: угол со стойкой / полуостровом — как обычный угол (угловой шкаф, если обе стороны ≥ cornerMinWall); раньше всегда глухой
     const big = Math.min(W[k].len, W[k + 1].len) >= RULES.cornerMinWall || P.shape === "U";
+    if (!big && [k, k + 1].some(i => P.walls[i].kind === "peninsula")) { corners.push("dead"); continue; }   // короткая стойка — глухой угол, как раньше
     const sinkHere = P.sink && P.sink.wall !== "island" && P.sink.center != null && !P.sink.besideCorner && (
       (P.sink.wall === k && W[k].len - P.sink.center <= RULES.sinkCornerCm) ||
       (P.sink.wall === k + 1 && P.sink.center <= RULES.sinkCornerCm));
@@ -264,8 +271,11 @@ function buildOne(P, ctx, meta, params) {
     tallX = pick[1] === "start" ? fs[tallWall] : fe[tallWall] - tallW;
     let x = tallX;
     if (fsW) { reserve(tallWall, x, x + fsW, "fridge"); addCustom("Bok słupka (nisza lodówki)", RULES.bokSlup); log.push(`Холодильник отдельностоящий → ниша ${fsW} см + боковины ${RULES.fridgeSidePanels} zł`); x += fsW; }
-    for (const [code, what] of tall) { add(code, tallWall, x, null); add(RULES.antresola, tallWall, x, null); x += 60; }
-    if (tall.length) log.push(`Пеналы: ${tall.map(t => t[1]).join(", ")} + антресоли ${RULES.antresola.replace("Antresola ", "")}`);
+    // v13: антресоль по зазору над пеналом до потолка (потолок неизвестен — как у менеджеров, высокая)
+    const tGap = P.ceiling ? P.ceiling - RULES.tallTopCm : null;
+    const tAnt = tGap == null ? RULES.antresola : tGap >= 53.8 ? "Antresola 538/716" : tGap >= 35.9 ? "Antresola 359/537" : tGap >= 24.5 ? "Antresola 245/358" : null;
+    for (const [code, what] of tall) { add(code, tallWall, x, null); if (tAnt) add(tAnt, tallWall, x, null); x += 60; }
+    if (tall.length) log.push(`Пеналы: ${tall.map(t => t[1]).join(", ")}${tAnt ? ` + антресоли ${tAnt.replace("Antresola ", "")}${tGap != null ? ` (потолок ${P.ceiling})` : ""}` : ` — над пеналами до потолка ${Math.round(tGap)} см, антресоль не помещается`}`);
     addCustom("Bok słupka", RULES.bokSlup);
     if (tWall >= 0) {   // остаток стены колонн низом не заполняем: до 15 см бленда, больше — нестандартная колонна менеджером
       const rest = fe[tWall] - x;
@@ -345,14 +355,18 @@ function buildOne(P, ctx, meta, params) {
       const fi = freeIntervals(floor[hobWall], fs[hobWall], fe[hobWall]).sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]))[0];
       desired = fi ? (fi[0] + fi[1]) / 2 - 30 : fs[hobWall];
     }
-    const hx = placeNear(hobWall, desired, 60, 0, P.hob.center != null);
+    // v13: духовка не под плитой — плита на ОДНОМ широком шкафу с ящиками (С-90/80KIS), как у менеджеров
+    let hobW = 60, hx = null;
+    if (RULES.hobWideKis && P.oven !== "under_hob") for (const wd of [90, 80]) { const xx = placeNear(hobWall, desired - (wd - 60) / 2, wd, 0, P.hob.center != null); if (xx != null) { hobW = wd; hx = xx; break; } }
+    if (hx == null) { hobW = 60; hx = placeNear(hobWall, desired, 60, 0, P.hob.center != null); }
+    const hobCodeW = hobW === 60 ? hobCode : kisCode(hobW);
     if (hx != null) {
-      const hobIt = add(hobCode, hobWall, hx, P.oven === "under_hob" ? (RULES.ovenDrawer ? "Духовка под плитой → С-60DiS (с ящиком)" : "Духовка под плитой → С-60Df (без выдвижного ящика)") : "Духовка в пенале → плита над ящиками С-60KIS");
+      const hobIt = add(hobCodeW, hobWall, hx, P.oven === "under_hob" ? (RULES.ovenDrawer ? "Духовка под плитой → С-60DiS (с ящиком)" : "Духовка под плитой → С-60Df (без выдвижного ящика)") : "Духовка в пенале → плита над ящиками С-60KIS");
       if (hobIt) hobIt.hob = true; // над этим шкафом — варочная панель (для 3D)
-      const sf = sideFree(hobWall, hx, hx + 60); let nk = 0;
+      const sf = sideFree(hobWall, hx, hx + hobW); let nk = 0;
       const kisFit = g => fitWidths(Math.floor(g)).filter(v => [90, 80, 60, 45].includes(v)).sort((p, q) => q - p)[0] || null;
-      if (kisCnt() >= RULES.kisMax) { /* шкаф с ящиками уже есть (плита над ящиками) — второй не ставим */ }
-      else if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFit(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + 60, null); nk++; } }
+      if (kisCnt() >= RULES.kisMax || (RULES.hobWideKis && P.oven !== "under_hob")) { /* плита уже на шкафу с ящиками — второй рядом не ставим */ if (hobW > 60) log.push(`Плита на одном широком шкафу с ящиками ${kisCode(hobW)} (как у менеджеров)`); }
+      else if (sf.right >= sf.left) { const rw = sf.right >= 45 ? kisFit(sf.right) : null; if (rw) { add(kisCode(rw), hobWall, hx + hobW, null); nk++; } }
       else { const lw = sf.left >= 45 ? kisFit(sf.left) : null; if (lw) { add(kisCode(lw), hobWall, hx - lw, null); nk++; } }
       if (nk) log.push(`Возле плиты шкаф с 3 ящиками (самой большой ширины)`);
     } else flags.push("Плиту не удалось поставить — проверьте план");
@@ -379,7 +393,8 @@ function buildOne(P, ctx, meta, params) {
   // как у менеджеров: примерно 1 шкаф с 3 ящиками на 1,6 м низа (от 1 до kisMax); kisPerCm 0 — ровно kisMax
   const lowFree = W.reduce((a, w, i) => a + freeIntervals(floor[i], fs[i], fe[i]).reduce((s2, [p, q]) => s2 + (q - p), 0), 0);
   const lowAll = lowFree + items.filter(x => x.zone === "low").reduce((a, x) => a + x.w, 0);
-  const kisTarget = RULES.kisPerCm > 0 ? Math.max(1, Math.min(Math.round(RULES.kisMax), Math.round(lowAll / RULES.kisPerCm))) : Math.max(0, Math.round(RULES.kisMax));
+  const kisPer = RULES.kisEveryCm || RULES.kisPerCm;   // v13: ≈ 1 на 4 м низа (медиана 22 бланков — один на кухню)
+  const kisTarget = kisPer > 0 ? Math.max(1, Math.min(Math.round(RULES.kisMax), Math.round(lowAll / kisPer))) : Math.max(0, Math.round(RULES.kisMax));
   let bigGaps = 0;
   W.forEach((w, i) => {
     for (const [a, b] of freeIntervals(floor[i], fs[i], fe[i])) {
@@ -402,7 +417,7 @@ function buildOne(P, ctx, meta, params) {
       if (left > 15) bigGaps++;   // до 15 см закрывает бленда (фальшпанель), шире — дыра
     }
   });
-  log.push(`Шкафов с 3 ящиками: ${kisNow()}${RULES.kisPerCm > 0 ? ` (1 на ${RULES.kisPerCm / 100} м низа, как у менеджеров)` : ""}`);
+  log.push(`Шкафов с 3 ящиками: ${kisNow()}${kisPer > 0 ? ` (≈ 1 на ${kisPer / 100} м низа, как у менеджеров)` : ""}`);
   log.push("Остальное место закрыто подбором ширин (90/80/60/45/30) почти без остатка, шкафами с дверками; остаток до 15 см — бленда");
 
   // ── 7. Верх ────────────────────────────────────────────────────────────────
@@ -415,6 +430,8 @@ function buildOne(P, ctx, meta, params) {
     if (W[k].c1 && W[k + 1].c0 && upWalls[k] && upWalls[k + 1]) {
       const win = (P.walls[k].windows || []).some(o => o.to > W[k].len - 94);
       const tallHere = tallWall === k && tallX + tallW > W[k].len - 94;
+      const cuN = items.filter(x => /^НNу|^HNу|^HNy/.test(x.code)).length;
+      if (cuN >= (RULES.cornerUpperMax || 99)) { log.push(`Угол ${k + 1} вверху: без углового верхнего — он один на кухню (как у менеджеров)`); continue; }
       if (!win && !tallHere) { add("НNу-94/60", k, W[k].len - 94, "Верх доходит до угла → угловой верхний HNу-94/60"); if (upAntC) add(upAntC, k, W[k].len - 94, null); }
     }
   }
