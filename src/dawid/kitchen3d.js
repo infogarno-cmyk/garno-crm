@@ -110,10 +110,16 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
     lows.push({ w, x0: w.len - D.low, x1: w.len, fk: { t: "panel" } });
   });
   // столешница — кусками над каждым нижним шкафом (так проще правильно наложить в аксонометрии)
+  // щель до 15 см между шкафами закрыта блендой — столешница над ней тоже есть (одна плита, без ступеньки)
   lows.forEach(L => {
     const top = stone ? COL.stone : COL.wood;
     const extraFront = 4;
-    addBox(L.w, L.x0, L.x1, 0, D.low + extraFront, H.low, H.top1, top, { counter: true, sink: L.fk && L.fk.sink, hob: L.it && L.it.hob });
+    const nx = lows.filter(M => M !== L && M.w === L.w && M.x0 >= L.x1 - 0.5 && M.x0 - L.x1 <= 15).sort((a, b) => a.x0 - b.x0)[0];
+    if (nx && nx.x0 - L.x1 > 0.5) {   // сама бленда — панель фасада в щели
+      addBox(L.w, L.x1, nx.x0, 4, D.low - 4, 0, H.plinth, COL.plinth, { plinth: true });
+      addBox(L.w, L.x1, nx.x0, 0, D.low, H.plinth, H.low, COL.front, { fk: { t: "panel" }, front: true });
+    }
+    addBox(L.w, L.x0, nx ? nx.x0 : L.x1, 0, D.low + extraFront, H.low, H.top1, top, { counter: true, sink: L.fk && L.fk.sink, hob: L.it && L.it.hob, fr: (L.x1 - L.x0) / ((nx ? nx.x0 : L.x1) - L.x0) });
   });
   // полуостров: панель сзади на всю длину ряда, свес столешницы для стульев
   pen.forEach(i => {
@@ -186,11 +192,12 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
       const N = outN(b, i); if (dot(N, V) <= 0) continue;
       const f = faceOf(b, i);
       const isFront = b.front && Math.abs(N[0] - b.n[0]) < 0.01 && Math.abs(N[1] - b.n[1]) < 0.01;
-      poly(f, shade(b.col, N, b.plinth ? 0.85 : 0.74), COL.line);
+      const fc = shade(b.col, N, b.plinth ? 0.85 : 0.74);
+      poly(f, fc, b.counter ? fc : COL.line);   // столешница — одна плита: без линий на стыках кусков
       if (isFront && b.fk) drawFront(b, f, N);
     }
     const top = b.q.map(p => [p[0], p[1], b.z1]);
-    if (V[2] > 0) poly(top, shade(b.col, [0, 0, 1], b.counter ? 0.78 : 0.8), COL.line);
+    if (V[2] > 0) { const tc = shade(b.col, [0, 0, 1], b.counter ? 0.78 : 0.8); poly(top, tc, b.counter ? tc : COL.line); }
     if (b.counter && b.sink) drawSink(b); if (b.counter && b.hob) drawHob(b);
   });
 
@@ -224,7 +231,7 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
   function drawSink(b) {
     const [p0, p1, p2, p3] = b.q.map(p => [p[0], p[1], b.z1 + 0.2]);
     const at = (u, v) => lerp3(lerp3(p0, p1, u), lerp3(p3, p2, u), v);
-    const u0 = b.islTop ? 0.12 : 0.18, u1 = b.islTop ? 0.12 + 60 / Math.max(60, b.islLen || 60) * 0.7 : 0.82;
+    const fr = b.fr || 1, u0 = b.islTop ? 0.12 : 0.18 * fr, u1 = b.islTop ? 0.12 + 60 / Math.max(60, b.islLen || 60) * 0.7 : 0.82 * fr;   // fr — доля шкафа в куске плиты (над блендой мойки нет)
     poly([at(u0, 0.2), at(u1, 0.2), at(u1, 0.82), at(u0, 0.82)], rgb(COL.steel, 1.08), "rgba(0,0,0,.25)");
     poly([at(u0 + 0.06, 0.3), at(u1 - 0.06, 0.3), at(u1 - 0.06, 0.74), at(u0 + 0.06, 0.74)], rgb(COL.steel, 0.82), "rgba(0,0,0,.3)");
     const tap = at((u0 + u1) / 2, 0.1); line(tap, [tap[0], tap[1], tap[2] + 26], rgb(COL.steel, 0.7), 3); line([tap[0], tap[1], tap[2] + 26], lerp3([tap[0], tap[1], tap[2] + 26], at((u0 + u1) / 2, 0.4), 0.9), rgb(COL.steel, 0.7), 3);
@@ -232,7 +239,7 @@ export function renderKitchen3D(calc, planWalls, opts = {}) {
   function drawHob(b) {
     const [p0, p1, p2, p3] = b.q.map(p => [p[0], p[1], b.z1 + 0.2]);
     const at = (u, v) => lerp3(lerp3(p0, p1, u), lerp3(p3, p2, u), v);
-    const u0 = b.islTop ? 0.6 : 0.08, u1 = b.islTop ? 0.6 + 60 / Math.max(60, b.islLen || 60) * 0.7 : 0.92;
+    const fr = b.fr || 1, u0 = b.islTop ? 0.6 : 0.08 * fr, u1 = b.islTop ? 0.6 + 60 / Math.max(60, b.islLen || 60) * 0.7 : 0.92 * fr;
     poly([at(u0, 0.14), at(u1, 0.14), at(u1, 0.86), at(u0, 0.86)], rgb(COL.black), "rgba(0,0,0,.5)");
     [[0.3, 0.32], [0.7, 0.32], [0.3, 0.68], [0.7, 0.68]].forEach(([u, v]) => {
       const c = at(u0 + (u1 - u0) * u, v); ctx.beginPath(); for (let a = 0; a <= 24; a++) { const t = a / 24 * Math.PI * 2; const s = S([c[0] + Math.cos(t) * 9, c[1] + Math.sin(t) * 9, c[2]]); a ? ctx.lineTo(s[0], s[1]) : ctx.moveTo(s[0], s[1]); }

@@ -445,9 +445,13 @@ function buildOne(P, ctx, meta, params) {
     (P.walls[i].windows || []).forEach(o => blocked.push({ a: o.from, b: o.to }));
     if (tallWall === i && tallW) blocked.push({ a: tallX, b: tallX + tallW });
     for (const [a, b] of freeIntervals(blocked, ts[i], te[i])) {
-      let x = a, g = b - a;
-      while (g >= 60) { add("HN-60", i, x, null); if (upAnt) add(upAnt, i, x, null); x += 60; g -= 60; ups++; }
-      const hw = [45, 40, 30].find(v => v <= g); if (hw) { add(`HN-${hw}`, i, x, null); if (upAnt) add(upAnt, i, x, null); x += hw; g -= hw; ups++; }
+      // v13: верх закрывается целиком, как низ: подбор ширин 90/80/60/45/40/30 почти без остатка (дешевле — при равном остатке),
+      // щель 16–29 см — узкий верхний по месту (цена как HN-30), до 15 см — бленда
+      let x = a; const g = Math.floor(b - a);
+      for (const cw of fitUpper(g)) { add(cw >= 80 ? `HN2-${cw}` : `HN-${cw}`, i, x, null); if (upAnt) add(upAnt, i, x, null); x += cw; ups++; }
+      const left = b - x;
+      if (left > 15 && left < 30) { const it = add("HN-30", i, x, null); if (it) { it.w = Math.floor(left); it.nonStd = true; x += it.w; ups++; } }
+      else if (left >= 1 && left <= 15) fillers++;
     }
   });
   if (ups) log.push(`Верх до потолка: ${ups} шкафов HN (высокий верхний 1150 — один шкаф, без антресоли; антресоли только над пеналами)${P.ceiling ? `, потолок ${P.ceiling} см` : ""}`);
@@ -556,6 +560,15 @@ function buildOne(P, ctx, meta, params) {
 // ширины шкафов, которые закрывают промежуток g с наименьшим остатком (при равном — меньше шкафов)
 const WIDTHS = [90, 80, 60, 45, 30];
 const unfill = g => { if (g < 0) return 1e6; if (g < 30) return g; const ws = fitWidths(Math.floor(g)); return g - ws.reduce((a, b) => a + b, 0); };
+// верх: минимальный остаток, при равном — дешевле (HN-60 выгоднее всех за сантиметр)
+const UP_W = [[90, 1310], [80, 1240], [60, 910], [45, 870], [40, 810], [30, 750]];
+function fitUpper(g) {
+  if (g < 30) return [];
+  const best = new Array(g + 1).fill(null); best[0] = { c: 0, l: [] };
+  for (let s = 0; s <= g; s++) { const b = best[s]; if (!b) continue; for (const [w, pr] of UP_W) { const t = s + w; if (t <= g && (!best[t] || best[t].c > b.c + pr)) best[t] = { c: b.c + pr, l: [...b.l, w] }; } }
+  for (let s = g; s >= 0; s--) if (best[s]) return best[s].l.sort((p, q) => q - p);
+  return [];
+}
 function fitWidths(g) {
   if (g < 30) return [];
   const best = new Array(g + 1).fill(null); best[0] = [];
