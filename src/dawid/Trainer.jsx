@@ -38,6 +38,7 @@ function ui(T) {
     box: { background: T.card, border: `1px solid ${T.border}`, borderRadius: 16, padding: 14, display: "flex", flexDirection: "column", gap: 8 },
     lbl: { fontSize: 9.5, letterSpacing: ".16em", textTransform: "uppercase", color: T.muted },
     inp: { width: "100%", boxSizing: "border-box", background: "rgba(255,255,255,.04)", border: `1px solid ${T.border}`, borderRadius: 10, padding: "8px 10px", color: T.text, fontSize: 13, fontFamily: "inherit" },
+    chip: on => ({ background: "transparent", border: `1px solid ${on ? T.accent : T.border}`, color: on ? T.accent : T.text, borderRadius: 10, padding: "5px 10px", fontWeight: 800, cursor: "pointer", whiteSpace: "nowrap" }),
     btn: (main, dis) => ({ background: main ? T.accent : "transparent", color: main ? "#00132f" : T.text, border: main ? "none" : `1px solid ${T.border}`,
       borderRadius: 10, padding: "8px 14px", fontWeight: 800, fontSize: 12.5, cursor: dis ? "default" : "pointer", opacity: dis ? .5 : 1, whiteSpace: "nowrap" }),
   };
@@ -100,7 +101,7 @@ export default function DawidTrainer({ deps }) {
         </div>
       </div>
       <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 12 }}>
-        {sel === "crm" ? <CrmImport deps={deps} S={S} L={L} data={data} commit={commit} onDone={() => { setSel(null); setExam(true); }} onCancel={() => setSel(null)} />
+        {sel === "crm" ? <CrmImport deps={deps} S={S} L={L} data={data} commit={commit} onDone={ids => { setSel(null); setExam(ids && ids.length ? { only: ids } : true); }} onCancel={() => setSel(null)} />
           : sel === "new" ? <NewCase deps={deps} S={S} L={L} commit={commit} onCreated={id => { setAuto(id); setSel(id); }} onCancel={() => setSel(null)} />
           : cur ? <CaseView key={cur.id} c={cur} deps={deps} S={S} L={L} commit={commit} autoRun={auto === cur.id} onAutoDone={() => setAuto(null)} onDeleted={() => setSel(null)} />
           : <div style={{ ...S.box, color: T.muted, fontSize: 13, lineHeight: 1.6 }}>
@@ -111,7 +112,7 @@ export default function DawidTrainer({ deps }) {
               <div>4. {L("«▶ Экзамен» пересчитывает все кухни с правильной ценой и показывает, стал ли Dawid точнее.", "«▶ Egzamin» przelicza wszystkie kuchnie z właściwą ceną i pokazuje, czy Dawid jest dokładniejszy.")}</div>
             </div>}
       </div>
-      {exam && <ExamPanel data={data} deps={deps} S={S} L={L} commit={commit} onClose={() => setExam(false)} />}
+      {exam && <ExamPanel data={data} deps={deps} S={S} L={L} commit={commit} only={exam.only || null} onClose={() => setExam(false)} />}
     </div>
   );
 }
@@ -121,12 +122,17 @@ function CrmImport({ deps, S, L, data, commit, onDone, onCancel }) {
   const { T } = deps;
   const all = useMemo(() => crmCandidates(deps.leads, data.cases), [deps.leads, data.cases]);
   const [pick, setPick] = useState(() => new Set(all.slice(0, 15).map(x => String(x.id))));
+  const [who, setWho] = useState(null);   // фильтр по менеджеру, чей просчёт
+  const mgrs = useMemo(() => Object.entries(all.reduce((a, x) => { const k = x.by || "—"; a[k] = (a[k] || 0) + 1; return a; }, {})).sort((a, b) => b[1] - a[1]), [all]);
+  const shown = who ? all.filter(x => (x.by || "—") === who) : all;
+  const pickWho = k => { setWho(k); setPick(new Set((k ? all.filter(x => (x.by || "—") === k).slice(0, 5) : all.slice(0, 15)).map(x => String(x.id)))); };
   const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
   const tog = id => setPick(p => { const n = new Set(p); n.has(id) ? n.delete(id) : n.add(id); return n; });
   const go = async () => {
     const chosen = all.filter(x => pick.has(String(x.id))); if (!chosen.length) return;
     setBusy(true); setErr("");
-    try { await commit(s => chosen.reduce((st, x) => upsertCase(st, caseFromLead(x, deps.me)), s)); onDone(); }
+    const made = chosen.map(x => caseFromLead(x, deps.me));
+    try { await commit(s => made.reduce((st, c) => upsertCase(st, c), s)); onDone(made.map(c => c.id)); }
     catch (e) { setErr(String(e.message || e)); setBusy(false); }
   };
   const td = { padding: "6px 8px", borderBottom: `1px solid ${T.border}`, fontSize: 12, color: T.text, verticalAlign: "middle" };
@@ -134,9 +140,15 @@ function CrmImport({ deps, S, L, data, commit, onDone, onCancel }) {
     <div style={{ fontSize: 15, fontWeight: 800, color: T.text }}>📥 {L("Кухни из CRM", "Kuchnie z CRM")}</div>
     <div style={{ fontSize: 12, color: T.muted, lineHeight: 1.5 }}>{L(`Лиды, где есть фото или план клиента и просчёт менеджера: ${all.length}. Отмеченные станут учебными кухнями — правильная цена = цена менеджера (цены из заметок Dawid не увидит). Потом сразу откроется экзамен: Dawid посчитает их заново, и ты увидишь разницу с менеджером по каждой.`,
       `Leady ze zdjęciem lub planem klienta i wyceną menedżera: ${all.length}. Zaznaczone staną się kuchniami treningowymi — właściwa cena = cena menedżera. Potem otworzy się egzamin.`)}</div>
+    {mgrs.length > 1 && <div style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
+      <span style={{ fontSize: 12, color: T.muted }}>{L("Чей просчёт:", "Czyja wycena:")}</span>
+      {[[null, L("все", "wszyscy"), all.length], ...mgrs.map(([k, n]) => [k, k, n])].map(([k, t, n]) =>
+        <button key={k || "*"} onClick={() => pickWho(k)} style={{ ...S.chip(who === k), fontSize: 12 }}>{t} · {n}</button>)}
+      {pick.size > 0 && <button onClick={() => setPick(new Set())} style={{ ...S.chip(false), fontSize: 12 }}>{L("снять все", "odznacz")}</button>}
+    </div>}
     {!all.length ? <div style={{ fontSize: 12.5, color: T.muted }}>{L("Подходящих лидов нет (или все уже взяты).", "Brak pasujących leadów (albo wszystkie już wzięte).")}</div>
       : <div style={{ maxHeight: "55vh", overflowY: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse" }}><tbody>
-        {all.map(x => { const id = String(x.id), on = pick.has(id);
+        {shown.map(x => { const id = String(x.id), on = pick.has(id);
           return <tr key={id} onClick={() => tog(id)} style={{ cursor: "pointer", background: on ? "rgba(227,184,96,.08)" : "transparent" }}>
             <td style={{ ...td, width: 26 }}><input type="checkbox" readOnly checked={on} /></td>
             <td style={td}><b>{x.name || "—"}</b> <span style={{ color: T.muted }}>#{x.leadId || x.id}</span></td>
@@ -418,9 +430,10 @@ function saveReport(rep) {
   a.download = `dawid-razbor-${new Date(rep.at || Date.now()).toISOString().slice(0, 16).replace(/[:T]/g, "-")}.json`;
   document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
 }
-function ExamPanel({ data, deps, S, L, commit, onClose }) {
+function ExamPanel({ data, deps, S, L, commit, onClose, only }) {
   const { T, pl, fmtM } = deps;
-  const [cases] = useState(() => examCases(data)); const [prev] = useState(() => lastExamRes(data));
+  const [cases] = useState(() => examCases(data).filter(c => !only || only.includes(c.id)));   // only — только что взятые из CRM
+  const [prev] = useState(() => lastExamRes(data));
   const [st, setSt] = useState({ stage: "ask", i: 0, cur: "", step: "", res: [], ex: null, err: "" });
   const stop = useRef(false);
   const [openK, setOpenK] = useState(null);
