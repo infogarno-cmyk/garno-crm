@@ -11423,8 +11423,8 @@ function crewOrderOpts(orders,fin,cz){const L=finOrderOpts(orders,fin);
   (cz||[]).filter(o=>o&&o.num&&!o.done).forEach(o=>L.push({num:CZ_PFX+o.num,client:"🇨🇿 "+(o.client||""),mgr:"",amount:0,crm:false,cz:true,closed:false}));return L;}
 const CREW_ROW=4;
 const CREW_ADMIN=["Danya","Oleh","Dmytro"];
-// ── Доступ к «Монтажу» и «Бригаде» по запросу: менеджер запрашивает → Олег подтверждает PIN-кодом (как у «Финансов»)
-//    → менеджер входит тем же PIN. Запросы — db.crewAccess [{id,user,status:"pending"|"approved"|"rejected",at,by,decidedAt,updatedAt}].
+// ── Доступ к «Монтажу» и «Бригаде» по запросу: менеджер запрашивает → Олег подтверждает PIN-кодом «Финансов»
+//    → у менеджера доступ сразу, без PIN. Запросы — db.crewAccess [{id,user,status:"pending"|"approved"|"rejected",at,by,decidedAt,updatedAt}].
 const CREW_APPROVER="Oleh";
 const crewReq=(db,u)=>{const L=((db&&db.crewAccess)||[]).filter(x=>x&&x.user===u);return L.length?L.reduce((a,b)=>(b.at||0)>(a.at||0)?b:a):null;};
 const crewGranted=(db,u)=>{const r=crewReq(db,u);return !!r&&r.status==="approved";};
@@ -11440,7 +11440,7 @@ function CrewAccessBar({db,me,updateDb,unl,unlock,lang}){const pl=lang==="pl";co
   const r=crewReq(db,me);
   const ask=()=>{if(!window.confirm(T("Отправить Олегу запрос на доступ к монтажам и бригаде?","Wysłać Olehowi prośbę o dostęp do montaży i ekipy?")))return;const now=Date.now();
     updateDb(p=>({...p,crewAccess:[...(p.crewAccess||[]),{id:now,user:me,status:"pending",at:now,updatedAt:now}]}),true);};
-  if(r&&r.status==="approved")return unl?null:<div style={{marginBottom:10}}><div style={{fontSize:12.5,color:"#22c55e",fontWeight:800,marginBottom:6}}>{T("✅ Олег подтвердил доступ — введите PIN, чтобы редактировать монтажи","✅ Oleh zatwierdził dostęp — wpisz PIN, aby edytować montaże")}</div><FinPinGate compact onOk={unlock}/></div>;
+  if(r&&r.status==="approved")return null;
   return <div style={fCard({display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:10})}>
     <span style={{fontSize:13,color:C.muted,flex:"1 1 260px"}}>{r&&r.status==="pending"?<>⏳ {T("Запрос отправлен Олегу","Prośba wysłana do Oleha")} {new Date(r.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} — {T("ждёт подтверждения","czeka na zatwierdzenie")}</>:r&&r.status==="rejected"?<>⛔ {r.revoked?T("Доступ забран","Dostęp odebrany"):T("Олег отклонил запрос","Oleh odrzucił prośbę")}{r.decidedAt?` (${new Date(r.decidedAt).toLocaleDateString("ru-RU")})`:""}. {T("Только просмотр.","Tylko podgląd.")}</>:<>👁 {T("Только просмотр. Чтобы планировать монтажи и работать с бригадой — запросите доступ у Олега.","Tylko podgląd. Aby planować montaże i pracować z ekipą — poproś Oleha o dostęp.")}</>}</span>
     {!(r&&r.status==="pending")&&<button onClick={ask} style={fBtn(C.accent,true)}>🔑 {T("Запросить доступ","Poproś o dostęp")}</button>}</div>;
@@ -11451,7 +11451,7 @@ function CrewAccessPopup({req,me,updateDb}){const [pin,setPin]=useState(null);co
   return <div style={vzBox}><div style={{...vzCard,textAlign:"left",borderColor:"rgba(227,184,96,0.6)"}}>
     <div style={{display:"flex",alignItems:"center",gap:12}}><div style={{fontSize:40}}>🔑</div><div><div style={{fontSize:11,letterSpacing:1.5,color:"#e3b860",textTransform:"uppercase"}}>Запрос доступа</div>
       <div style={{fontSize:21,fontWeight:900,color:"#fff",fontFamily:"'Russo One','DM Sans',sans-serif"}}>{req.user} просит доступ к монтажам и бригаде</div></div></div>
-    <div style={{marginTop:12,fontSize:14.5,lineHeight:1.5,color:"#dbe4f5"}}>Сможет планировать и переносить монтажи, отмечать отсутствия, видеть смены, часы и деньги бригады. Входить будет по PIN «Финансов».<div style={{color:"#94a3b8",fontSize:12.5,marginTop:4}}>Запрос: {new Date(req.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>
+    <div style={{marginTop:12,fontSize:14.5,lineHeight:1.5,color:"#dbe4f5"}}>Сможет планировать и переносить монтажи, отмечать отсутствия, видеть смены, часы и деньги бригады.<div style={{color:"#94a3b8",fontSize:12.5,marginTop:4}}>Запрос: {new Date(req.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>
     {pin===null?<div style={{display:"flex",gap:10,marginTop:18}}>
       <button onClick={()=>setPin("")} style={{flex:1,height:46,borderRadius:13,border:"none",background:"linear-gradient(135deg,#f6e0aa,#e3b860 50%,#c8923a)",color:"#09153a",fontSize:15,fontWeight:900,cursor:"pointer",fontFamily:"inherit"}}>✅ Подтвердить</button>
       <button onClick={()=>window.confirm(`Отклонить запрос ${req.user}?`)&&decide(false)} style={{height:46,padding:"0 18px",borderRadius:13,border:"1px solid rgba(239,68,68,0.6)",background:"transparent",color:"#fca5a5",fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>⛔ Отклонить</button></div>
@@ -11641,7 +11641,7 @@ const CREW_ST={work:["На смене","#22c55e"],lunch:["Обед","#f59e0b"],o
 function CrewPage({db,F,K,currentUser,lang,onOpenOrder,updateDb}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
   useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),20000);return()=>clearInterval(id);},[]);useEffect(()=>{K.live();},[tab,now]);
   if(!crewCan(db,currentUser))return <div className="fin-g" style={{padding:"16px 18px",maxWidth:900}}><FinStyle/><div style={{color:C.muted,margin:"6px 0 12px"}}>{lang==="pl"?`Sekcja «Ekipa» — dla administratorów (${CREW_ADMIN.join(", ")}) i osób zatwierdzonych przez Oleha.`:`Раздел «Бригада» — для администраторов (${CREW_ADMIN.join(", ")}) и тех, кому Олег подтвердил доступ.`}</div><CrewAccessBar db={db} me={currentUser} updateDb={updateDb} unl={false} unlock={()=>{}} lang={lang}/></div>;
-  if(!unl)return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
+  if(!unl&&CREW_ADMIN.includes(currentUser))return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
   const fin=F.fin;const cd=K.data;if(!fin||!cd)return <div className="fin-g" style={{padding:30,color:C.muted}}><FinStyle/>Загружаю бригаду…</div>;
   const emps=fin.emps.filter(e=>e.active!==false&&e.role!=="manager");const shifts=crewAllShifts(cd.ev,now);
   const onShift=emps.filter(e=>crewStatus(shifts[e.id],now)!=="off").length;
@@ -11813,8 +11813,8 @@ const CAL_WD=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const calMon=d=>{const x=new Date(d+"T12:00");const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return fIso(x);};
 const calAdd=(d,k)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+k);return fIso(x);};
 function MontagePage(p){const [unl,unlock]=useFinLock();return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1600}}><FinStyle/>{p.updateDb&&<CrewAccessBar db={p.db} me={p.currentUser} updateDb={p.updateDb} unl={unl} unlock={unlock} lang={p.lang}/>}<MontageCal {...p}/></div>;}
-function MontageCal({db,F,K,currentUser,embedded,updateDb}){const [unl,unlock]=useFinLock();const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
-  const can=CREW_ADMIN.includes(currentUser)||(crewGranted(db,currentUser)&&unl);const cd=K.data;const fin=F.fin;
+function MontageCal({db,F,K,currentUser,embedded,updateDb}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
+  const can=crewCan(db,currentUser);const cd=K.data;const fin=F.fin;
   const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
   const opts=useMemo(()=>crewOrderOpts(db.orders,fin,K&&K.data&&K.data.cz),[db.orders,fin,K&&K.data]);
   const shifts=useMemo(()=>cd?crewAllShifts(cd.ev,Date.now()):{},[cd]);
