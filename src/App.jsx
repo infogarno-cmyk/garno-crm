@@ -1136,6 +1136,7 @@ function useDatabase(){
       penStartAt:(()=>{const a=local.penStartAt,b=remote?.penStartAt;return a&&b?Math.min(a,b):(b||a||undefined);})(),
       updates:(()=>{const m=new Map();(remote?.updates||[]).forEach(x=>m.set(x.id,x));(local.updates||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
       notes:(()=>{const dead=new Set([...(local.deletedNoteIds||[]),...(remote?.deletedNoteIds||[])]);const m=new Map();(remote?.notes||[]).forEach(x=>m.set(x.id,x));(local.notes||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
+      crewAccess:(()=>{const m=new Map();(remote?.crewAccess||[]).forEach(x=>m.set(x.id,x));(local.crewAccess||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()];})(),
       deletedNoteIds:[...new Set([...(local.deletedNoteIds||[]),...(remote?.deletedNoteIds||[])])],
       abTests:(()=>{const dead=new Set([...(local.deletedAbTestIds||[]),...(remote?.deletedAbTestIds||[])]);const m=new Map();(remote?.abTests||[]).forEach(x=>m.set(x.id,x));(local.abTests||[]).forEach(x=>{const ex=m.get(x.id);if(!ex||(x.updatedAt||0)>=(ex.updatedAt||0))m.set(x.id,x);});return [...m.values()].filter(x=>!dead.has(x.id));})(),
       deletedAbTestIds:[...new Set([...(local.deletedAbTestIds||[]),...(remote?.deletedAbTestIds||[])])],
@@ -1275,7 +1276,9 @@ function useDatabase(){
           const remoteChatChanges=(remote?.chat||[]).filter(m=>m&&m.kind==="reminder"&&(!localKeys.has(m.key)||(m.ackBy&&!localAck.has(m.key))));
           const localGoal=new Map((local.goals||[]).map(g=>[g.id,g]));const deadGoal=new Set(local.deletedGoalIds||[]);
           const remoteGoalChanges=(remote?.goals||[]).filter(g=>!deadGoal.has(g.id)&&(!localGoal.has(g.id)||(g.updatedAt||0)>(localGoal.get(g.id).updatedAt||0))).length+(remote?.deletedGoalIds||[]).filter(id=>!deadGoal.has(id)&&localGoal.has(id)).length;
-          if(remoteNewLeads.length===0&&remoteUpdatedLeads.length===0&&remoteNewEvs.length===0&&remoteNewSales.length===0&&remoteTaskChanges.length===0&&remoteOrderChanges.length===0&&remoteChatChanges.length===0&&remoteGoalChanges===0)return;
+          const localCa=new Map((local.crewAccess||[]).map(x=>[x.id,x]));
+          const remoteCaChanges=(remote?.crewAccess||[]).filter(x=>!localCa.has(x.id)||(x.updatedAt||0)>(localCa.get(x.id).updatedAt||0)).length;
+          if(remoteCaChanges===0&&remoteNewLeads.length===0&&remoteUpdatedLeads.length===0&&remoteNewEvs.length===0&&remoteNewSales.length===0&&remoteTaskChanges.length===0&&remoteOrderChanges.length===0&&remoteChatChanges.length===0&&remoteGoalChanges===0)return;
           // 🚨 Новые заявки прилетели извне (лендинг/другой менеджер) — тревога
           // Лид, который менеджер сам добавил в CRM, не тревожит команду. Если он закреплён за другим
           // менеджером — тревога только у этого менеджера.
@@ -11420,6 +11423,44 @@ function crewOrderOpts(orders,fin,cz){const L=finOrderOpts(orders,fin);
   (cz||[]).filter(o=>o&&o.num&&!o.done).forEach(o=>L.push({num:CZ_PFX+o.num,client:"🇨🇿 "+(o.client||""),mgr:"",amount:0,crm:false,cz:true,closed:false}));return L;}
 const CREW_ROW=4;
 const CREW_ADMIN=["Danya","Oleh","Dmytro"];
+// ── Доступ к «Монтажу» и «Бригаде» по запросу: менеджер запрашивает → Олег подтверждает PIN-кодом (как у «Финансов»)
+//    → менеджер входит тем же PIN. Запросы — db.crewAccess [{id,user,status:"pending"|"approved"|"rejected",at,by,decidedAt,updatedAt}].
+const CREW_APPROVER="Oleh";
+const crewReq=(db,u)=>{const L=((db&&db.crewAccess)||[]).filter(x=>x&&x.user===u);return L.length?L.reduce((a,b)=>(b.at||0)>(a.at||0)?b:a):null;};
+const crewGranted=(db,u)=>{const r=crewReq(db,u);return !!r&&r.status==="approved";};
+const crewCan=(db,u)=>CREW_ADMIN.includes(u)||crewGranted(db,u);
+function CrewAccessBar({db,me,updateDb,unl,unlock,lang}){const pl=lang==="pl";const T=(r,p)=>pl?p:r;
+  if(CREW_ADMIN.includes(me)){
+    const G=((db&&db.crewAccess)||[]).filter(x=>x&&x.status==="approved"&&crewReq(db,x.user)===x);
+    if(!G.length)return null;
+    const revoke=x=>{if(!window.confirm(`Забрать у ${x.user} доступ к монтажам и бригаде?`))return;updateDb(p=>({...p,crewAccess:(p.crewAccess||[]).map(y=>y.id===x.id?{...y,status:"rejected",revoked:true,decidedBy:me,decidedAt:Date.now(),updatedAt:Date.now()}:y)}),true);};
+    return <div style={fCard({display:"flex",gap:8,alignItems:"center",flexWrap:"wrap",marginBottom:10,fontSize:12.5})}><b style={{color:C.muted}}>🔑 Доступ по запросу:</b>
+      {G.map(x=><span key={x.id} style={{display:"inline-flex",gap:6,alignItems:"center",padding:"3px 9px",borderRadius:9,border:`1px solid ${C.border}`}}>{x.user}<span style={{color:C.dim,fontSize:11}}>с {new Date(x.decidedAt||x.at).toLocaleDateString("ru-RU")}</span><button onClick={()=>revoke(x)} style={fBtn(C.red,false,{padding:"1px 8px",minHeight:0,fontSize:11})}>забрать</button></span>)}</div>;
+  }
+  const r=crewReq(db,me);
+  const ask=()=>{if(!window.confirm(T("Отправить Олегу запрос на доступ к монтажам и бригаде?","Wysłać Olehowi prośbę o dostęp do montaży i ekipy?")))return;const now=Date.now();
+    updateDb(p=>({...p,crewAccess:[...(p.crewAccess||[]),{id:now,user:me,status:"pending",at:now,updatedAt:now}]}),true);};
+  if(r&&r.status==="approved")return unl?null:<div style={{marginBottom:10}}><div style={{fontSize:12.5,color:"#22c55e",fontWeight:800,marginBottom:6}}>{T("✅ Олег подтвердил доступ — введите PIN, чтобы редактировать монтажи","✅ Oleh zatwierdził dostęp — wpisz PIN, aby edytować montaże")}</div><FinPinGate compact onOk={unlock}/></div>;
+  return <div style={fCard({display:"flex",gap:10,alignItems:"center",flexWrap:"wrap",marginBottom:10})}>
+    <span style={{fontSize:13,color:C.muted,flex:"1 1 260px"}}>{r&&r.status==="pending"?<>⏳ {T("Запрос отправлен Олегу","Prośba wysłana do Oleha")} {new Date(r.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})} — {T("ждёт подтверждения","czeka na zatwierdzenie")}</>:r&&r.status==="rejected"?<>⛔ {r.revoked?T("Доступ забран","Dostęp odebrany"):T("Олег отклонил запрос","Oleh odrzucił prośbę")}{r.decidedAt?` (${new Date(r.decidedAt).toLocaleDateString("ru-RU")})`:""}. {T("Только просмотр.","Tylko podgląd.")}</>:<>👁 {T("Только просмотр. Чтобы планировать монтажи и работать с бригадой — запросите доступ у Олега.","Tylko podgląd. Aby planować montaże i pracować z ekipą — poproś Oleha o dostęp.")}</>}</span>
+    {!(r&&r.status==="pending")&&<button onClick={ask} style={fBtn(C.accent,true)}>🔑 {T("Запросить доступ","Poproś o dostęp")}</button>}</div>;
+}
+function CrewAccessPopup({req,me,updateDb}){const [pin,setPin]=useState(null);const [bad,setBad]=useState(false);
+  const decide=(ok)=>{updateDb(p=>({...p,crewAccess:(p.crewAccess||[]).map(y=>y.id===req.id?{...y,status:ok?"approved":"rejected",decidedBy:me,decidedAt:Date.now(),updatedAt:Date.now()}:y)}),true);};
+  const go=()=>{if(pin===FIN_PIN)decide(true);else{setBad(true);setPin("");}};
+  return <div style={vzBox}><div style={{...vzCard,textAlign:"left",borderColor:"rgba(227,184,96,0.6)"}}>
+    <div style={{display:"flex",alignItems:"center",gap:12}}><div style={{fontSize:40}}>🔑</div><div><div style={{fontSize:11,letterSpacing:1.5,color:"#e3b860",textTransform:"uppercase"}}>Запрос доступа</div>
+      <div style={{fontSize:21,fontWeight:900,color:"#fff",fontFamily:"'Russo One','DM Sans',sans-serif"}}>{req.user} просит доступ к монтажам и бригаде</div></div></div>
+    <div style={{marginTop:12,fontSize:14.5,lineHeight:1.5,color:"#dbe4f5"}}>Сможет планировать и переносить монтажи, отмечать отсутствия, видеть смены, часы и деньги бригады. Входить будет по PIN «Финансов».<div style={{color:"#94a3b8",fontSize:12.5,marginTop:4}}>Запрос: {new Date(req.at).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"})}</div></div>
+    {pin===null?<div style={{display:"flex",gap:10,marginTop:18}}>
+      <button onClick={()=>setPin("")} style={{flex:1,height:46,borderRadius:13,border:"none",background:"linear-gradient(135deg,#f6e0aa,#e3b860 50%,#c8923a)",color:"#09153a",fontSize:15,fontWeight:900,cursor:"pointer",fontFamily:"inherit"}}>✅ Подтвердить</button>
+      <button onClick={()=>window.confirm(`Отклонить запрос ${req.user}?`)&&decide(false)} style={{height:46,padding:"0 18px",borderRadius:13,border:"1px solid rgba(239,68,68,0.6)",background:"transparent",color:"#fca5a5",fontSize:14,fontWeight:800,cursor:"pointer",fontFamily:"inherit"}}>⛔ Отклонить</button></div>
+    :<div style={{marginTop:16}}><div style={{color:"#fff",fontSize:13.5,marginBottom:6}}>Введите PIN «Финансов», чтобы подтвердить:</div>
+      <div style={{display:"flex",gap:8}}><input key={bad?"b":"a"} autoFocus type="text" className="g-pin" name="garno-code-ca" data-lpignore="true" data-1p-ignore="true" data-form-type="other" autoComplete="off" inputMode="numeric" value={pin} onChange={e=>{setPin(e.target.value);setBad(false);}} onKeyDown={e=>e.key==="Enter"&&go()} style={{flex:1,height:44,borderRadius:12,border:`1px solid ${bad?"#ef4444":"rgba(255,255,255,0.25)"}`,background:"rgba(255,255,255,0.06)",color:"#fff",fontSize:20,letterSpacing:6,textAlign:"center",fontFamily:"inherit"}}/>
+        <button onClick={go} style={{height:44,padding:"0 18px",borderRadius:12,border:"none",background:"#22c55e",color:"#04210f",fontWeight:900,cursor:"pointer",fontFamily:"inherit"}}>OK</button>
+        <button onClick={()=>{setPin(null);setBad(false);}} style={{height:44,padding:"0 14px",borderRadius:12,border:"1px solid rgba(255,255,255,0.25)",background:"transparent",color:"#fff",cursor:"pointer",fontFamily:"inherit"}}>Назад</button></div>
+      {bad&&<div style={{color:"#fca5a5",fontSize:13,marginTop:6,fontWeight:800}}>Неверный PIN</div>}</div>}
+  </div></div>;}
 const CREW_LUNCH=60*60000;           // обед — ровно 1 час
 const CREW_AUTO_H=23,CREW_AUTO_TO=19; // не закрыл до 23:00 → закрываем на 19:00 с пометкой «!»
 const CREW_PING=5*60000;             // позиция, пока приложение открыто во время смены
@@ -11597,9 +11638,9 @@ const crewStatus=(shifts,now)=>{const L=shifts||[];const open=L.find(s=>s.open);
 const CREW_ST={work:["На смене","#22c55e"],lunch:["Обед","#f59e0b"],off:["Не работает","#ef4444"]};
 
 // ═══ ПАНЕЛЬ «БРИГАДА» (CRM) ═══
-function CrewPage({db,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
+function CrewPage({db,F,K,currentUser,lang,onOpenOrder,updateDb}){FIN_LANG=lang==="pl"?"pl":"ru";const [unl,unlock]=useFinLock();const [tab,setTab]=useState("live");const [now,setNow]=useState(Date.now());
   useEffect(()=>{const id=setInterval(()=>setNow(Date.now()),20000);return()=>clearInterval(id);},[]);useEffect(()=>{K.live();},[tab,now]);
-  if(!CREW_ADMIN.includes(currentUser))return <div style={{padding:30,color:C.muted}}>Раздел доступен администраторам: {CREW_ADMIN.join(", ")}.</div>;
+  if(!crewCan(db,currentUser))return <div className="fin-g" style={{padding:"16px 18px",maxWidth:900}}><FinStyle/><div style={{color:C.muted,margin:"6px 0 12px"}}>{lang==="pl"?`Sekcja «Ekipa» — dla administratorów (${CREW_ADMIN.join(", ")}) i osób zatwierdzonych przez Oleha.`:`Раздел «Бригада» — для администраторов (${CREW_ADMIN.join(", ")}) и тех, кому Олег подтвердил доступ.`}</div><CrewAccessBar db={db} me={currentUser} updateDb={updateDb} unl={false} unlock={()=>{}} lang={lang}/></div>;
   if(!unl)return <div className="fin-g" style={{padding:"16px 18px"}}><FinStyle/><FinPinGate onOk={unlock}/></div>;
   const fin=F.fin;const cd=K.data;if(!fin||!cd)return <div className="fin-g" style={{padding:30,color:C.muted}}><FinStyle/>Загружаю бригаду…</div>;
   const emps=fin.emps.filter(e=>e.active!==false&&e.role!=="manager");const shifts=crewAllShifts(cd.ev,now);
@@ -11614,7 +11655,7 @@ function CrewPage({db,F,K,currentUser,lang,onOpenOrder}){FIN_LANG=lang==="pl"?"p
     {tab==="live"&&<CrewLive emps={emps} shifts={shifts} cd={cd} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="log"&&<CrewLog emps={emps} shifts={shifts} cd={cd} K={K} now={now} me={currentUser} fin={fin} db={db}/>}
     {tab==="money"&&<CrewMoney emps={emps} shifts={shifts} fin={fin} F={F} K={K} db={db} me={currentUser} now={now} onOpenOrder={onOpenOrder}/>}
-    {tab==="plan"&&<MontageCal db={db} F={F} K={K} currentUser={currentUser} embedded/>}
+    {tab==="plan"&&<MontageCal db={db} F={F} K={K} currentUser={currentUser} updateDb={updateDb} embedded/>}
     {tab==="stats"&&<CrewStats emps={emps} shifts={shifts} cd={cd} fin={fin} now={now} onOpenOrder={onOpenOrder}/>}
     {tab==="emps"&&<div><div style={{fontSize:12.5,color:C.muted,margin:"4px 0 10px",lineHeight:1.5}}>PIN — личный пароль сборщика для входа в приложение смен ({location.origin}/#smena). Ставка — PLN/ч, действует с указанной даты. Роль «менеджер салона» в бригаду не попадает.</div><FinEmps fin={fin} F={F}/></div>}
   </div></div>;}
@@ -11771,9 +11812,9 @@ const [per,setPer]=useState(()=>fHalf(fToday()));const [mode,setMode]=useState("
 const CAL_WD=["Пн","Вт","Ср","Чт","Пт","Сб","Вс"];
 const calMon=d=>{const x=new Date(d+"T12:00");const w=(x.getDay()+6)%7;x.setDate(x.getDate()-w);return fIso(x);};
 const calAdd=(d,k)=>{const x=new Date(d+"T12:00");x.setDate(x.getDate()+k);return fIso(x);};
-function MontagePage(p){return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1600}}><FinStyle/><MontageCal {...p}/></div>;}
-function MontageCal({db,F,K,currentUser,embedded}){const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
-  const can=CREW_ADMIN.includes(currentUser);const cd=K.data;const fin=F.fin;
+function MontagePage(p){const [unl,unlock]=useFinLock();return <div className="fin-g" style={{padding:"16px 18px 60px",maxWidth:1600}}><FinStyle/>{p.updateDb&&<CrewAccessBar db={p.db} me={p.currentUser} updateDb={p.updateDb} unl={unl} unlock={unlock} lang={p.lang}/>}<MontageCal {...p}/></div>;}
+function MontageCal({db,F,K,currentUser,embedded,updateDb}){const [unl,unlock]=useFinLock();const mob=useIsMobile();const [view,setView]=useState(()=>mob?"week":"month");const [anchor,setAnchor]=useState(fToday());const [ed,setEd]=useState(null);const [fEmp,setFEmp]=useState("all");const [q,setQ]=useState("");const [drag,setDrag]=useState(null);const [absEd,setAbsEd]=useState(null);const [ai,setAi]=useState(false);
+  const can=CREW_ADMIN.includes(currentUser)||(crewGranted(db,currentUser)&&unl);const cd=K.data;const fin=F.fin;
   const emps=useMemo(()=>fin?fin.emps.filter(e=>e.active!==false&&e.role!=="manager"):[],[fin]);
   const opts=useMemo(()=>crewOrderOpts(db.orders,fin,K&&K.data&&K.data.cz),[db.orders,fin,K&&K.data]);
   const shifts=useMemo(()=>cd?crewAllShifts(cd.ev,Date.now()):{},[cd]);
@@ -13858,8 +13899,8 @@ function GarnoCRM(){
           {page==="orders"     && <OrdersPage db={db} updateDb={updateDb} leads={leads} sales={sales} tasks={tasks} currentUser={currentUser} lang={lang} t={t} onOpenLead={setSelLead} mgr={mgr} F={F} K={K} focusNum={orderFocus} onFocused={()=>setOrderFocus(null)}/>}
           {page==="finance"    && <FinancePage db={db} F={F} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
           {page==="timesheets" && <TimesheetsPage db={db} F={F} currentUser={currentUser} lang={lang} updateDb={updateDb} onOpenLead={setSelLead}/>}
-          {page==="crew"&&crewOpen() && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
-          {page==="montage"&&crewOpen() && <MontagePage db={db} F={F} K={K} currentUser={currentUser}/>}
+          {page==="crew"&&crewOpen() && <CrewPage db={db} F={F} K={K} currentUser={currentUser} lang={lang} updateDb={updateDb} onOpenOrder={n=>{setOrderFocus(n);setPage("orders");}}/>}
+          {page==="montage"&&crewOpen() && <MontagePage db={db} F={F} K={K} currentUser={currentUser} updateDb={updateDb} lang={lang}/>}
           
           {ALERTS_PAGE_ON&&page==="alerts"     && <AlertsPage chatHistory={chatHist} setChatHistory={setChatHistory} tasks={tasks} updateDb={updateDb} currentUser={currentUser} t={t} lang={lang} leads={leads} onOpenLead={setSelLead} onGoTasks={()=>setPage("tasks")}/>}
           {(page==="salescenter"||page==="funnel"||page==="analytics")&& <SalesCenterTabs goals={db.goals||[]} initialTab={page==="salescenter"?"center":"funnel"} srcList={srcList} funnels={db.funnels||[]} leads={mLeads} sales={mSales} tasks={tasks} chatHistory={chatHist} currentUser={currentUser} t={t} lang={lang} onOpenLead={setSelLead} updateDb={updateDb} setPage={setPage} setSales={setSales} setSalesNow={setSalesNow}/>}
@@ -13872,6 +13913,7 @@ function GarnoCRM(){
       {jrOpen&&<DzJournal leads={leads} me={currentUser} lang={lang} updateDb={updateDb} onOpenLead={(l,note)=>{setJrOpen(false);setSelLead(l);if(note){setJrNote(note);setTimeout(()=>setJrNote(""),7000);}}} onClose={(forced)=>{setJrOpen(false);if(forced){try{localStorage.setItem("garno_jr_masc_"+currentUser,new Date().toISOString().slice(0,7));}catch{}}}}/>}
       {!jrOpen&&jrInfo.items.length>0&&jrInfo.cy.control&&(()=>{try{return localStorage.getItem("garno_jr_masc_"+currentUser)===new Date().toISOString().slice(0,7);}catch{return false;}})()&&<JournalMascot lang={lang} count={jrInfo.items.length} onOpen={()=>setJrOpen(true)}/>}
       {!jrOpen&&!vaLead&&!vsLead&&(()=>{const L=(tasks||[]).filter(x=>x&&x.adm&&x.assignee===currentUser&&(x.status||"all")!=="done"&&!(x.seenBy||[]).includes(currentUser)).sort((x,y)=>(+x.admDue||0)-(+y.admDue||0));return L.length?<AdminTaskPopup key={"at"+L[0].id} task={L[0]} more={L.length-1} lang={lang} me={currentUser} updateDb={updateDb} types={db.taskTypes||[]} otypes={db.orderTaskTypes||[]} onGo={()=>setPage("tasks")}/>:null;})()}
+      {currentUser===CREW_APPROVER&&(()=>{const R=((db&&db.crewAccess)||[]).find(x=>x&&x.status==="pending");return R?<CrewAccessPopup key={"ca"+R.id} req={R} me={currentUser} updateDb={updateDb}/>:null;})()}
       {!jrOpen&&!vaLead&&!vsLead&&!(tasks||[]).some(x=>x&&x.adm&&x.assignee===currentUser&&(x.status||"all")!=="done"&&!(x.seenBy||[]).includes(currentUser))&&(()=>{const N=(tasks||[]).find(x=>x&&x.notice&&x.assignee===currentUser&&(x.status||"all")!=="done"&&!(x.noticeAck||{})[currentUser]);return N?<NoticePopup key={"nt"+N.id} task={N} lang={lang} me={currentUser} updateDb={updateDb} onGo={()=>setPage("tasks")}/>:null;})()}
       {!jrOpen&&vaLead&&<VisitAskPopup key={vaLead.id} lead={vaLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
       {!jrOpen&&!vaLead&&vsLead&&<VisitStartPopup key={"vs"+vsLead.id} lead={vsLead} lang={lang} me={currentUser} updateDb={updateDb}/>}
