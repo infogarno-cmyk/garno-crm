@@ -2272,7 +2272,7 @@ function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,pr
       {kpPlan&&(()=>{const W=planWalls(calc.plan);const its=calc.items||[];const kpl=kpLang==="pl";const nop=()=>{};const ws=W.map((w,i)=>i).filter(i=>its.some(x=>x.wall===i));const many=ws.length>2;
         const low=its.filter(x=>x.zone==="low").length,top=its.filter(x=>x.zone==="top").length,tall=its.filter(x=>x.zone==="tall"&&x.g!=="ant").length;
         const SH={I:L("Kuchnia prosta","Пряма кухня","Straight kitchen"),L:L("Kuchnia narożna (L)","Кутова кухня (L)","L-shaped kitchen"),U:L("Kuchnia w kształcie U","П-подібна кухня (U)","U-shaped kitchen"),II:L("Kuchnia dwurzędowa","Дворядна кухня","Two-row kitchen")}[calc.plan.shape]||L("Kuchnia","Кухня","Kitchen");
-        const hasSink=its.some(x=>/^(C|С)м/i.test(String(x.code||""))),hasHob=its.some(x=>x.hob),hasDw=((calc.dawid&&calc.dawid.slots)||[]).some(z=>z.k==="dw");
+        const hasSink=its.some(x=>/^(C|С)м/i.test(String(x.code||""))),hasHob=its.some(x=>x.hob),hasDw=(calcSlots(calc)).some(z=>z.k==="dw");
         const tile=(t,v)=><div style={{padding:"14px 16px",borderRadius:10,border:"1px solid #e8e0d4",background:"#faf8f5"}}><div style={{fontSize:10,color:"#a08a64",textTransform:"uppercase",letterSpacing:".12em",fontWeight:700}}>{t}</div><div style={{fontSize:14,color:"#00132f",fontWeight:700,marginTop:6,lineHeight:1.35}}>{v}</div></div>;
         return <div id="kp-page3" style={{background:"#fff",display:"flex",flexDirection:"column"}}>
           <div style={{background:"#00132f",padding:"30px 48px"}}>
@@ -2280,10 +2280,10 @@ function KPModal({lead,amount:amount0,stoneAmt,stoneLabel,lang:kpLang,onClose,pr
             <div style={{fontSize:26,fontWeight:800,color:"#fff",marginTop:6}}>{L("Plan i rozwinięcie ścian","План і розгортка по стінах","Plan and wall elevations")}</div>
           </div>
           <div style={{padding:"20px 40px 6px"}}><div style={{height:many?270:310,borderRadius:14,background:"linear-gradient(180deg,#0d1f4a,#08153a)",border:"1px solid rgba(227,184,96,.25)",padding:6}}>
-            <KitchenPlan items={its} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} active={-1} setActive={nop} onDragStart={nop} onMove={nop} onResize={nop} view="all" pl={kpl} onOpenWall={nop} slots={(calc.dawid&&calc.dawid.slots)||[]}/></div></div>
+            <KitchenPlan items={its} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} active={-1} setActive={nop} onDragStart={nop} onMove={nop} onResize={nop} view="all" pl={kpl} onOpenWall={nop} slots={calcSlots(calc)}/></div></div>
           <div style={{padding:"6px 40px",display:"grid",gridTemplateColumns:ws.length>1?"1fr 1fr":"1fr",gap:10}}>
             {ws.map(i=><div key={i}><div style={{fontSize:11,color:"#00132f",margin:"4px 2px 4px"}}>{W[i].kind==="peninsula"?L("Rozwinięcie · barek","Розгортка · стійка","Elevation · bar counter"):`${L("Rozwinięcie · ściana","Розгортка · стіна","Elevation · wall")} ${i+1}`} · {mmT(W[i].len)} {L("mm","мм","mm")}</div>
-              <div style={{height:ws.length>1?(many?205:235):300}}><WallElevation slots={(calc.dawid&&calc.dawid.slots)||[]} items={its} wi={i} W={W[i]} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} onDragStart={nop} onMove={nop} onResize={nop} pl={kpl}/></div></div>)}
+              <div style={{height:ws.length>1?(many?205:235):300}}><WallElevation slots={calcSlots(calc)} items={its} wi={i} W={W[i]} walls={W} sel={null} setSel={nop} msel={[]} onToggle={nop} onDragStart={nop} onMove={nop} onResize={nop} pl={kpl}/></div></div>)}
           </div>
           <div style={{padding:"10px 48px",display:"grid",gridTemplateColumns:"1fr 1fr 1fr",gap:12}}>
             {tile(L("Układ","Планування","Layout"),`${SH} · ${W.map(w=>Math.round(w.len)).join(" × ")} cm`)}
@@ -6191,7 +6191,7 @@ function dwHandoffCopy0(l,nextNum,id){const now=Date.now();
   const H=(l.history||[]).map(h=>h&&(h.by==="Dawid"||/Dawid|🤖/.test(String(h.action||"")))?{...h,by:dwBy(h.by),action:dwMask(h.action)}:h);
   const {dwl,dwCand,dawidNeedCalc,dawidCalcLock,dawidCalcTries,dwCopy,...rest}=l;
   return {...rest,id,leadId:makeLeadId(nextNum,l.createdAt),dwFrom:l.id,source:l.source==="Dawid"?"Erika":l.source,notes:dwMask(l.notes||""),
-    calcs:(l.calcs||[]).map(c=>{if(!c)return c;const {auto,autoSig,...r}=c;return (c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...r,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:r;}),
+    calcs:(l.calcs||[]).map(c=>{if(!c)return c;const {auto,autoSig,...r0}=c;const r=c.dawid&&Array.isArray(c.dawid.slots)?{...r0,slots:c.dawid.slots}:r0;return (c.by==="Dawid"||/Dawid|🤖/.test(String(c.name||"")))?{...r,name:dwMask(c.name).trim()||"Просчёт",by:dwBy(c.by)}:r;}),
     files:(l.files||[]).map(f=>f&&f.by==="Dawid"?{...f,by:DW_AS}:f),stickers:(l.stickers||[]).map(x=>x&&x.by==="Dawid"?{...x,by:DW_AS,text:dwMask(x.text)}:x),
     quoteReadyBy:dwBy(l.quoteReadyBy),updatedAt:now,history:H.some(h=>h&&new RegExp(`Менеджер: .*→ ${l.manager}$`).test(String(h.action||"")))?H:[...H,{date:nowStr(),action:`Менеджер: ${DW_AS} → ${l.manager}`,by:DW_AS}]};}
 // Глубокая чистка копии: все строки и поля «by» — без Dawid (имена → Danya, служебные поля dawid* и calc.dawid убираем).
@@ -6210,6 +6210,34 @@ const dwScrub=(v,k)=>{if(v==null)return v;if(typeof v==="string")return DW_KEEP.
 const dwDirty=l=>{if(!l)return false;let bad=false;const walk=(v,k)=>{if(bad||v==null)return;if(typeof v==="string"){if(!DW_KEEP.has(k)&&/dawid|🤖|давид/i.test(v))bad=true;return;}
   if(Array.isArray(v)){v.forEach(x=>walk(x,k));return;}if(typeof v==="object")for(const [kk,x] of Object.entries(v)){if(/^dawid/i.test(kk)){bad=true;return;}if(!DW_KEEP.has(kk))walk(x,kk);}};walk(l,"");return bad;};
 const dwNeedsCopy=l=>l&&l.dwl&&l.manager&&MANAGERS.includes(l.manager)&&l.manager!==DW_AS&&(!l.dwCopy||l.dwCopy.mgr!==l.manager);
+// раскладка кухни (углы/мойка/посудомойка): у исходника — calc.dawid.slots, у копии менеджера — calc.slots
+const calcSlots=c=>(c&&c.dawid&&c.dawid.slots)||(c&&c.slots)||[];
+// Dawid-лид, на который поставлено задание кому-то кроме Danya, тоже передаётся копией (менеджер лида не меняется)
+const dwTaskLeadSet=tasks=>new Set((tasks||[]).filter(x=>x&&x.leadId&&x.assignee&&!DAWID_USERS.includes(x.assignee)).map(x=>x.leadId));
+const dwNeedsCopyT=(l,ts)=>dwNeedsCopy(l)||(!!l&&!!l.dwl&&!l.dwCopy&&ts.has(l.id));
+// Исходник изменился после передачи (Dawid дописал переписку, файлы, просчёт) → дотягиваем это в копию.
+// Работа менеджера в копии (статус, оценка, его заметки, его просчёты) не затирается.
+const dwSyncDue=(o,c)=>!!(o&&c)&&(o.updatedAt||0)>(c.dwSrcAt||(o.dwCopy&&o.dwCopy.at)||0);
+const dwHistMs=d=>{const m=String(d||"").match(/(\d{1,2})\.(\d{1,2})\.(\d{4})(?:\D+(\d{1,2}):(\d{2}))?/);return m?new Date(+m[3],+m[2]-1,+m[1],+(m[4]||0),+(m[5]||0)).getTime():0;};
+function dwSyncCopy(o,c){const f=dwHandoffCopy(o,1,c.id);const now=Date.now();const since=(c.dwSrcAt||(o.dwCopy&&o.dwCopy.at)||0)-60000; /* только то, что появилось после передачи (удалённое менеджером не возвращаем) */const u={...c,dwSrcAt:o.updatedAt||now,updatedAt:now};
+  const fn=String(f.notes||""),cn=String(c.notes||""),prev=c.srcNotes;
+  if(prev&&cn.includes(prev))u.notes=cn.replace(prev,fn);
+  else if(!cn.trim()||fn.includes(cn))u.notes=fn;
+  else if(!cn.includes(fn)){ // старые копии (маскировка менялась): дописываем только строки после последней уже имеющейся
+    const nz=s=>String(s).replace(/^[\s—–-]*([A-Za-zА-яЁёĄĘÓŁŚŻŹĆŃąęółśżźćń@_ .]{1,24}:)?\s*/,"").replace(/\s+/g," ").trim().toLowerCase();
+    const have=new Set(cn.split("\n").map(nz).filter(x=>x.length>3));const fl=fn.split("\n");let last=-1;fl.forEach((x,i)=>{if(have.has(nz(x)))last=i;});
+    const tail=fl.slice(last+1).join("\n").trim();if(tail&&last>=0)u.notes=cn+"\n\n— "+nowStr()+" —\n"+tail;}
+  u.srcNotes=fn;
+  const fk=x=>x&&(x.path||x.url||x.id||x.name);const haveF=new Set((c.files||[]).map(fk));
+  const addF=(f.files||[]).filter(x=>x&&!haveF.has(fk(x))&&(x.at||0)>since);if(addF.length)u.files=[...(c.files||[]),...addF];
+  const cm=new Map((c.calcs||[]).filter(Boolean).map(x=>[x.id,x]));let calcs=(c.calcs||[]).slice(),cch=false;
+  (f.calcs||[]).forEach(x=>{if(!x)return;const y=cm.get(x.id);if(!y){if((x.at||x.updatedAt||0)>since){calcs.push(x);cch=true;}}else if((x.updatedAt||x.at||0)>(y.updatedAt||y.at||0)){calcs=calcs.map(z=>z&&z.id===x.id?{...x,name:y.name||x.name}:z);cch=true;}});
+  if(cch)u.calcs=calcs;
+  const sk=x=>x&&(x.id||x.text);const haveS=new Set((c.stickers||[]).map(sk));const addS=(f.stickers||[]).filter(x=>x&&!haveS.has(sk(x))&&(x.at||x.id||0)>since);if(addS.length)u.stickers=[...(c.stickers||[]),...addS];
+  const hk=h=>h&&(h.date+"|"+h.action);const haveH=new Set((c.history||[]).map(hk));const addH=(o.history||[]).filter(h=>h&&(h.by==="Dawid"||/🤖|Dawid/.test(String(h.action||"")))&&dwHistMs(h.date)>=since-60000).map(h=>dwScrub({...h,by:dwBy(h.by),action:dwMask(h.action)})).filter(h=>!haveH.has(hk(h)));if(addH.length)u.history=[...(c.history||[]),...addH];
+  ["dwTg","dwWa"].forEach(k=>{if(f[k])u[k]=f[k];});
+  Object.keys(f).forEach(k=>{if(["id","leadId","manager","history","notes","files","calcs","stickers","updatedAt","dwFrom","createdAt"].includes(k))return;const v=c[k];if((v==null||v===""||(Array.isArray(v)&&!v.length))&&f[k]!=null&&f[k]!=="")u[k]=f[k];});
+  return u;}
 // уже переданные копии (до 14.12): «ROZMOWA Z KLIENTEM (Telegram)» и реплики «Danya:» внутри разговора показываем как разговор с Erika на сайте
 const erkTalk=n=>{const s=String(n||"");if(!/ROZMOWA Z KLIENTEM\s*\(/.test(s))return n;const i=s.search(/—?\s*ROZMOWA Z KLIENTEM\s*\(/);
   return s.slice(0,i)+s.slice(i).replace(/ROZMOWA Z KLIENTEM\s*\([^)]*\)/g,"ROZMOWA Z ERIKĄ (strona)").replace(new RegExp("(\\n[ \\t]*)"+DW_AS+"\\s*:","g"),"$1Erika:");};
@@ -6883,9 +6911,9 @@ function CalcModal({lead,calc,onSave,onClose,lang="ru",currentUser,onKP,fresh=fa
             {main==="plan"&&(!c.plan||wizOpen?wizView:(
               <div style={{flex:1,minHeight:0,display:"flex",gap:10}}>
               <div style={{...glass,flex:1,minWidth:0,minHeight:0,position:"relative",overflow:"hidden",padding:8}}>
-                {elev==null?<KitchenPlan slots={(c.dawid&&c.dawid.slots)||[]} items={c.items||[]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} active={active} setActive={setActive} onDragStart={snap} onMove={moveIt} onResize={resizeIt} view={layerView} pl={pl} onOpenWall={i=>setElev(i)}/>
+                {elev==null?<KitchenPlan slots={calcSlots(c)} items={c.items||[]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} active={active} setActive={setActive} onDragStart={snap} onMove={moveIt} onResize={resizeIt} view={layerView} pl={pl} onOpenWall={i=>setElev(i)}/>
                   :<div style={{position:"absolute",inset:8,display:"flex",flexDirection:"column",gap:6}}><div style={{display:"flex",alignItems:"center",gap:8,fontSize:12}}><b style={{fontWeight:400}}>{pl?"Rozwinięcie":"Развёртка"} · {pl?"ściana":"стена"} {elev+1} · {walls[elev]&&mmT(walls[elev].len)} {pl?"mm":"мм"}</b><span style={{color:C.muted,fontSize:11}}>{pl?"przeciągaj sekcje w bok · Esc — wróć do planu":"тяни секции влево-вправо · Esc — назад к плану"}</span><button onClick={()=>setElev(null)} style={{marginLeft:"auto",...btn(false),height:28,fontSize:11}}>← {pl?"Plan":"План"}</button></div>
-                    <div style={{flex:1,minHeight:0}}>{walls[elev]&&<WallElevation slots={(c.dawid&&c.dawid.slots)||[]} items={c.items||[]} wi={elev} W={walls[elev]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} onDragStart={snap} onMove={moveIt} onResize={resizeIt} pl={pl}/>}</div></div>}
+                    <div style={{flex:1,minHeight:0}}>{walls[elev]&&<WallElevation slots={calcSlots(c)} items={c.items||[]} wi={elev} W={walls[elev]} walls={walls} sel={sel} setSel={pick} msel={msel} onToggle={toggleM} onDragStart={snap} onMove={moveIt} onResize={resizeIt} pl={pl}/>}</div></div>}
                 {!(c.items||[]).some(x=>x.wall!=null)&&elev==null&&<div className="hand" style={{position:"absolute",left:"50%",top:"50%",transform:"translate(-50%,-50%)",fontSize:24,color:champ,textAlign:"center",pointerEvents:"none",lineHeight:1.15}}>{pl?"kliknij sekcję po lewej — stanie przy ścianie":"кликни секцию слева — она встанет к стене"}<br/><span style={{fontSize:18,color:C.muted}}>{pl?"przeciągaj, magnesują się same":"перетаскивай — магнитятся сами"}</span></div>}
                 {(()=>{const n=planBad(c.items||[],walls).size;return n?<div style={{position:"absolute",left:14,top:12,padding:"5px 10px",borderRadius:9,background:"rgba(255,90,110,.15)",border:"1px solid rgba(255,90,110,.5)",color:"#ff7d8c",fontSize:11}}>⚠ {pl?`nakładają się / wychodzą poza ścianę: ${n}`:`наложение или выход за стену: ${n}`}</div>:null;})()}
                 {(()=>{const n=(c.items||[]).filter(x=>x.wall==null).reduce((a,x)=>a+(x.qty||1),0);return n?<div style={{position:"absolute",left:14,bottom:12,padding:"5px 10px",borderRadius:9,background:"rgba(2,10,30,.6)",border:`1px solid ${C.border}`,color:C.muted,fontSize:11}}>{pl?`poza planem: ${n} szt. (w specyfikacji)`:`не на плане: ${n} шт. (есть в спецификации)`}</div>:null;})()}
@@ -13416,17 +13444,25 @@ function GarnoCRM(){
   const {db:dbAll,status,syncLabel,syncError,refresh,updateDb,setDomains,domainsState}=useDatabase();
   const db=useMemo(()=>dwView(dbAll),[dbAll]); // весь CRM видит базу без лидов «Dawid Leads»
   // Dawid-лид передали менеджеру → копия в общий поток, закреплена за ним, без следов Dawid (делает вкладка Dawid-пользователя)
-  useEffect(()=>{if(!dbAll||!dawidOK())return;const L=(dbAll.leads||[]).filter(dwNeedsCopy);
-    if((dbAll.leads||[]).some(x=>x&&x.dwFrom&&dwDirty(x)))updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x&&x.dwFrom&&dwDirty(x)?{...dwScrub(x),updatedAt:Date.now()}:x)}),true); // дочистка старых копий
+  useEffect(()=>{if(!dbAll)return;const TS=dwTaskLeadSet(dbAll.tasks);const AL=dbAll.leads||[];const L=AL.filter(l=>dwNeedsCopyT(l,TS));
+    if(AL.some(x=>x&&x.dwFrom&&dwDirty(x)))updateDb(p=>({...p,leads:(p.leads||[]).map(x=>x&&x.dwFrom&&dwDirty(x)?{...dwScrub(x),updatedAt:Date.now()}:x)}),true); // дочистка старых копий
+    // копия отстала от исходника → дотягиваем; задания на исходник → на копию (менеджер видит и открывает)
+    const byId=new Map(AL.filter(Boolean).map(x=>[x.id,x]));
+    const syncIds=AL.filter(o=>o&&o.dwl&&o.dwCopy&&dwSyncDue(o,byId.get(o.dwCopy.id))).map(o=>o.id);
+    const remap=(dbAll.tasks||[]).some(x=>x&&x.leadId&&(()=>{const o=byId.get(x.leadId);return !!(o&&o.dwl&&o.dwCopy&&byId.has(o.dwCopy.id)&&x.assignee&&!DAWID_USERS.includes(x.assignee));})());
+    if(syncIds.length||remap)updateDb(p=>{const P=new Map((p.leads||[]).filter(Boolean).map(x=>[x.id,x]));let ch=false;
+      const leads=(p.leads||[]).map(c=>{if(!c||!c.dwFrom)return c;const o=P.get(c.dwFrom);if(!o||!o.dwl||!o.dwCopy||o.dwCopy.id!==c.id||!dwSyncDue(o,c))return c;ch=true;return dwSyncCopy(o,c);});
+      const tasks=(p.tasks||[]).map(x=>{if(!x||!x.leadId||!x.assignee||DAWID_USERS.includes(x.assignee))return x;const o=P.get(x.leadId);if(!(o&&o.dwl&&o.dwCopy&&P.has(o.dwCopy.id)))return x;ch=true;return {...x,leadId:o.dwCopy.id,updatedAt:Date.now()};});
+      return ch?{...p,leads,tasks}:p;},true);
     if(!L.length)return;
-    updateDb(p=>{let leads=(p.leads||[]).slice();let nn=p.nextNum||1;
-      L.forEach(o=>{const i=leads.findIndex(x=>x&&x.id===o.id);if(i<0)return;const l=leads[i];if(!dwNeedsCopy(l))return;const now=Date.now();
+    updateDb(p=>{let leads=(p.leads||[]).slice();let nn=p.nextNum||1;const ts=dwTaskLeadSet(p.tasks);
+      L.forEach(o=>{const i=leads.findIndex(x=>x&&x.id===o.id);if(i<0)return;const l=leads[i];if(!dwNeedsCopyT(l,ts))return;const now=Date.now();
         if(l.dwCopy&&leads.some(x=>x&&x.id===l.dwCopy.id)){ // уже копировали — меняем менеджера у копии
           leads=leads.map(x=>x&&x.id===l.dwCopy.id?{...x,manager:l.manager,updatedAt:now,history:[...(x.history||[]),{date:nowStr(),action:`Менеджер: ${x.manager||"—"} → ${l.manager}`,by:DW_AS}]}:x);
           leads[i]={...l,dwCopy:{...l.dwCopy,mgr:l.manager,at:now},updatedAt:now};return;}
         let id=(Number(l.id)||now)+7;while(leads.some(x=>x&&x.id===id))id+=1;
-        leads.push(dwHandoffCopy(l,nn,id));nn+=1;
-        leads[i]={...l,dwCopy:{id,mgr:l.manager,at:now},updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`📤 Передан в общий поток → ${l.manager} (копия ${makeLeadId(nn-1,l.createdAt)})`,by:dawidOK()?whoNow():DW_AS}]};});
+        {const cp=dwHandoffCopy(l,nn,id);leads.push({...cp,dwSrcAt:now,srcNotes:cp.notes});}nn+=1;
+        leads[i]={...l,dwCopy:{id,mgr:l.manager,at:now},updatedAt:now,history:[...(l.history||[]),{date:nowStr(),action:`📤 Передан в общий поток → ${l.manager}${ts.has(l.id)&&!dwNeedsCopy(l)?" (задание)":""} (копия ${makeLeadId(nn-1,l.createdAt)})`,by:dawidOK()?whoNow():DW_AS}]};});
       return {...p,leads,nextNum:nn};},true);
   },[dbAll]);
   useAurumSheen();
